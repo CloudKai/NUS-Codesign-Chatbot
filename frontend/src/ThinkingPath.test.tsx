@@ -94,7 +94,7 @@ it('shows only saved work in Improve Review and restores the pending decision in
       owner="a" preferredIntent="improve" seededBookmarks={bookmarks} refresh={async () => {}}
       expired={() => {}} onHelp={() => {}} showStarters externalBlocked={false} activity={() => {}}
       locateMessage={async () => true} busy={false} loadEarlier={async () => {}}
-      onCanvasSelectionConsumed={() => {}} onArtifactSelectionConsumed={() => {}}/></WorkspaceLayoutContext.Provider>;
+      onArtifactSelectionConsumed={() => {}}/></WorkspaceLayoutContext.Provider>;
   }
   render(<QueryClientProvider client={createReaderQueryClient()}><Chat/></QueryClientProvider>);
 

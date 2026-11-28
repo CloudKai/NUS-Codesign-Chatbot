@@ -169,7 +169,11 @@ authorized escalation for this during ticket 01/02. Check OpenCode's execution
 environment when reproducing the disposable stack.
 
 `Caddyfile.local` lacks the bootstrap allowlist present in the production edge.
-Direct-origin test success leaves edge parity open. The privacy audit also found
+Direct-origin test success leaves edge parity open. (Corrected 2026-11-28 SGT:
+`Caddyfile.local` now permits GET `/api/v1/reader/bootstrap` exactly, matching the
+production matcher; on the running local edge an unauthenticated bootstrap returned
+401, a fresh guest start 200 with the cookie, and the authenticated bootstrap 200.
+The paragraph above is kept as the pre-fix record.) The privacy audit also found
 historical artifact paths eligible for the Docker build context. Deep Review
 cannot resume queued/running work after a backend restart under the current
 process-local execution path. Optional Strands coverage, broader accessibility

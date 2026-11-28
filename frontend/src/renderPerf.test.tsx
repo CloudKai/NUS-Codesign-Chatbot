@@ -21,12 +21,11 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Conversation } from './Conversation';
-import { CanvasEditor } from './CanvasEditor';
 import { ArtifactEditor } from './ArtifactEditor';
 import { WorkspaceLayoutContext, useWorkspaceLayout } from './workspaceLayout';
 import { createReaderQueryClient } from './api/queryClient';
 import { browserClient } from './api/client';
-import type { Artifact, Canvas, Message, Page, Project, Stage } from './api';
+import type { Artifact, Message, Page, Project, Stage } from './api';
 
 function jsonResponse(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status,
@@ -61,21 +60,6 @@ function message(index: number): Message {
 function longPage(count: number): Page {
   return { owner_id: 'a', notebook, messages: Array.from({ length: count }, (_, index) => message(index)),
     next_cursor: null, total_count: count, conversation_revision: count };
-}
-
-function longCanvas(nodes: number, edgesPerNode: number): Canvas {
-  const graphNodes = Array.from({ length: nodes }, (_, index) => ({
-    id: `n-${index}`, kind: 'problem' as const, title: `Node ${index} crossing concern`,
-    description: 'Older residents wait too long for the lights to change near the market.',
-    x: (index % 10) * 120, y: Math.floor(index / 10) * 120, stage_id: null,
-  }));
-  const graphEdges = Array.from({ length: nodes * edgesPerNode }, (_, index) => ({
-    id: `e-${index}`, source: `n-${index % nodes}`, target: `n-${(index + 1) % nodes}`,
-    relation: 'supports' as const, explanation: '',
-  }));
-  return { owner_id: 'a', thread_id: 't1', id: 'c1', title: 'Concept map', schema_version: 1,
-    revision: 1, origin: 'editor', created_at: '2026-11-25T00:00:00Z', updated_at: '2026-11-25T00:00:00Z',
-    graph: { nodes: graphNodes, edges: graphEdges } };
 }
 
 function longArtifact(paragraphs: number): Artifact {
@@ -127,26 +111,8 @@ describe.skipIf(process.env.PERF_MEASURE !== '1')('long-content render cost (off
       page={longPage(80)} project={project} owner="a" refresh={async () => {}} expired={() => {}}
       onHelp={() => {}} preferredIntent="improve" showStarters={false} externalBlocked={false}
       activity={() => {}} locateMessage={async () => true} busy={false} loadEarlier={async () => {}}
-      onCanvasSelectionConsumed={() => {}} onArtifactSelectionConsumed={() => {}}/></LayoutHost>,
+      onArtifactSelectionConsumed={() => {}}/></LayoutHost>,
       () => screen.findAllByText(/safer crossings near the market/));
-    expect(median).toBeGreaterThan(0);
-  });
-
-  it('mounts a 60-node design canvas', async () => {
-    const canvas = longCanvas(60, 1);
-    browserClient.setConfig({ baseUrl: 'https://app.test' });
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const url = input instanceof Request ? input.url : String(input);
-      if (url.includes('/reader/session')) return jsonResponse({ owner_id: 'a' });
-      return jsonResponse(canvas);
-    }));
-    if (!('ResizeObserver' in globalThis)) {
-      class ResizeObserverStub { observe() {} unobserve() {} disconnect() {} }
-      (globalThis as { ResizeObserver?: unknown }).ResizeObserver = ResizeObserverStub;
-    }
-    const median = await measureMount('canvas-60-nodes',
-      <CanvasEditor owner="a" threadId="t1" canvasId="c1" expired={() => {}} onClose={() => {}}/>,
-      () => screen.findAllByText(/Node 59 crossing concern/));
     expect(median).toBeGreaterThan(0);
   });
 

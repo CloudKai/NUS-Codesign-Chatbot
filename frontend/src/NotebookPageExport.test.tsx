@@ -17,6 +17,9 @@ function listResponse(path: string) {
       { id: 'a2', title: 'Concept draft', kind: 'notes', updated_at: '2026-11-26T00:00:00Z' },
     ], kinds: ['notes'] });
   }
+  if (path.endsWith('/thinking-map')) {
+    return Response.json({ owner_id: 'a', thread_id: 'n1', lanes: [], links: [], node_count: 0 });
+  }
   if (path.endsWith('/canvases')) {
     return Response.json({ canvases: [
       { id: 'c1', title: 'Crossing map', updated_at: '2026-11-26T00:00:00Z' },
@@ -36,7 +39,7 @@ it('moves left through notebook tabs and wraps from Chats to Export', () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ canvases: [], artifacts: [], kinds: ['notes'] })));
   render(<QueryClientProvider client={new QueryClient()}><NotebookPage notebook={notebook} entries={[]} summaries={{}} owner="a"
     locked={false} expired={vi.fn()} createChat={vi.fn()} openChat={vi.fn()}
-    openArtifact={vi.fn()} createArtifact={vi.fn()} openCanvas={vi.fn()}/></QueryClientProvider>);
+    /></QueryClientProvider>);
   fireEvent.keyDown(screen.getByRole('tab', { name: 'Chats' }), { key: 'ArrowLeft' });
   expect(screen.getByRole('tab', { name: 'Export' }).getAttribute('aria-selected')).toBe('true');
   expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Export' }));
@@ -44,7 +47,7 @@ it('moves left through notebook tabs and wraps from Chats to Export', () => {
   expect(screen.getByRole('tab', { name: 'Sources' }).getAttribute('aria-selected')).toBe('true');
 });
 
-it('downloads only the selected artifacts and canvases from the notebook page', async () => {
+it('downloads the notebook project export', async () => {
   browserClient.setConfig({ baseUrl: 'https://app.test' });
   const fetch = vi.fn((request: Request | string, init?: RequestInit) => {
     const url = typeof request === 'string' ? request : request.url;
@@ -55,21 +58,15 @@ it('downloads only the selected artifacts and canvases from the notebook page', 
   vi.stubGlobal('fetch', fetch);
   render(<NotebookPage notebook={notebook} entries={[]} summaries={{}} owner="a"
     locked={false} expired={vi.fn()} createChat={vi.fn()} openChat={vi.fn()}
-    openArtifact={vi.fn()} createArtifact={vi.fn()} openCanvas={vi.fn()}/>);
+    />);
 
   fireEvent.click(screen.getByRole('tab', { name: 'Export' }));
-  const includeFieldNotes = await screen.findByRole('checkbox', { name: 'Include Field notes' });
-  const includeCanvas = await screen.findByRole('checkbox', { name: 'Include Crossing map' });
-  fireEvent.click(includeFieldNotes);
-  fireEvent.click(includeCanvas);
 
   fireEvent.click(screen.getByRole('button', { name: 'Download project export' }));
   await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('/project/export'))).toBe(true));
   const request = fetch.mock.calls.find(([url]) => String(url).includes('/project/export'))!;
   const url = new URL(String(request[0]), 'https://app.test');
   expect(url.pathname).toBe('/api/v1/reader/threads/n1/project/export');
-  expect(url.searchParams.get('artifacts')).toBe('a1');
-  expect(url.searchParams.get('canvases')).toBe('c1');
   expect((request[1] as RequestInit).credentials).toBe('same-origin');
   expect((request[1] as RequestInit).cache).toBe('no-store');
   await waitFor(() => expect(screen.getByText('Project export downloaded.')).toBeTruthy());

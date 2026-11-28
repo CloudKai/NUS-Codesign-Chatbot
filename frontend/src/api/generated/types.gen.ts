@@ -704,294 +704,6 @@ export type ReaderBriefRequest = {
 };
 
 /**
- * ReaderCanvas
- *
- * One owner-authorized persistent canvas with its canonical graph.
- */
-export type ReaderCanvas = {
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Graph
-     */
-    graph: {
-        [key: string]: unknown;
-    };
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Origin
-     */
-    origin: string;
-    /**
-     * Owner Id
-     */
-    owner_id: string;
-    /**
-     * Revision
-     */
-    revision: number;
-    /**
-     * Schema Version
-     */
-    schema_version: number;
-    /**
-     * Thread Id
-     */
-    thread_id: string;
-    /**
-     * Title
-     */
-    title: string;
-    /**
-     * Updated At
-     */
-    updated_at: string;
-};
-
-/**
- * ReaderCanvasCreate
- *
- * Explicit create payload; the graph is validated canonically server-side.
- */
-export type ReaderCanvasCreate = {
-    /**
-     * Graph
-     */
-    graph: {
-        [key: string]: unknown;
-    };
-    /**
-     * Title
-     */
-    title: string;
-};
-
-/**
- * ReaderCanvasDelete
- *
- * Explicit deletion confirmation for the canvas revision shown to the student.
- */
-export type ReaderCanvasDelete = {
-    /**
-     * Confirmed
-     */
-    confirmed: boolean;
-    /**
-     * Revision
-     */
-    revision: number;
-};
-
-/**
- * ReaderCanvasRestore
- *
- * Restore guard: the caller must have seen the current revision.
- */
-export type ReaderCanvasRestore = {
-    /**
-     * Revision
-     */
-    revision: number;
-};
-
-/**
- * ReaderCanvasSummary
- *
- * Bounded canvas identity without the graph body.
- */
-export type ReaderCanvasSummary = {
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Origin
-     */
-    origin: string;
-    /**
-     * Revision
-     */
-    revision: number;
-    /**
-     * Schema Version
-     */
-    schema_version: number;
-    /**
-     * Thread Id
-     */
-    thread_id: string;
-    /**
-     * Title
-     */
-    title: string;
-    /**
-     * Updated At
-     */
-    updated_at: string;
-};
-
-/**
- * ReaderCanvasUpdate
- *
- * Explicit save payload; the seen revision guards against stale writes.
- */
-export type ReaderCanvasUpdate = {
-    /**
-     * Graph
-     */
-    graph: {
-        [key: string]: unknown;
-    };
-    /**
-     * Revision
-     */
-    revision: number;
-    /**
-     * Title
-     */
-    title?: string | null;
-};
-
-/**
- * ReaderCanvasVersion
- *
- * One readable version preview with its canonical graph.
- */
-export type ReaderCanvasVersion = {
-    /**
-     * Canvas Id
-     */
-    canvas_id: string;
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Graph
-     */
-    graph: {
-        [key: string]: unknown;
-    };
-    /**
-     * Origin
-     */
-    origin: string;
-    /**
-     * Owner Id
-     */
-    owner_id: string;
-    /**
-     * Restored From
-     */
-    restored_from: number | null;
-    /**
-     * Revision
-     */
-    revision: number;
-    /**
-     * Thread Id
-     */
-    thread_id: string;
-    /**
-     * Title
-     */
-    title: string;
-};
-
-/**
- * ReaderCanvasVersionSummary
- *
- * Bounded version checkpoint metadata without the graph body.
- */
-export type ReaderCanvasVersionSummary = {
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Origin
-     */
-    origin: string;
-    /**
-     * Restored From
-     */
-    restored_from: number | null;
-    /**
-     * Revision
-     */
-    revision: number;
-    /**
-     * Title
-     */
-    title: string;
-};
-
-/**
- * ReaderCanvasVersions
- *
- * Owner-fenced bounded version history, newest first.
- */
-export type ReaderCanvasVersions = {
-    /**
-     * Canvas Id
-     */
-    canvas_id: string;
-    /**
-     * Owner Id
-     */
-    owner_id: string;
-    /**
-     * Thread Id
-     */
-    thread_id: string;
-    /**
-     * Versions
-     */
-    versions: Array<ReaderCanvasVersionSummary>;
-};
-
-/**
- * ReaderCanvases
- *
- * Owner/notebook-fenced canvas list, newest first.
- */
-export type ReaderCanvases = {
-    /**
-     * Canvases
-     */
-    canvases: Array<ReaderCanvasSummary>;
-    /**
-     * Node Kinds
-     */
-    node_kinds: Array<string>;
-    /**
-     * Owner Id
-     */
-    owner_id: string;
-    /**
-     * Relations
-     */
-    relations: Array<string>;
-    /**
-     * Stages
-     */
-    stages: Array<string>;
-    /**
-     * Thread Id
-     */
-    thread_id: string;
-};
-
-/**
  * ReaderChatSummary
  *
  * Bounded, owner-scoped preview of an active saved conversation.
@@ -1082,6 +794,26 @@ export type ReaderError = {
      * Detail
      */
     detail: string;
+};
+
+/**
+ * ReaderExampleChats
+ *
+ * Chats seeded for a demo; ids only, so the client can refresh and read them.
+ */
+export type ReaderExampleChats = {
+    /**
+     * Created
+     */
+    created: Array<string>;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Thread Id
+     */
+    thread_id: string;
 };
 
 /**
@@ -1748,6 +1480,114 @@ export type ReaderStar = {
      * Starred
      */
     starred: boolean;
+};
+
+/**
+ * ReaderThinkingCard
+ *
+ * One saved contribution shown in the read-only Thinking map.
+ */
+export type ReaderThinkingCard = {
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * ReaderThinkingColumn
+ *
+ * One Thinking Path stage inside a chat lane.
+ */
+export type ReaderThinkingColumn = {
+    /**
+     * Cards
+     */
+    cards: Array<ReaderThinkingCard>;
+    /**
+     * Stage
+     */
+    stage: string;
+};
+
+/**
+ * ReaderThinkingLane
+ *
+ * One chat lane: what it holds, stage by stage.
+ */
+export type ReaderThinkingLane = {
+    /**
+     * Chat Id
+     */
+    chat_id: string;
+    /**
+     * Chat Title
+     */
+    chat_title: string;
+    /**
+     * Columns
+     */
+    columns: Array<ReaderThinkingColumn>;
+    /**
+     * Node Count
+     */
+    node_count: number;
+    /**
+     * Reaches
+     */
+    reaches: string;
+};
+
+/**
+ * ReaderThinkingLink
+ *
+ * A stage two chat lanes both hold work in.
+ */
+export type ReaderThinkingLink = {
+    /**
+     * From Chat
+     */
+    from_chat: string;
+    /**
+     * Stage
+     */
+    stage: string;
+    /**
+     * To Chat
+     */
+    to_chat: string;
+};
+
+/**
+ * ReaderThinkingMap
+ *
+ * Read-only lane × stage summary for one notebook's chats.
+ */
+export type ReaderThinkingMap = {
+    /**
+     * Lanes
+     */
+    lanes: Array<ReaderThinkingLane>;
+    /**
+     * Links
+     */
+    links: Array<ReaderThinkingLink>;
+    /**
+     * Node Count
+     */
+    node_count: number;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Thread Id
+     */
+    thread_id: string;
 };
 
 /**
@@ -2525,386 +2365,6 @@ export type ReaderBookmarksResponses = {
 
 export type ReaderBookmarksResponse = ReaderBookmarksResponses[keyof ReaderBookmarksResponses];
 
-export type ReaderCanvasesData = {
-    body?: never;
-    path: {
-        /**
-         * Thread Id
-         */
-        thread_id: string;
-    };
-    query?: never;
-    url: '/api/v1/reader/threads/{thread_id}/canvases';
-};
-
-export type ReaderCanvasesErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ReaderError;
-    /**
-     * Forbidden
-     */
-    403: ReaderError;
-    /**
-     * Not Found
-     */
-    404: ReaderError;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReaderCanvasesError = ReaderCanvasesErrors[keyof ReaderCanvasesErrors];
-
-export type ReaderCanvasesResponses = {
-    /**
-     * Successful Response
-     */
-    200: ReaderCanvases;
-};
-
-export type ReaderCanvasesResponse = ReaderCanvasesResponses[keyof ReaderCanvasesResponses];
-
-export type ReaderCanvasCreateData = {
-    body: ReaderCanvasCreate;
-    path: {
-        /**
-         * Thread Id
-         */
-        thread_id: string;
-    };
-    query?: never;
-    url: '/api/v1/reader/threads/{thread_id}/canvases';
-};
-
-export type ReaderCanvasCreateErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ReaderError;
-    /**
-     * Forbidden
-     */
-    403: ReaderError;
-    /**
-     * Not Found
-     */
-    404: ReaderError;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReaderCanvasCreateError = ReaderCanvasCreateErrors[keyof ReaderCanvasCreateErrors];
-
-export type ReaderCanvasCreateResponses = {
-    /**
-     * Successful Response
-     */
-    201: ReaderCanvas;
-};
-
-export type ReaderCanvasCreateResponse = ReaderCanvasCreateResponses[keyof ReaderCanvasCreateResponses];
-
-export type ReaderCanvasData = {
-    body?: never;
-    path: {
-        /**
-         * Thread Id
-         */
-        thread_id: string;
-        /**
-         * Canvas Id
-         */
-        canvas_id: string;
-    };
-    query?: never;
-    url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}';
-};
-
-export type ReaderCanvasErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ReaderError;
-    /**
-     * Forbidden
-     */
-    403: ReaderError;
-    /**
-     * Not Found
-     */
-    404: ReaderError;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReaderCanvasError = ReaderCanvasErrors[keyof ReaderCanvasErrors];
-
-export type ReaderCanvasResponses = {
-    /**
-     * Successful Response
-     */
-    200: ReaderCanvas;
-};
-
-export type ReaderCanvasResponse = ReaderCanvasResponses[keyof ReaderCanvasResponses];
-
-export type ReaderCanvasUpdateData = {
-    body: ReaderCanvasUpdate;
-    path: {
-        /**
-         * Thread Id
-         */
-        thread_id: string;
-        /**
-         * Canvas Id
-         */
-        canvas_id: string;
-    };
-    query?: never;
-    url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}';
-};
-
-export type ReaderCanvasUpdateErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ReaderError;
-    /**
-     * Forbidden
-     */
-    403: ReaderError;
-    /**
-     * Not Found
-     */
-    404: ReaderError;
-    /**
-     * Conflict
-     */
-    409: ReaderError;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReaderCanvasUpdateError = ReaderCanvasUpdateErrors[keyof ReaderCanvasUpdateErrors];
-
-export type ReaderCanvasUpdateResponses = {
-    /**
-     * Successful Response
-     */
-    200: ReaderCanvas;
-};
-
-export type ReaderCanvasUpdateResponse = ReaderCanvasUpdateResponses[keyof ReaderCanvasUpdateResponses];
-
-export type ReaderCanvasDeleteData = {
-    body: ReaderCanvasDelete;
-    path: {
-        /**
-         * Thread Id
-         */
-        thread_id: string;
-        /**
-         * Canvas Id
-         */
-        canvas_id: string;
-    };
-    query?: never;
-    url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/delete';
-};
-
-export type ReaderCanvasDeleteErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ReaderError;
-    /**
-     * Forbidden
-     */
-    403: ReaderError;
-    /**
-     * Not Found
-     */
-    404: ReaderError;
-    /**
-     * Conflict
-     */
-    409: ReaderError;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReaderCanvasDeleteError = ReaderCanvasDeleteErrors[keyof ReaderCanvasDeleteErrors];
-
-export type ReaderCanvasDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: ReaderCanvasSummary;
-};
-
-export type ReaderCanvasDeleteResponse = ReaderCanvasDeleteResponses[keyof ReaderCanvasDeleteResponses];
-
-export type ReaderCanvasVersionsData = {
-    body?: never;
-    path: {
-        /**
-         * Thread Id
-         */
-        thread_id: string;
-        /**
-         * Canvas Id
-         */
-        canvas_id: string;
-    };
-    query?: never;
-    url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions';
-};
-
-export type ReaderCanvasVersionsErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ReaderError;
-    /**
-     * Forbidden
-     */
-    403: ReaderError;
-    /**
-     * Not Found
-     */
-    404: ReaderError;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReaderCanvasVersionsError = ReaderCanvasVersionsErrors[keyof ReaderCanvasVersionsErrors];
-
-export type ReaderCanvasVersionsResponses = {
-    /**
-     * Successful Response
-     */
-    200: ReaderCanvasVersions;
-};
-
-export type ReaderCanvasVersionsResponse = ReaderCanvasVersionsResponses[keyof ReaderCanvasVersionsResponses];
-
-export type ReaderCanvasVersionData = {
-    body?: never;
-    path: {
-        /**
-         * Thread Id
-         */
-        thread_id: string;
-        /**
-         * Canvas Id
-         */
-        canvas_id: string;
-        /**
-         * Revision
-         */
-        revision: number;
-    };
-    query?: never;
-    url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions/{revision}';
-};
-
-export type ReaderCanvasVersionErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ReaderError;
-    /**
-     * Forbidden
-     */
-    403: ReaderError;
-    /**
-     * Not Found
-     */
-    404: ReaderError;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReaderCanvasVersionError = ReaderCanvasVersionErrors[keyof ReaderCanvasVersionErrors];
-
-export type ReaderCanvasVersionResponses = {
-    /**
-     * Successful Response
-     */
-    200: ReaderCanvasVersion;
-};
-
-export type ReaderCanvasVersionResponse = ReaderCanvasVersionResponses[keyof ReaderCanvasVersionResponses];
-
-export type ReaderCanvasRestoreData = {
-    body: ReaderCanvasRestore;
-    path: {
-        /**
-         * Thread Id
-         */
-        thread_id: string;
-        /**
-         * Canvas Id
-         */
-        canvas_id: string;
-        /**
-         * Revision
-         */
-        revision: number;
-    };
-    query?: never;
-    url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions/{revision}/restore';
-};
-
-export type ReaderCanvasRestoreErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ReaderError;
-    /**
-     * Forbidden
-     */
-    403: ReaderError;
-    /**
-     * Not Found
-     */
-    404: ReaderError;
-    /**
-     * Conflict
-     */
-    409: ReaderError;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReaderCanvasRestoreError = ReaderCanvasRestoreErrors[keyof ReaderCanvasRestoreErrors];
-
-export type ReaderCanvasRestoreResponses = {
-    /**
-     * Successful Response
-     */
-    200: ReaderCanvas;
-};
-
-export type ReaderCanvasRestoreResponse = ReaderCanvasRestoreResponses[keyof ReaderCanvasRestoreResponses];
-
 export type ReaderDeepReviewData = {
     body?: never;
     path: {
@@ -3042,6 +2502,48 @@ export type ReaderDeepReviewCancelResponses = {
 };
 
 export type ReaderDeepReviewCancelResponse = ReaderDeepReviewCancelResponses[keyof ReaderDeepReviewCancelResponses];
+
+export type ReaderExampleChatsData = {
+    body?: never;
+    path: {
+        /**
+         * Thread Id
+         */
+        thread_id: string;
+    };
+    query?: never;
+    url: '/api/v1/reader/threads/{thread_id}/example-chats';
+};
+
+export type ReaderExampleChatsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ReaderError;
+    /**
+     * Forbidden
+     */
+    403: ReaderError;
+    /**
+     * Not Found
+     */
+    404: ReaderError;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReaderExampleChatsError = ReaderExampleChatsErrors[keyof ReaderExampleChatsErrors];
+
+export type ReaderExampleChatsResponses = {
+    /**
+     * Successful Response
+     */
+    201: ReaderExampleChats;
+};
+
+export type ReaderExampleChatsResponse = ReaderExampleChatsResponses[keyof ReaderExampleChatsResponses];
 
 export type ReaderMessagesData = {
     body?: never;
@@ -3744,6 +3246,48 @@ export type ReaderSourceSelectResponses = {
 };
 
 export type ReaderSourceSelectResponse = ReaderSourceSelectResponses[keyof ReaderSourceSelectResponses];
+
+export type ReaderThinkingMapData = {
+    body?: never;
+    path: {
+        /**
+         * Thread Id
+         */
+        thread_id: string;
+    };
+    query?: never;
+    url: '/api/v1/reader/threads/{thread_id}/thinking-map';
+};
+
+export type ReaderThinkingMapErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ReaderError;
+    /**
+     * Forbidden
+     */
+    403: ReaderError;
+    /**
+     * Not Found
+     */
+    404: ReaderError;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReaderThinkingMapError = ReaderThinkingMapErrors[keyof ReaderThinkingMapErrors];
+
+export type ReaderThinkingMapResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReaderThinkingMap;
+};
+
+export type ReaderThinkingMapResponse = ReaderThinkingMapResponses[keyof ReaderThinkingMapResponses];
 
 export type ReaderUploadsData = {
     body?: never;

@@ -343,6 +343,33 @@ NOTEBOOK_CHILD_TABLES = (
 # Backwards-compatible alias used by older call sites during the refactor.
 THREAD_CHILD_TABLES = NOTEBOOK_CHILD_TABLES
 
+# Runtime columns each authoring table must expose before the app serves
+# Documents/Canvas. ``SELECT * ... LIMIT 0`` only proves the relation exists; a
+# table that predates a post-rollout column passes it and then fails on the
+# first save, so readiness probes these names explicitly. Keep every entry
+# aligned with DSQL_SCHEMA above (pinned by
+# tests/persistence/test_dsql_readiness_schema.py).
+WORKSPACE_RUNTIME_COLUMNS: dict[str, tuple[str, ...]] = {
+    "student_artifacts": (
+        "id", "notebook_id", "user_id", "title", "kind", "document_text",
+        "references_text", "schema_version", "revision", "origin",
+        "request_id", "request_fingerprint", "created_at", "updated_at",
+    ),
+    "student_artifact_versions": (
+        "id", "artifact_id", "notebook_id", "user_id", "revision", "title",
+        "kind", "document_text", "references_text", "origin", "restored_from",
+        "created_at",
+    ),
+    "student_canvases": (
+        "id", "notebook_id", "user_id", "title", "graph_text",
+        "schema_version", "revision", "origin", "created_at", "updated_at",
+    ),
+    "student_canvas_versions": (
+        "id", "canvas_id", "notebook_id", "user_id", "revision", "title",
+        "graph_text", "origin", "restored_from", "created_at",
+    ),
+}
+
 # Printed by admin bootstrap; map the EC2 instance role to this DB user in IAM.
 # Do not embed account ARNs in Git.
 RUNTIME_ROLE_NAME = "co_design_app"

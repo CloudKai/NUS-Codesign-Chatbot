@@ -19,6 +19,16 @@ unknown from a default, an alias name or a successful health check.
 | Sessions | Settings `1`; example `7`; Compose `20261122-streaming` | The v37 rollout recorded `20261123-gemma37-nativejson`; the later V1 restoration records a new generation without its literal value. Latest recorded value is unknown. Never reuse an earlier value by inference. |
 | Safety | Source suppresses Mantle provisional text before OUTPUT guardrail | Recorded v38/v39 publication predates this local fix. No record proves the fix is published. Health, historical successful guardrail calls and source tests do not establish deployed protection. |
 
+**Correction 2026-11-28 (SGT).** The local Edge gap above was closed:
+`Caddyfile.local` now permits GET `/api/v1/reader/bootstrap` exactly — its reader
+GET matcher is identical to the production one, and `/bootstrap/admin`,
+`/bootstrap/` and non-GET methods stay 404. Measured on the running local edge
+after the change: unauthenticated `GET /api/v1/reader/bootstrap` → **401** (the
+backend answered, not Caddy's 404), fresh `POST /api/v1/auth/guest/start` →
+**200** with the session cookie, and the following authenticated bootstrap →
+**200**. The ticket-01 evidence in the table is kept as the historical record; the
+live mounted production Caddy hash is still unknown.
+
 The manifest references the [restoration ledger](../IMPLEMENTATION_STATUS.md#agentcore-platform-v1-restored-in-production-2026-11-24-sgt),
 [v38 aggregate artifact](../examples/classroom-capacity/gemma-results-2026-11-24.json)
 and [V2 comparison](../operations/AGENTCORE_V2_LIVE_COMPARISON.md). Earlier

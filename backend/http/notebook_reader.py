@@ -561,7 +561,7 @@ def register_notebook_reader(
 
     register_reader_sources(app, reader_owner)
     register_reader_artifacts(app, reader_owner)
-    register_reader_canvases(app, reader_owner)
+    register_reader_canvases(app, reader_owner, reader_project_view)
     register_reader_deep_review(app, reader_owner)
     register_reader_workspace(app, reader_owner, revise, revise_stream)
 

@@ -3,7 +3,7 @@
  */
 /** The artifact evidence panel links authorized sources with resolved availability. */
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ArtifactEditor } from './ArtifactEditor';
 import { browserClient } from './api/client';
 import type { Artifact } from './api';
@@ -139,22 +139,109 @@ it('keeps a legacy document draft until the student chooses to reload the saved 
   expect(writes).not.toHaveBeenCalled();
 });
 
-it('offers Add to canvas from the saved document and opens the editable proposal', async () => {
+it('keeps the official formatting controls and rejects unsafe links in a named dialog', async () => {
   browserClient.setConfig({ baseUrl: 'https://app.test' });
-  const documented: Artifact = { ...savedArtifact, revision: 4, document: { type: 'doc', content: [
-    { type: 'paragraph', content: [{ type: 'text', text: 'Students cross unsafely at peak hours.' }] }] } };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url.includes('/reader/session')) return jsonResponse({ owner_id: 'a' });
-    if (url.endsWith('/canvases')) return jsonResponse({ owner_id: 'a', thread_id: 't1',
-      node_kinds: [], relations: [], stages: [], canvases: [] });
-    return jsonResponse(documented);
+    return jsonResponse({ ...savedArtifact, document: { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Crossing times vary by hour.' }] }] } });
   }));
   render(<ArtifactEditor owner="a" threadId="t1" artifactId="a1" expired={vi.fn()} onClose={vi.fn()}/>);
-  await screen.findByLabelText('Document title');
-  fireEvent.click(screen.getByRole('button', { name: 'Add to canvas' }));
-  // The dialog works from the saved revision, never from unsaved editor edits.
-  expect(await screen.findByText(/saved version 4/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-  expect(screen.queryByRole('dialog', { name: 'Add document content to a canvas' })).toBeNull();
+
+  const toolbar = await screen.findByRole('toolbar', { name: 'Formatting' });
+  // The official controls keep the accessible names the editor already had and
+  // report truthful pressed state from the one editor instance.
+  for (const name of ['Undo', 'Redo', 'Bold', 'Italic', 'Heading', 'Subheading',
+    'Bulleted list', 'Numbered list']) {
+    const button = within(toolbar).getByRole('button', { name });
+    expect(button.className).toContain('tiptap-button');
+  }
+  // Only the toggling controls report a pressed state; undo/redo are actions.
+  for (const name of ['Bold', 'Italic', 'Heading', 'Subheading', 'Bulleted list', 'Numbered list']) {
+    expect(within(toolbar).getByRole('button', { name }).getAttribute('aria-pressed')).toBe('false');
+  }
+  for (const label of ['History', 'Text style', 'Headings and lists', 'Coach actions']) {
+    expect(within(toolbar).getByRole('group', { name: label })).toBeTruthy();
+  }
+
+  // The link popover is a dialog with a name; the field keeps its own label.
+  fireEvent.click(within(toolbar).getByRole('button', { name: 'Link' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Edit link' });
+  const field = within(dialog).getByLabelText('Link address');
+  fireEvent.change(field, { target: { value: 'javascript:alert(1)' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add link' }));
+  expect((await within(dialog).findByRole('alert')).textContent)
+    .toBe('Use an http(s) or site-relative link.');
+  expect(within(dialog).getByLabelText('Link address')).toBeTruthy();
+
+  // A safe address applies and closes the dialog without leaving it mounted.
+  fireEvent.change(field, { target: { value: 'https://example.org/evidence' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add link' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit link' })).toBeNull());
+  expect(document.querySelector('.doc-page .tiptap a')?.getAttribute('href'))
+    .toBe('https://example.org/evidence');
+});
+
+it('turns an active list back into a paragraph from a caret inside it', async () => {
+  // A real Tiptap editor with the document's extensions: the toolbar click path
+  // in jsdom cannot place a caret, so the selection is set explicitly (the
+  // production path clicks inside the list first, which is the same TextSelection).
+  const { Editor } = await import('@tiptap/react');
+  const { default: StarterKit } = await import('@tiptap/starter-kit');
+  const { toggleList } = await import('./components/tiptap-ui/list-button');
+  const text = 'Crossing times vary by hour.';
+
+  for (const [type, listNode] of [['bulletList', 'bulletList'], ['orderedList', 'orderedList']] as const) {
+    const editor = new Editor({
+      extensions: [StarterKit],
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] },
+    });
+    try {
+      editor.commands.setTextSelection(4);
+      expect(toggleList(editor, type)).toBe(true);
+      expect(editor.getJSON().content?.[0].type).toBe(listNode);
+
+      // Caret inside the list item, then the same control again.
+      editor.commands.setTextSelection(4);
+      expect(toggleList(editor, type)).toBe(true);
+      const blocks = editor.getJSON().content ?? [];
+      expect(blocks.length).toBeGreaterThan(0);
+      expect(blocks.every(block => block.type === 'paragraph')).toBe(true);
+      expect((blocks[0].content?.[0] as { text?: string } | undefined)?.text).toBe(text);
+    } finally {
+      editor.destroy();
+    }
+  }
+});
+
+it('groups the writing chrome and keeps link entry behind a disclosure', async () => {
+  browserClient.setConfig({ baseUrl: 'https://app.test' });
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes('/reader/session')) return jsonResponse({ owner_id: 'a' });
+    return jsonResponse({ ...savedArtifact, document: { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Older pedestrians need more crossing time.' }] }] } });
+  }));
+  render(<ArtifactEditor owner="a" threadId="t1" artifactId="a1" expired={vi.fn()} onClose={vi.fn()}/>);
+
+  const title = await screen.findByLabelText('Document title');
+  const bar = title.closest('header');
+  expect(bar).not.toBeNull();
+  // Title and truthful save state share the document bar with the primary Save.
+  expect(within(bar as HTMLElement).getByRole('status').textContent)
+    .toMatch(/changes save automatically|All changes saved/);
+  expect(within(bar as HTMLElement).getByRole('button', { name: 'Save' })).toBeTruthy();
+
+  // Link entry is progressive disclosure, not a permanent full-width field.
+  expect(screen.queryByLabelText('Link address')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Link' }));
+  expect(await screen.findByLabelText('Link address')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(screen.queryByLabelText('Link address')).toBeNull());
+
+  // The document text sits on its own page; exports are quiet and out of the writing path.
+  expect(document.querySelector('.doc-page .tiptap')).not.toBeNull();
+  const exports = screen.getByRole('group', { name: 'Export document' });
+  expect(exports.className).toContain('doc-footer');
 });

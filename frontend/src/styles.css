@@ -463,7 +463,10 @@ label { font-weight: 600; }
   .composer-attachments button { min-width: 44px; min-height: 44px; }
 }
 
-.notebook-page { width: min(100%, 880px); margin-inline: auto; min-height: 0; padding: clamp(20px, 5vw, 52px); overflow: auto; }
+.notebook-page { width: 100%; min-height: 0; padding: clamp(20px, 4vw, 44px); overflow: auto; }
+/* The page owns the scrollbar so it sits at the window edge; content keeps a readable column. */
+.notebook-column { width: min(100%, 900px); margin-inline: auto; }
+.notebook-column > .folder-heading { margin-bottom: 0; }
 .folder-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
 .folder-heading h1 { min-width: 0; display: flex; align-items: center; gap: 10px; font-size: clamp(24px, 4vw, 32px); line-height: 1.2; }
 .folder-heading h1 .icon { width: 25px; height: 25px; color: var(--accent); }
@@ -504,14 +507,73 @@ label { font-weight: 600; }
 .stepper { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; border-color: transparent; background: transparent; color: var(--secondary); font-size: 13px; }
 .stepper:hover { background: var(--hover); }
 .stepper-dots { display: inline-flex; align-items: center; gap: 4px; }
-.stepper-dot { display: grid; place-items: center; width: 14px; height: 14px; border: 1.5px solid var(--line-strong); border-radius: 50%; color: var(--on-primary); }
+.stepper-dot { position: relative; display: grid; place-items: center; width: 14px; height: 14px; border: 1.5px solid var(--line-strong); border-radius: 50%; color: var(--on-primary); }
 .stepper-dot .icon { width: 10px; height: 10px; stroke-width: 3; }
 .stepper-dot.done { background: var(--success); border-color: var(--success); }
 .stepper-dot.current { border-color: var(--accent); background: var(--soft); box-shadow: 0 0 0 3px var(--soft); }
+/* A stage you are sitting in reads as filled; a completed one keeps its tick. */
+.stepper-dot.current:not(.done) {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+/* Each dot names its stage on hover, so the row reads as a position, not decoration. */
+.stepper-dot::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 20;
+  width: max-content;
+  max-width: 220px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 11.5px;
+  line-height: 1.3;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity .12s ease;
+}
+.stepper-dot:hover::after, .stepper-dot:focus-within::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .stepper-dot::after { transition: none; } }
+/* Greeting block. The pane-level notice sits beside it on wide panes (below). */
+.home-head { display: grid; justify-items: start; }
+/* Not graded sits at the top-right of the Home pane, outside the reading column. */
+.home-notice {
+  width: min(100%, 340px);
+  margin: 0 0 18px auto;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.home-notice strong { color: var(--foreground); }
+/* Wide panes: the notice floats at the same top-right corner, so the greeting
+   and Continue card start on its top line instead of below its whole height.
+   A float leaves the centred column where it was and never moves the notice;
+   the heading stops at the notice's left edge, which keeps the two apart at
+   every width. Narrower panes keep the stacked block from the rules above. */
+@container (min-width: 900px) {
+  .home-notice { float: right; margin: 0 0 18px 20px; }
+  .home-head { max-width: min(100%, calc(50cqi - 20px)); }
+}
+@media (max-width: 560px) {
+  .home-notice { float: none; width: auto; margin-bottom: 16px; }
+}
 .stepper-dot.done.current { background: var(--success); }
 .stepper-label { white-space: nowrap; font-weight: 600; color: var(--foreground); }
+.stepper-count { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 div.stepper { padding: 0; min-height: 0; }
-.stepper.compact .stepper-dot { width: 12px; height: 12px; }
+.stepper.compact .stepper-dot { width: 14px; height: 14px; }
 .chat-heading h2 { flex: 0 1 auto; }
 
 .composer-mode { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -599,7 +661,11 @@ div.stepper { padding: 0; min-height: 0; }
 .stage-count { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
 .stage-work .artifact-work { margin-top: 4px; }
 
-.home { flex: 1; min-height: 0; overflow: auto; width: min(100%, 680px); margin: 0 auto; padding: clamp(24px, 6vw, 56px) 20px; }
+/* Home is its own size container: the notice only floats beside the greeting
+   when the pane (not the window) is wide enough for both. */
+.home { flex: 1; min-height: 0; overflow: auto; width: 100%; padding: clamp(24px, 4vw, 44px) 20px; container-type: inline-size; }
+/* Home scrolls at the window edge; the reading column stays centred. */
+.home-column { width: min(100%, 680px); margin-inline: auto; }
 .home h1 { font-size: clamp(26px, 3vw, 32px); font-weight: 600; letter-spacing: -.025em; line-height: 1.2; }
 .home-lead { margin-top: 8px; color: var(--secondary); }
 .continue-card { margin-top: 22px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 8px; justify-items: start; }
@@ -655,7 +721,8 @@ div.stepper { padding: 0; min-height: 0; }
 
 .mode-stage-inline { display: none; }
 @media (max-width: 767px) { .mode-stage-inline { display: block; } }
-.stepper.compact .stepper-label { display: none; }
+.stepper.compact { gap: 6px; }
+.stepper.compact .stepper-label { font-size: 12px; font-weight: 550; color: var(--secondary); }
 
 /* Review summary cards */
 .review-card { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow-wrap: anywhere; }
@@ -1045,4 +1112,301 @@ img.ProseMirror-separator {
 
 .ProseMirror-focused .ProseMirror-gapcursor {
   display: block;
+}
+
+/* Notebook "new canvas" form: label above, input and action on one row. */
+.folder-new-document {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px 10px;
+  max-width: 640px;
+  margin: 4px 0 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.folder-new-document > label {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.folder-new-document > input,
+.folder-new-document > select { height: 44px; }
+.folder-new-document > button,
+.folder-new-document > .primary { height: 44px; padding-inline: 16px; }
+
+/* Notebook Export tab: option groups read as cards, checkboxes stay checkbox-sized
+   (the global input rule sets width: 100%, which previously ate the label). */
+#folder-panel-Export {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  padding-top: 4px;
+}
+#folder-panel-Export > .supporting { margin: 0; max-width: 70ch; }
+#folder-panel-Export fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+#folder-panel-Export legend {
+  padding-inline: 6px;
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+#folder-panel-Export label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  font-weight: 500;
+  cursor: pointer;
+}
+#folder-panel-Export input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+#folder-panel-Export > button.primary {
+  justify-self: start;
+  height: 44px;
+  min-height: 44px;
+  padding-inline: 16px;
+  margin-top: 2px;
+}
+
+/* Canvas tab list: one row per canvas — title/time on the left, actions on the
+   right, so the delete control stops spanning the whole row. */
+#folder-panel-Canvas {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  padding-top: 4px;
+}
+#folder-panel-Canvas .folder-chats { display: grid; gap: 8px; }
+#folder-panel-Canvas .folder-chats li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+#folder-panel-Canvas .folder-chats li:hover { border-color: var(--line-strong); }
+#folder-panel-Canvas .folder-chat {
+  min-height: 0;
+  padding: 9px 10px;
+  border-radius: 9px;
+}
+#folder-panel-Canvas .folder-chat:hover:enabled { background: var(--hover); }
+#folder-panel-Canvas .folder-chat-text { display: grid; gap: 2px; }
+#folder-panel-Canvas .folder-chat-text strong { font-size: 14.5px; font-weight: 600; }
+#folder-panel-Canvas .folder-chat-text .supporting { font-size: 12px; color: var(--muted); }
+#folder-panel-Canvas .folder-chat time { font-size: 12px; }
+#folder-panel-Canvas .source-row-actions {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+#folder-panel-Canvas .source-row-actions button {
+  min-height: 32px;
+  padding: 4px 9px;
+  font-size: 12.5px;
+  background: transparent;
+  border-color: transparent;
+}
+#folder-panel-Canvas .source-row-actions button:hover:enabled {
+  background: var(--hover);
+  border-color: var(--line);
+}
+/* A pending deletion needs the full row for its sentence and confirm controls. */
+#folder-panel-Canvas .source-row-actions:has(p) {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding: 0 8px 8px;
+}
+#folder-panel-Canvas .source-row-actions p { flex: 1 1 100%; margin: 0 0 4px; }
+
+/* ---------- Thinking map: read-only lane × stage summary ---------- */
+
+.thinking-map {
+  --lane-1: #6aa6d8;
+  --lane-2: #a08ad8;
+  --lane-3: #d8a04a;
+  display: grid;
+  gap: 12px;
+  margin-bottom: 22px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.thinking-map-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.thinking-map-head h2 { margin: 0 0 2px; font-size: 17px; }
+.thinking-map-head .supporting { margin: 0; }
+.thinking-map-head > button {
+  flex: none;
+  height: 34px;
+  padding-inline: 12px;
+  font-size: 12.5px;
+}
+.thinking-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.thinking-map-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.thinking-map-lane-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lane-1);
+}
+.thinking-map-legend li[data-lane="2"] .thinking-map-lane-dot { background: var(--lane-2); }
+.thinking-map-legend li[data-lane="3"] .thinking-map-lane-dot { background: var(--lane-3); }
+
+.thinking-map-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.thinking-map-grid {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  /* Five stage columns stay readable; a narrow window scrolls rather than
+     squeezing each column into unreadable slivers. */
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.thinking-map-ruler,
+.thinking-map-lane {
+  display: grid;
+  grid-template-columns: 108px repeat(5, minmax(148px, 1fr));
+  gap: 8px;
+}
+.thinking-map-ruler span {
+  color: var(--muted);
+  font-size: 9.5px;
+  letter-spacing: .06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+.thinking-map-lane {
+  align-items: start;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.thinking-map-lane-title { display: grid; gap: 2px; padding-top: 2px; }
+.thinking-map-lane-title strong { font-size: 13px; }
+.thinking-map-lane-title strong::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--lane-1);
+  vertical-align: 1px;
+}
+.thinking-map-lane[data-lane="2"] .thinking-map-lane-title strong::before { background: var(--lane-2); }
+.thinking-map-lane[data-lane="3"] .thinking-map-lane-title strong::before { background: var(--lane-3); }
+.thinking-map-lane[data-lane="1"] { --lane: var(--lane-1); }
+.thinking-map-lane[data-lane="2"] { --lane: var(--lane-2); }
+.thinking-map-lane[data-lane="3"] { --lane: var(--lane-3); }
+.thinking-map-lane-title span { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+
+.thinking-map-cell { display: grid; gap: 5px; min-height: 8px; }
+.thinking-map-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  /* Equal 5 px inset on every side, now that the columns are wide enough to wrap. */
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--lane, var(--lane-1));
+  border-radius: 8px;
+  background: var(--background);
+}
+
+.thinking-map-card { min-width: 0; }
+.thinking-map-card p {
+  margin: 1px 0 0;
+  font-size: 11.5px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.thinking-map-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 1px 7px 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lane, var(--lane-1)) 16%, transparent);
+  color: var(--foreground);
+  font-size: 10px;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Colour is the fast signal; the name keeps it readable without colour vision. */
+.thinking-map-source::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--lane, var(--lane-1));
+}
+.thinking-map-kind {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.thinking-map-links {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
 }

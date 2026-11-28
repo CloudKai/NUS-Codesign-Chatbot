@@ -1,14 +1,13 @@
 /** Exercise the generated transport and compatibility adapter with synthetic responses. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  browserClient, createArtifact, createCanvas, createThread, discardUpload,
+  browserClient, createArtifact, createThread, discardUpload,
   linkLibrarySource, moveThread,
-  readArtifacts, readArtifact, readBookmarks, readCanvas, readCanvases, readCanvasVersion,
-  readCanvasVersions, readMessagePage,
+  readArtifacts, readArtifact, readBookmarks, readMessagePage,
   readNotebookList, readNotebookSettings,
   readPreferences, readProject, readSession, readSourceDetail, readSources, readThreadWorkspace,
   readUploads, removeSource, removeThread, requestProjectBrief, resolveTransition, retryUpload,
-  restoreCanvasVersion, saveArtifact, saveCanvas, selectStage, setSourceSelected, setStar,
+  saveArtifact, selectStage, setSourceSelected, setStar,
   updateNotebookSettings, updatePreferences,
 } from './client';
 import { ApiError } from './errors';
@@ -414,77 +413,3 @@ describe('generated persistent artifact operations', () => {
   });
 });
 
-describe('generated design canvas operations', () => {
-  const graph = { nodes: [{ id: 'n1', kind: 'problem' as const, title: 'P', description: '', x: 0, y: 0 }], edges: [] };
-  const canvas = { owner_id: 'owner-a', thread_id: 't1', id: 'c1', title: 'Concept map',
-    graph, schema_version: 1, revision: 1, origin: 'editor',
-    created_at: '2026-11-24T00:00:00Z', updated_at: '2026-11-24T00:00:00Z' };
-
-  it('creates, reads, lists and saves one owned canvas through generated contracts', async () => {
-    browserClient.setConfig({ baseUrl: 'https://app.test' });
-    const fetch = vi.fn((request: Request) => Promise.resolve(Response.json(
-      new URL(request.url).pathname.endsWith('/canvases') && request.method === 'GET'
-        ? { owner_id: 'owner-a', thread_id: 't1', node_kinds: ['note'], relations: ['supports'],
-            canvases: [{ ...canvas, graph: undefined }] }
-        : canvas)));
-    vi.stubGlobal('fetch', fetch);
-    const created = await createCanvas('t1', 'Concept map', graph, new AbortController().signal);
-    expect(created).toEqual(canvas);
-    expect(await readCanvas('t1', 'c1', new AbortController().signal)).toEqual(canvas);
-    const listed = await readCanvases('t1', new AbortController().signal);
-    expect(listed.canvases[0].id).toBe('c1');
-    await saveCanvas('t1', 'c1', graph, 1, 'Renamed', new AbortController().signal);
-    const [create, read, list, save] = fetch.mock.calls.map(([request]) => request as Request);
-    expect(new URL(create.url).pathname).toBe('/api/v1/reader/threads/t1/canvases');
-    expect(await create.text()).toBe(JSON.stringify({ title: 'Concept map', graph }));
-    expect(new URL(read.url).pathname).toBe('/api/v1/reader/threads/t1/canvases/c1');
-    expect(new URL(list.url).pathname).toBe('/api/v1/reader/threads/t1/canvases');
-    expect(new URL(save.url).pathname).toBe('/api/v1/reader/threads/t1/canvases/c1');
-    expect(await save.text()).toBe(JSON.stringify({ graph, revision: 1, title: 'Renamed' }));
-  });
-
-  it('preserves accepted suggestion ids through the canvas projection', async () => {
-    const withAccepted = { ...canvas, graph: { ...graph, accepted_suggestion_ids: ['sg-a', 'sg-b'] } };
-    reply(withAccepted);
-    const read = await readCanvas('t1', 'c1', new AbortController().signal);
-    expect(read.graph.accepted_suggestion_ids).toEqual(['sg-a', 'sg-b']);
-  });
-
-  it.each([401, 403, 404, 409, 422])('preserves canvas HTTP %s without echoing private detail', async status => {
-    const fetch = reply({ detail: 'PRIVATE SERVER DETAIL' }, status);
-    await expect(createCanvas('t1', 'x', graph, new AbortController().signal)).rejects.toEqual(new ApiError(status));
-    await expect(readCanvas('t1', 'c1', new AbortController().signal)).rejects.toEqual(new ApiError(status));
-    await expect(saveCanvas('t1', 'c1', graph, 1, null, new AbortController().signal)).rejects.toEqual(new ApiError(status));
-    expect(fetch).toHaveBeenCalledTimes(3);
-  });
-
-  it('reads, previews and restores one owned canvas version through generated contracts', async () => {
-    browserClient.setConfig({ baseUrl: 'https://app.test' });
-    const version = { owner_id: 'owner-a', thread_id: 't1', canvas_id: 'c1', revision: 1,
-      title: 'Map', graph, origin: 'editor', restored_from: null, created_at: '2026-11-24T00:00:00Z' };
-    const fetch = vi.fn((request: Request) => Promise.resolve(Response.json(
-      new URL(request.url).pathname.endsWith('/versions') && request.method === 'GET'
-        ? { owner_id: 'owner-a', thread_id: 't1', canvas_id: 'c1',
-            versions: [{ revision: 1, title: 'Map', origin: 'editor', restored_from: null,
-              created_at: '2026-11-24T00:00:00Z' }] }
-        : version)));
-    vi.stubGlobal('fetch', fetch);
-    const list = await readCanvasVersions('t1', 'c1', new AbortController().signal);
-    expect(list.versions[0].revision).toBe(1);
-    expect(await readCanvasVersion('t1', 'c1', 1, new AbortController().signal)).toEqual(version);
-    await restoreCanvasVersion('t1', 'c1', 1, 3, new AbortController().signal);
-    const [listCall, read, restore] = fetch.mock.calls.map(([request]) => request as Request);
-    expect(new URL(listCall.url).pathname).toBe('/api/v1/reader/threads/t1/canvases/c1/versions');
-    expect(new URL(read.url).pathname).toBe('/api/v1/reader/threads/t1/canvases/c1/versions/1');
-    expect(new URL(restore.url).pathname).toBe('/api/v1/reader/threads/t1/canvases/c1/versions/1/restore');
-    expect(await restore.text()).toBe(JSON.stringify({ revision: 3 }));
-  });
-
-  it.each([401, 403, 404, 409])('preserves canvas version HTTP %s without echoing private detail', async status => {
-    const fetch = reply({ detail: 'PRIVATE SERVER DETAIL' }, status);
-    await expect(readCanvasVersions('t1', 'c1', new AbortController().signal)).rejects.toEqual(new ApiError(status));
-    await expect(readCanvasVersion('t1', 'c1', 1, new AbortController().signal)).rejects.toEqual(new ApiError(status));
-    await expect(restoreCanvasVersion('t1', 'c1', 1, 2, new AbortController().signal)).rejects.toEqual(new ApiError(status));
-    expect(fetch).toHaveBeenCalledTimes(3);
-  });
-});

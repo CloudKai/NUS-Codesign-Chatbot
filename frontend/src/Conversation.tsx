@@ -2,9 +2,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, type Bookmarks, type ChatSummary, type Page, type Project } from './api';
 import { setStar } from './api/client';
-import { ChatToCanvasProposal } from './ChatToCanvas';
-import { CanvasSuggestions } from './CanvasSuggestions';
-import { CanvasDraftCard } from './CanvasDraftCard';
 import { ArtifactFeedbackCard } from './ArtifactFeedback';
 import type { CanvasSelection, ArtifactSelection } from './chatLifecycle';
 import { selectStage, resolveTransition } from './api/client';
@@ -85,7 +82,7 @@ function savedIntent(page: Page, project: Project): Intent {
 }
 
 /** Keep draft, focus and loaded transcript stable during progress and evidence inspection. */
-export function Conversation({ page, project, owner, refresh, expired, busy, loadEarlier, locateMessage, externalBlocked, activity, onHelp: _onHelp, preferredIntent, showStarters, intentRequest, summary, startIntent, displayTitle = page.notebook.name, parent, seededBookmarks = null, canvasSelection, onCanvasSelectionConsumed, artifactSelection, onArtifactSelectionConsumed }: {
+export function Conversation({ page, project, owner, refresh, expired, busy, loadEarlier, locateMessage, externalBlocked, activity, onHelp: _onHelp, preferredIntent, showStarters, intentRequest, summary, startIntent, displayTitle = page.notebook.name, parent, seededBookmarks = null, artifactSelection, onArtifactSelectionConsumed }: {
   page: Page; project: Project; owner: string; refresh: () => Promise<void>; expired: () => void;
   onHelp: () => void; preferredIntent: Intent; showStarters: boolean;
   intentRequest?: { id: string; intent: Intent; n: number };
@@ -96,9 +93,6 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   displayTitle?: string;
   parent?: { name: string; open: () => void; disabled: boolean };
   seededBookmarks?: Bookmarks | null;
-  /** Selected canvas nodes attached once to the next coaching send. */
-  canvasSelection?: CanvasSelection | null;
-  onCanvasSelectionConsumed: () => void;
   /** Selected artifact passage attached once to the next coaching send. */
   artifactSelection?: ArtifactSelection | null;
   onArtifactSelectionConsumed: () => void;
@@ -115,12 +109,12 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
       }
     } catch { /* Tab-storage recovery remains available in memory. */ }
   }, [legacyKey, savedDraft, storageKey]);
-  const canvasSelectionRef = useRef<CanvasSelection | null>(canvasSelection ?? null);
-  canvasSelectionRef.current = canvasSelection ?? null;
+  // Canvas is retired from the product; the send contract still carries an
+  // optional selection slot, so it stays permanently empty here.
+  const canvasSelectionRef = useRef<CanvasSelection | null>(null);
   const artifactSelectionRef = useRef<ArtifactSelection | null>(artifactSelection ?? null);
   artifactSelectionRef.current = artifactSelection ?? null;
   const [mode, setIntent] = useState<Intent | undefined>(initial.current.pending?.intent ?? initial.current.intent ?? (page.total_count ? savedIntent(page, project) : startIntent));
-  const [canvasProposal, setCanvasProposal] = useState<{ messageId: string; content: string } | null>(null);
   const intent = mode ?? preferredIntent;
   const reviewKey = `codesign-review:${owner}:${page.notebook.id}`;
   const initialReview = useRef(restoreReview(reviewKey));
@@ -250,7 +244,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     stickToLatest,
     draft: { text: textRef, intent: intentRef, attachments, remember },
     initialPending: initial.current.pending,
-    canvasSelection: { current: canvasSelectionRef.current, clear: onCanvasSelectionConsumed },
+    canvasSelection: { current: canvasSelectionRef.current, clear: () => {} },
     artifactSelection: { current: artifactSelectionRef.current, clear: onArtifactSelectionConsumed },
   });
   textRef.current = text;
@@ -656,8 +650,6 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
           disabled={feedbackBusy || watching || checking || moving || !!pending || externalBlocked}
           onClick={() => void star(message.id, !isStarred(message.id, message.starred))}><Icon name="star"/></button>
         <button aria-label={message.role === 'user' ? 'Copy your message' : 'Copy answer'} title="Copy" onClick={() => { void navigator.clipboard.writeText(message.content).then(() => setStatus('Message copied.')).catch(() => setStatus('Could not copy. Select the message text to copy it.')); }}><Icon name="copy"/></button>
-        <button aria-label="Add to canvas" title="Add to a design canvas" disabled={watching || checking || moving || !!pending || externalBlocked}
-          onClick={() => setCanvasProposal({ messageId: message.id, content: message.content })}><Icon name="plus"/></button>
         {message.role === 'user' ? <button aria-label="Edit message" title="Edit message" disabled={watching || checking || moving || !!pending || externalBlocked || projectUncertain} id={`edit-trigger-${message.id}`} onClick={() => { stickToLatest.current = false; setEdit({ id: message.id, text: message.content }); }}><Icon name="edit"/></button> : null}
         {message.role !== 'user' ? <button className="use-in-project" disabled={watching || checking || moving || !!pending || externalBlocked}
           onClick={() => insertScaffold(feedbackToProjectScaffold(message.content), 'project')}><Icon name="path"/> Use in my project</button> : null}
@@ -671,19 +663,10 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
           returnScroll.current = transcript.current?.scrollTop || 0; citationButton.current = event.currentTarget;
           setDownloadError(''); setEvidence({ citation, message: message.id });
         }}>{citationText(citation)}</button>)}</div> : null}
-      {message.role !== 'user' && message.canvas_suggestions?.length
-        ? <CanvasSuggestions threadId={page.notebook.id} owner={owner}
-            suggestions={message.canvas_suggestions}
-            disabled={watching || checking || moving || !!pending || externalBlocked || projectUncertain}/>
-        : null}
       {message.role !== 'user' && message.artifact_feedback?.length
         ? message.artifact_feedback.map(feedback => <ArtifactFeedbackCard key={feedback.id}
             threadId={page.notebook.id} owner={owner} feedback={feedback}
             disabled={watching || checking || moving || !!pending || externalBlocked || projectUncertain}/>)
-        : null}
-      {message.role !== 'user' && message.canvas_draft
-        ? <CanvasDraftCard threadId={page.notebook.id} owner={owner} draft={message.canvas_draft}
-            disabled={watching || checking || moving || !!pending || externalBlocked || projectUncertain}/>
         : null}
     </article>)}
     {projectMode && milestone ? <MilestoneBanner milestone={milestone} onDismiss={() => setMilestone(null)} onReview={() => { setMilestone(null); openReview('Summary'); }}
@@ -738,11 +721,6 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
           <button type="button" className="icon-button" disabled={uploading || !!pending} aria-label={`Remove attachment ${file.title}`}
             onClick={() => remember(textRef.current, null, attachments.filter(item => item.id !== file.id))}><Icon name="close"/></button></li>)}
       </ul> : null}
-      {canvasSelection ? <p className="canvas-selection-chip" role="status">
-        <Icon name="path"/> Discussing canvas node: {canvasSelection.label}
-        <button type="button" className="icon-button" aria-label="Stop discussing the canvas node"
-          onClick={onCanvasSelectionConsumed}><Icon name="close"/></button>
-      </p> : null}
       {artifactSelection ? <p className="canvas-selection-chip" role="status">
         <Icon name="edit"/> Discussing draft: {artifactSelection.label}
         <button type="button" className="icon-button" aria-label="Stop discussing the draft"
@@ -800,10 +778,5 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     </dialog> : null}
     {pathOpen && reviewDocked ? <ResizeHandle side="review" label="Resize Review panel" value={layout.reviewWidth} min={REVIEW_LIMITS.min} max={layout.reviewMax}
       onResize={layout.resizeReview} onReset={layout.resetReview}/> : null}
-    {canvasProposal ? <ChatToCanvasProposal
-      threadId={page.notebook.parent_notebook_id ?? page.notebook.id}
-      messageId={canvasProposal.messageId} content={canvasProposal.content}
-      onClose={() => setCanvasProposal(null)}
-      onCreated={() => { setCanvasProposal(null); setStatus('Node added to your canvas.'); }}/> : null}
   </section>;
 }

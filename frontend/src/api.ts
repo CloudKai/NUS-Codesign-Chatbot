@@ -7,25 +7,7 @@ export { ApiError } from './api/errors';
 /** Public reader contracts. Credentials stay in HttpOnly same-origin cookies. */
 export type Session = ReaderSession;
 export type Notebook = Required<ReaderNotebook>;
-export interface Message { id: string; role: string; content: string; interaction_intent?: Bookmark['interaction_intent']; citations: Citation[]; canvas_suggestions?: CanvasSuggestion[]; artifact_feedback?: ArtifactFeedback[]; canvas_draft?: CanvasDraft | null; starred: boolean; feedback_available: boolean; rating: 'useful' | 'not_useful' | null }
-
-/** One inert structured canvas proposal saved with an assistant answer.
- * The student must explicitly accept it; acceptance runs the ordinary
- * revision-guarded canvas save and nothing applies automatically. */
-export interface CanvasSuggestion {
-  id: string; kind: 'new_node' | 'new_edge'; node_kind?: string | null; title?: string;
-  description?: string; relation?: string | null; source_node_id?: string | null;
-  target_node_id?: string | null; explanation?: string | null; rationale: string;
-  base_canvas_id?: string | null; base_canvas_revision?: number | null;
-}
-
-/** One reviewable synthesized draft from the student's selected canvas nodes.
- * The student edits and confirms it; confirmation always creates a new artifact. */
-export interface CanvasDraft {
-  id: string; title: string; draft_text: string; rationale?: string;
-  base_canvas_id?: string | null; base_canvas_revision?: number | null;
-  node_ids?: string[]; provenance?: 'coach';
-}
+export interface Message { id: string; role: string; content: string; interaction_intent?: Bookmark['interaction_intent']; citations: Citation[]; artifact_feedback?: ArtifactFeedback[]; starred: boolean; feedback_available: boolean; rating: 'useful' | 'not_useful' | null }
 
 /** One inert before/after artifact feedback pair saved with an assistant answer.
  * The student inspects both sides and only explicit acceptance — the ordinary
@@ -177,53 +159,14 @@ export interface ArtifactVersion extends ArtifactVersionSummary {
   owner_id: string; thread_id: string; artifact_id: string; document: ArtifactDocument;
 }
 
-/** Persistent design canvas: a validated node/relationship graph with revision-guarded saves. */
-export const CANVAS_NODE_KINDS = ['note', 'problem', 'stakeholder', 'need', 'evidence', 'assumption',
-  'constraint', 'concept', 'specification', 'ethics', 'evaluation', 'reflection'] as const;
-export const CANVAS_RELATIONS = ['supports', 'addresses', 'depends_on', 'conflicts_with', 'requires',
-  'derived_from', 'alternative_to', 'evaluated_against', 'raises_concern'] as const;
-/** The persisted Thinking Path stage ids a node may optionally associate with. */
-export const CANVAS_STAGE_IDS = ['problem_identification', 'concept_generation',
-  'design_specification', 'ethics_critical_thinking', 'reflection'] as const;
-export const CANVAS_STAGE_LABELS: Record<CanvasStageId, string> = {
-  problem_identification: 'Problem identification',
-  concept_generation: 'Concept generation',
-  design_specification: 'Design specification',
-  ethics_critical_thinking: 'Ethics & critical thinking',
-  reflection: 'Reflection',
-};
-export type CanvasNodeKind = (typeof CANVAS_NODE_KINDS)[number];
-export type CanvasRelation = (typeof CANVAS_RELATIONS)[number];
-export type CanvasStageId = (typeof CANVAS_STAGE_IDS)[number];
-export interface CanvasNode {
-  id: string; kind: CanvasNodeKind; title: string; description: string; x: number; y: number;
-  stage?: CanvasStageId; references?: EvidenceReference[];
+export interface ThinkingCard { kind: string; title: string }
+export interface ThinkingColumn { stage: string; cards: ThinkingCard[] }
+export interface ThinkingLane {
+  chat_id: string; chat_title: string; reaches: string; columns: ThinkingColumn[]; node_count: number;
 }
-export interface CanvasEdge {
-  id: string; source: string; target: string; relation: CanvasRelation; explanation: string;
-}
-export interface CanvasGraph {
-  nodes: CanvasNode[]; edges: CanvasEdge[];
-  accepted_suggestion_ids?: string[];
-}
-export interface Canvas {
-  owner_id: string; thread_id: string; id: string; title: string; graph: CanvasGraph;
-  schema_version: number; revision: number; origin: string; created_at: string; updated_at: string;
-}
-export interface CanvasSummaries {
-  owner_id: string; thread_id: string; node_kinds: readonly string[]; relations: readonly string[];
-  stages: readonly string[];
-  canvases: Omit<Canvas, 'graph' | 'owner_id'>[];
-}
-export interface CanvasVersionSummary {
-  revision: number; title: string; origin: string;
-  restored_from: number | null; created_at: string;
-}
-export interface CanvasVersions {
-  owner_id: string; thread_id: string; canvas_id: string; versions: CanvasVersionSummary[];
-}
-export interface CanvasVersion extends CanvasVersionSummary {
-  owner_id: string; thread_id: string; canvas_id: string; graph: CanvasGraph;
+export interface ThinkingLink { from_chat: string; to_chat: string; stage: string }
+export interface ThinkingMap {
+  owner_id: string; thread_id: string; lanes: ThinkingLane[]; links: ThinkingLink[]; node_count: number;
 }
 
 /** Whole-active-chat project synthesis, grounded in saved student statements. */

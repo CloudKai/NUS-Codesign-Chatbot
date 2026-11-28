@@ -2,3 +2,73 @@
 @layer theme, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
+
+/* Shared component tokens (registry UI + Tiptap UI primitives). Additive only:
+   plain custom properties plus utilities that nothing else references. No
+   Preflight import, so existing element styles and Markdown are untouched. */
+@import "./styles/editor-ui-tokens.css";
+
+/* State variants the copied Base UI components use. Documented shadcn
+   replacements for `shadcn/tailwind.css`, inlined to avoid a runtime import. */
+@custom-variant data-open {
+  &:where([data-state="open"]),
+  &:where([data-open]:not([data-open="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-closed {
+  &:where([data-state="closed"]),
+  &:where([data-closed]:not([data-closed="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-popup-open {
+  &:where([data-popup-open]:not([data-popup-open="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-disabled {
+  &:where([data-disabled]:not([data-disabled="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-inset {
+  &:where([data-inset]:not([data-inset="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-horizontal {
+  &:where([data-orientation="horizontal"]) {
+    @slot;
+  }
+}
+@custom-variant data-vertical {
+  &:where([data-orientation="vertical"]) {
+    @slot;
+  }
+}
+
+/* Semantic colours for the copied menu/popover/tooltip components. Values come
+   from the existing palette, which already follows `color-scheme` via
+   `light-dark()`, so both appearances work without a `.dark` class. */
+@theme inline {
+  --color-background: var(--app);
+  --color-foreground: var(--foreground);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--foreground);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--foreground);
+  --color-muted: var(--soft);
+  --color-muted-foreground: var(--muted);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--accent);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--on-primary);
+  --color-destructive: light-dark(#a92830, #ff9a9e);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+}

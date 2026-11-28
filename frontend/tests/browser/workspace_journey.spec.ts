@@ -14,7 +14,7 @@ async function sendContribution(page: Page, text: string) {
   await expect(page.locator('.message.student .message-content').filter({ hasText: text })).toBeVisible();
 }
 
-test('authored work, confirmed progress, and Deep Review survive a restart', async ({ page }) => {
+test('authored work, confirmed progress and saved Review feedback survive a restart', async ({ page }) => {
   test.setTimeout(90_000);
   const browserErrors: string[] = [];
   page.on('pageerror', error => browserErrors.push(error.message));
@@ -51,6 +51,8 @@ test('authored work, confirmed progress, and Deep Review survive a restart', asy
     await page.locator('#canvas-node-title').fill(title);
     await page.getByRole('button', { name: 'Add node' }).click();
   }
+  // The connection controls live behind an intentional disclosure now.
+  await page.getByText('Connect two nodes', { exact: true }).click();
   await page.locator('#canvas-edge-source').selectOption({ label: 'Field observation' });
   await page.locator('#canvas-edge-target').selectOption({ label: 'Crossing problem' });
   await page.locator('#canvas-edge-relation').selectOption('supports');
@@ -113,9 +115,13 @@ test('authored work, confirmed progress, and Deep Review survive a restart', asy
   const openReview = page.getByRole('button', { name: /^Review \d/ });
   await openReview.click();
   await page.getByRole('tab', { name: 'Summary' }).click();
-  const review = page.getByRole('region', { name: 'Deep Review', exact: true });
-  await review.getByRole('button', { name: 'Start Deep Review', exact: true }).click();
-  await expect(review.getByRole('status')).toHaveText('Deep Review is saved.');
+  // Baseline correction: the legacy standalone Deep Review card stopped being
+  // imported with 8ced16a ("Add Improve my design mode"), so the Summary tab's
+  // server-saved stage feedback is the persisted review state this surface owns.
+  const feedback = page.locator('#review-panel-summary .summary-feedback-list');
+  await expect(feedback).toBeVisible();
+  const savedFeedback = (await feedback.innerText()).trim();
+  expect(savedFeedback.length).toBeGreaterThan(0);
 
   await page.evaluate(() => sessionStorage.clear());
   await stack.restart();
@@ -127,7 +133,10 @@ test('authored work, confirmed progress, and Deep Review survive a restart', asy
   await expect(page).toHaveURL(/\/chats\//);
   await openReview.click();
   await page.getByRole('tab', { name: 'Summary' }).click();
-  await expect(review.getByRole('status')).toHaveText('Deep Review is saved.');
+  // The same server-saved feedback comes back after a real backend restart.
+  await expect(page.locator('#review-panel-summary .summary-feedback-list')).toBeVisible();
+  expect((await page.locator('#review-panel-summary .summary-feedback-list').innerText()).trim())
+    .toBe(savedFeedback);
 
   await page.goto(documentUrl);
   await expect(editor).toHaveText(evidence);

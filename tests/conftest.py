@@ -25,6 +25,10 @@ _BOOTSTRAP_ROOT = Path(tempfile.mkdtemp(prefix="co-design-tests-bootstrap-"))
 os.environ["APP_ENV"] = "development"
 os.environ["MOCK_OPENAI"] = "true"
 os.environ["MODEL_PROVIDER"] = "mock"
+# A developer .env may enable Guest access; pin it off so the in-process API
+# keeps the anonymous local owner instead of returning 401 on every reader
+# route. Guest-specific tests set the flag they need themselves.
+os.environ["GUEST_ACCESS_ENABLED"] = "false"
 os.environ["LOCAL_COURSE_INTENT_CHECKPOINT"] = ""
 os.environ["LOCAL_COURSE_INTENT_LEARNER_BUNDLE"] = ""
 os.environ["LOCAL_COURSE_INTENT_FIRST_TURN_THRESHOLD"] = ""
@@ -86,6 +90,7 @@ def isolated_test_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("MOCK_OPENAI", "true")
     monkeypatch.setenv("MODEL_PROVIDER", "mock")
+    monkeypatch.setenv("GUEST_ACCESS_ENABLED", "false")
     monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.setenv("OPENAI_TIMEOUT_SECONDS", "110")
     monkeypatch.setenv("OPENAI_MAX_RETRIES", "0")

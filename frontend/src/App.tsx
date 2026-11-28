@@ -2,7 +2,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { SIGN_OUT_SIGNAL, useReader } from './useReader';
 import { Conversation } from './Conversation';
-import { createArtifact } from './api/client';
 import { ChatNavigation } from './ChatNavigation';
 import { Sources } from './Sources';
 import { NotebookPage } from './NotebookPage';
@@ -13,14 +12,13 @@ import { Icon } from './Icon';
 import { HomeView } from './HomeView';
 import { ResizeHandle, SIDEBAR_LIMITS, WorkspaceLayoutContext, useWorkspaceLayout, applyLayoutStyle } from './workspaceLayout';
 import { openWorkspaceRoute, useWorkspaceRoute, type WorkspaceRoute } from './workspaceRoute';
-import type { CanvasSelection, ArtifactSelection } from './chatLifecycle';
+import type { ArtifactSelection } from './chatLifecycle';
 
 // Tiptap and React Flow are only needed on their routed editor views, so they
 // load behind dynamic imports: the chat-first startup bundle stays free of them
 // while deep links still mount the same components (measured in
 // tests/browser/route_load.spec.ts).
 const ArtifactEditor = lazy(() => import('./ArtifactEditor').then(m => ({ default: m.ArtifactEditor })));
-const CanvasEditor = lazy(() => import('./CanvasEditor').then(m => ({ default: m.CanvasEditor })));
 
 /** Indeterminate status while a lazily imported editor chunk loads; deep links stay hosted. */
 function EditorFallback() {
@@ -88,7 +86,6 @@ function ReaderWorkspace({ reader }: { reader: ReturnType<typeof useReader> }) {
   const pendingIntent = useRef<'project' | 'improve'>(undefined);
   const startIntents = useRef<Record<string, 'project' | 'improve'>>({});
   const [sections, setSections] = useState({ notebooks: true, chats: true });
-  const [canvasSelection, setCanvasSelection] = useState<CanvasSelection | null>(null);
   const [artifactSelection, setArtifactSelection] = useState<ArtifactSelection | null>(null);
   const setSection = (section: keyof typeof sections, open: boolean) => setSections(value => ({ ...value, [section]: open }));
   const promptNotebook = () => workspaceActions.current?.promptNotebook();
@@ -311,13 +308,7 @@ function ReaderWorkspace({ reader }: { reader: ReturnType<typeof useReader> }) {
         {view === 'notebook' && folder ? <NotebookPage key={folder.id} notebook={folder} entries={reader.notebooks} summaries={reader.chatSummaries}
           owner={session.owner_id} locked={workspaceLocked} expired={() => void reader.reload()}
           createChat={() => workspaceActions.current?.createChat(folder.id)} openChat={openChat}
-          openArtifact={artifactId => openWorkspaceRoute({ view: 'artifact', folderId: folder.id, artifactId })}
-          createArtifact={async (title, kind) => {
-            const created = await createArtifact(folder.id, title, { type: 'doc', content: [] },
-              new AbortController().signal, kind);
-            return created;
-          }}
-          openCanvas={canvasId => openWorkspaceRoute({ view: 'canvas', folderId: folder.id, canvasId })}/> : null}
+          /> : null}
         {view === 'artifact' && route.view === 'artifact' ? <Suspense fallback={<EditorFallback/>}><ArtifactEditor owner={session.owner_id} threadId={route.folderId}
           artifactId={route.artifactId} expired={() => void reader.reload()} onClose={() => openFolder(route.folderId)}
           onDiscuss={(artifactId, revision, paragraph, label) => {
@@ -325,22 +316,14 @@ function ReaderWorkspace({ reader }: { reader: ReturnType<typeof useReader> }) {
             // The family's original notebook chat carries the saved discussion.
             openChat(route.folderId);
           }}/></Suspense> : null}
-        {view === 'canvas' && route.view === 'canvas' ? <Suspense fallback={<EditorFallback/>}><CanvasEditor owner={session.owner_id} threadId={route.folderId}
-          canvasId={route.canvasId} expired={() => void reader.reload()} onClose={() => openFolder(route.folderId)}
-          onDiscuss={(canvasId, revision, nodeIds, label, purpose) => {
-            setCanvasSelection({ canvasId, revision, nodeIds, label, purpose });
-            // The family's original notebook chat carries the saved discussion.
-            openChat(route.folderId);
-          }}/></Suspense> : null}
         {showHome ? <HomeView owner={session.owner_id} name={preferences?.display_name || (session.kind === 'guest' ? '' : session.display_name)}
           entries={reader.notebooks} summaries={reader.chatSummaries} locked={workspaceLocked} openChat={openChat} startChat={startChat}
           expired={() => void reader.reload()}
           openArtifact={(folderId, artifactId) => openWorkspaceRoute({ view: 'artifact', folderId, artifactId })}
-          openCanvas={(folderId, canvasId) => openWorkspaceRoute({ view: 'canvas', folderId, canvasId })}/> : null}
+          /> : null}
         {view === 'settings' ? <div className="settings-host" ref={setSettingsHost}/> : null}
         <div className="reading-content" hidden={view !== 'chat' || showHome}>
         {reader.page && reader.project ? <Conversation key={`${session.owner_id}:${reader.page.notebook.id}`} page={reader.page} project={reader.project} owner={session.owner_id}
-          canvasSelection={canvasSelection} onCanvasSelectionConsumed={() => setCanvasSelection(null)}
           artifactSelection={artifactSelection} onArtifactSelectionConsumed={() => setArtifactSelection(null)}
           seededBookmarks={reader.bookmarks}
           displayTitle={reader.page.notebook.kind === 'notebook' ? 'Original chat' : undefined}

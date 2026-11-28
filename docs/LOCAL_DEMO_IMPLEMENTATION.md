@@ -462,6 +462,41 @@ The legacy `/coach/turn` routes strip any client-supplied canvas context, so
 the field remains server-resolved only; retrieval, citations, safety,
 admission and stage authority are unchanged and nothing mutates the graph.
 
+The editor and canvas UI refinement (2026-11-28) is presentational only. The
+document keeps Tiptap 3 with `StarterKit` + `Link` and the canvas keeps React
+Flow 13; the stored ProseMirror document and typed graph JSON, revision
+history, autosave/draft recovery, evidence references and export renderers are
+unchanged, with no schema or API change. Both surfaces compose shared
+MIT-licensed controls copied as source: official Tiptap UI Components for the
+document toolbar and Base UI 1.9.0 menu/popover wrappers over the shadcn
+`base-nova` registry, imported through `frontend/src/components/editor-ui.ts`.
+The Simple Editor template is not imported and no ProseMirror extension is
+added. A token bridge maps the components onto the existing `light-dark()`
+palette so Light/Dark needs no `.dark` class; Tailwind still ships without
+Preflight, and surface styles remain scoped to `.doc-editor`, `.canvas-draft`
+and `.canvas-editor` (portal content uses canvas-namespaced classes).
+
+The document page is a centered ~70-character column with one title/save bar, a
+grouped ARIA formatting toolbar in the page flow (official Tiptap glyph controls
+for history, text style, headings/lists, a labelled Link popover and coach
+actions; arrow keys rove inside the toolbar), evidence and version panels above
+the page and exports in a footer below it. The Link popover keeps focus in its
+field, rejects unsafe schemes, closes on Escape and returns focus to its
+trigger; the toolbar's roving list ignores Base UI focus guards so the popover
+is not dismissed under an ordinary Add link click. Keyboard focus inside the
+page shows a 2 px accent ring. The canvas is map-first: a title row, an action
+row, then a map card whose toolbar holds Search, one Filters popover
+(Type/Stage, text summary, Reset, persistent state) and one Export menu
+(JSON/outline/SVG). Outline-only actions remain available without dragging;
+optional add-node fields and connection authoring disclose on demand.
+Outline-added nodes use the deterministic footprint-aware placement in
+`frontend/src/canvasPlacement.ts`, which respects existing and manually
+positioned nodes, reuses freed slots and never rewrites saved coordinates.
+Narrow-width controls are 44x44 px by viewport width, dialogs are named, and
+popovers/menus close on Escape and return focus to their trigger. Enter or Space
+on a focused map node selects it in both the map and the Outline as view state
+only, with no edit, autosave or history entry.
+
 Streamlit renders state and calls a typed API client. Keep SQLite, filesystem,
 model SDK, LangChain and LangGraph access behind FastAPI and its services.
 

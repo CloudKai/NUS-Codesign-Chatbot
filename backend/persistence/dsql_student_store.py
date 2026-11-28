@@ -25,9 +25,48 @@ from .dsql_connection import (
     connect_dsql,
     run_dsql_transaction,
 )
-from .dsql_schema import RUNTIME_ROLE_NAME
+from .dsql_schema import RUNTIME_ROLE_NAME, WORKSPACE_RUNTIME_COLUMNS
 
 logger = logging.getLogger(__name__)
+
+# Provider exception class names mapped to stable readiness labels. The raw
+# provider message is never copied into a readiness error or log: it can carry
+# SQL, identifiers or values.
+_SCHEMA_FAILURE_CATEGORIES = (
+    ("undefinedtable", "undefined-table"),
+    ("undefinedcolumn", "undefined-column"),
+    ("insufficientprivilege", "insufficient-privilege"),
+)
+
+
+class RuntimeSchemaNotReady(RuntimeError):
+    """Readiness failure naming only an allowlisted relation and a category.
+
+    The original provider exception is retained as ``__cause__`` for a local
+    traceback; it is deliberately absent from the message so logs and readiness
+    responses cannot echo provider text.
+    """
+
+    def __init__(self, table: str, category: str):
+        """Bind one allowlisted table and one bounded failure category."""
+        self.table = table
+        self.category = category
+        super().__init__(f"Runtime schema is not ready: {table} ({category})")
+
+    @property
+    def readiness_detail(self) -> str:
+        """Return the bounded operator detail used by the readiness log."""
+        return f"{self.table} ({self.category})"
+
+
+def schema_failure_category(error: Exception) -> str:
+    """Map a provider exception to a bounded label without copying its text."""
+    name = type(error).__name__.lower()
+    for marker, category in _SCHEMA_FAILURE_CATEGORIES:
+        if marker in name:
+            return category
+    return "unavailable"
+
 
 # StudentStore write methods re-executed as a whole on SQLSTATE 40001.
 # delete_source / delete_thread are overridden so object-storage cleanup runs
@@ -151,7 +190,7 @@ class DsqlStudentStore(StudentStore):
         )
 
     def ping(self) -> None:
-        """Verify connectivity plus all required runtime table privileges."""
+        """Verify connectivity plus all required runtime tables and columns."""
 
         def _ping() -> None:
             with self._connect() as connection:
@@ -168,6 +207,22 @@ class DsqlStudentStore(StudentStore):
                     "system_metadata",
                 ):
                     connection.execute(f"SELECT * FROM {table} LIMIT 0").fetchall()
+                # Authoring tables also need their exact runtime columns: a
+                # relation created before a post-rollout column exists passes
+                # ``SELECT *`` and then fails on the first save. Probing the
+                # names keeps readiness fail-closed (and names the table) when
+                # the deployed schema drifts behind the image.
+                for table, columns in WORKSPACE_RUNTIME_COLUMNS.items():
+                    try:
+                        connection.execute(
+                            f"SELECT {', '.join(columns)} FROM {table} LIMIT 0"
+                        ).fetchall()
+                    except Exception as error:
+                        # Name the table and a bounded category only; the raw
+                        # provider message stays in the exception chain.
+                        raise RuntimeSchemaNotReady(
+                            table, schema_failure_category(error)
+                        ) from error
                 marker = connection.execute(
                     "SELECT value_text FROM system_metadata WHERE key=?",
                     (RESEARCH_WORKFLOW_CONTRACT_KEY,),

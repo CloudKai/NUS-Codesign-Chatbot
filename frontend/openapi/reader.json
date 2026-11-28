@@ -1108,396 +1108,6 @@
         "title": "ReaderBriefRequest",
         "type": "object"
       },
-      "ReaderCanvas": {
-        "description": "One owner-authorized persistent canvas with its canonical graph.",
-        "properties": {
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "graph": {
-            "additionalProperties": true,
-            "title": "Graph",
-            "type": "object"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "origin": {
-            "title": "Origin",
-            "type": "string"
-          },
-          "owner_id": {
-            "title": "Owner Id",
-            "type": "string"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          },
-          "schema_version": {
-            "title": "Schema Version",
-            "type": "integer"
-          },
-          "thread_id": {
-            "title": "Thread Id",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "updated_at": {
-            "title": "Updated At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "owner_id",
-          "thread_id",
-          "id",
-          "title",
-          "graph",
-          "schema_version",
-          "revision",
-          "origin",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "ReaderCanvas",
-        "type": "object"
-      },
-      "ReaderCanvasCreate": {
-        "additionalProperties": false,
-        "description": "Explicit create payload; the graph is validated canonically server-side.",
-        "properties": {
-          "graph": {
-            "additionalProperties": true,
-            "title": "Graph",
-            "type": "object"
-          },
-          "title": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "title",
-          "graph"
-        ],
-        "title": "ReaderCanvasCreate",
-        "type": "object"
-      },
-      "ReaderCanvasDelete": {
-        "additionalProperties": false,
-        "description": "Explicit deletion confirmation for the canvas revision shown to the student.",
-        "properties": {
-          "confirmed": {
-            "title": "Confirmed",
-            "type": "boolean"
-          },
-          "revision": {
-            "minimum": 1.0,
-            "title": "Revision",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "confirmed",
-          "revision"
-        ],
-        "title": "ReaderCanvasDelete",
-        "type": "object"
-      },
-      "ReaderCanvasRestore": {
-        "additionalProperties": false,
-        "description": "Restore guard: the caller must have seen the current revision.",
-        "properties": {
-          "revision": {
-            "minimum": 1.0,
-            "title": "Revision",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "revision"
-        ],
-        "title": "ReaderCanvasRestore",
-        "type": "object"
-      },
-      "ReaderCanvasSummary": {
-        "description": "Bounded canvas identity without the graph body.",
-        "properties": {
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "origin": {
-            "title": "Origin",
-            "type": "string"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          },
-          "schema_version": {
-            "title": "Schema Version",
-            "type": "integer"
-          },
-          "thread_id": {
-            "title": "Thread Id",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "updated_at": {
-            "title": "Updated At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "thread_id",
-          "title",
-          "schema_version",
-          "revision",
-          "origin",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "ReaderCanvasSummary",
-        "type": "object"
-      },
-      "ReaderCanvasUpdate": {
-        "additionalProperties": false,
-        "description": "Explicit save payload; the seen revision guards against stale writes.",
-        "properties": {
-          "graph": {
-            "additionalProperties": true,
-            "title": "Graph",
-            "type": "object"
-          },
-          "revision": {
-            "minimum": 1.0,
-            "title": "Revision",
-            "type": "integer"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
-          }
-        },
-        "required": [
-          "graph",
-          "revision"
-        ],
-        "title": "ReaderCanvasUpdate",
-        "type": "object"
-      },
-      "ReaderCanvasVersion": {
-        "description": "One readable version preview with its canonical graph.",
-        "properties": {
-          "canvas_id": {
-            "title": "Canvas Id",
-            "type": "string"
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "graph": {
-            "additionalProperties": true,
-            "title": "Graph",
-            "type": "object"
-          },
-          "origin": {
-            "title": "Origin",
-            "type": "string"
-          },
-          "owner_id": {
-            "title": "Owner Id",
-            "type": "string"
-          },
-          "restored_from": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Restored From"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          },
-          "thread_id": {
-            "title": "Thread Id",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "owner_id",
-          "thread_id",
-          "canvas_id",
-          "revision",
-          "title",
-          "graph",
-          "origin",
-          "restored_from",
-          "created_at"
-        ],
-        "title": "ReaderCanvasVersion",
-        "type": "object"
-      },
-      "ReaderCanvasVersionSummary": {
-        "description": "Bounded version checkpoint metadata without the graph body.",
-        "properties": {
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "origin": {
-            "title": "Origin",
-            "type": "string"
-          },
-          "restored_from": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Restored From"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "revision",
-          "title",
-          "origin",
-          "restored_from",
-          "created_at"
-        ],
-        "title": "ReaderCanvasVersionSummary",
-        "type": "object"
-      },
-      "ReaderCanvasVersions": {
-        "description": "Owner-fenced bounded version history, newest first.",
-        "properties": {
-          "canvas_id": {
-            "title": "Canvas Id",
-            "type": "string"
-          },
-          "owner_id": {
-            "title": "Owner Id",
-            "type": "string"
-          },
-          "thread_id": {
-            "title": "Thread Id",
-            "type": "string"
-          },
-          "versions": {
-            "items": {
-              "$ref": "#/components/schemas/ReaderCanvasVersionSummary"
-            },
-            "title": "Versions",
-            "type": "array"
-          }
-        },
-        "required": [
-          "owner_id",
-          "thread_id",
-          "canvas_id",
-          "versions"
-        ],
-        "title": "ReaderCanvasVersions",
-        "type": "object"
-      },
-      "ReaderCanvases": {
-        "description": "Owner/notebook-fenced canvas list, newest first.",
-        "properties": {
-          "canvases": {
-            "items": {
-              "$ref": "#/components/schemas/ReaderCanvasSummary"
-            },
-            "title": "Canvases",
-            "type": "array"
-          },
-          "node_kinds": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Node Kinds",
-            "type": "array"
-          },
-          "owner_id": {
-            "title": "Owner Id",
-            "type": "string"
-          },
-          "relations": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Relations",
-            "type": "array"
-          },
-          "stages": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Stages",
-            "type": "array"
-          },
-          "thread_id": {
-            "title": "Thread Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "owner_id",
-          "thread_id",
-          "canvases",
-          "node_kinds",
-          "relations",
-          "stages"
-        ],
-        "title": "ReaderCanvases",
-        "type": "object"
-      },
       "ReaderChatSummary": {
         "description": "Bounded, owner-scoped preview of an active saved conversation.",
         "properties": {
@@ -1639,6 +1249,33 @@
           "detail"
         ],
         "title": "ReaderError",
+        "type": "object"
+      },
+      "ReaderExampleChats": {
+        "description": "Chats seeded for a demo; ids only, so the client can refresh and read them.",
+        "properties": {
+          "created": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Created",
+            "type": "array"
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_id",
+          "thread_id",
+          "created"
+        ],
+        "title": "ReaderExampleChats",
         "type": "object"
       },
       "ReaderFacioneScore": {
@@ -2737,6 +2374,148 @@
           "starred"
         ],
         "title": "ReaderStar",
+        "type": "object"
+      },
+      "ReaderThinkingCard": {
+        "description": "One saved contribution shown in the read-only Thinking map.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title"
+        ],
+        "title": "ReaderThinkingCard",
+        "type": "object"
+      },
+      "ReaderThinkingColumn": {
+        "description": "One Thinking Path stage inside a chat lane.",
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/ReaderThinkingCard"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "cards"
+        ],
+        "title": "ReaderThinkingColumn",
+        "type": "object"
+      },
+      "ReaderThinkingLane": {
+        "description": "One chat lane: what it holds, stage by stage.",
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "chat_title": {
+            "title": "Chat Title",
+            "type": "string"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ReaderThinkingColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "node_count": {
+            "title": "Node Count",
+            "type": "integer"
+          },
+          "reaches": {
+            "title": "Reaches",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "chat_title",
+          "reaches",
+          "columns",
+          "node_count"
+        ],
+        "title": "ReaderThinkingLane",
+        "type": "object"
+      },
+      "ReaderThinkingLink": {
+        "description": "A stage two chat lanes both hold work in.",
+        "properties": {
+          "from_chat": {
+            "title": "From Chat",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "to_chat": {
+            "title": "To Chat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_chat",
+          "to_chat",
+          "stage"
+        ],
+        "title": "ReaderThinkingLink",
+        "type": "object"
+      },
+      "ReaderThinkingMap": {
+        "description": "Read-only lane \u00d7 stage summary for one notebook's chats.",
+        "properties": {
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/ReaderThinkingLane"
+            },
+            "title": "Lanes",
+            "type": "array"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/ReaderThinkingLink"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "node_count": {
+            "title": "Node Count",
+            "type": "integer"
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_id",
+          "thread_id",
+          "lanes",
+          "links",
+          "node_count"
+        ],
+        "title": "ReaderThinkingMap",
         "type": "object"
       },
       "ReaderThreadWorkspace": {
@@ -4041,704 +3820,6 @@
         "summary": "Bookmarks"
       }
     },
-    "/api/v1/reader/threads/{thread_id}/canvases": {
-      "get": {
-        "description": "List one owned notebook's canvases without their graph bodies.",
-        "operationId": "readerCanvases",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderCanvases"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Canvases"
-      },
-      "post": {
-        "description": "Create one owned persistent canvas anchored to this notebook.",
-        "operationId": "readerCanvasCreate",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReaderCanvasCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderCanvas"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create"
-      }
-    },
-    "/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}": {
-      "get": {
-        "description": "Read one owned canvas with its canonical graph.",
-        "operationId": "readerCanvas",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "canvas_id",
-            "required": true,
-            "schema": {
-              "title": "Canvas Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderCanvas"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Canvas"
-      },
-      "put": {
-        "description": "Apply one explicit revision-guarded save for an owned canvas.",
-        "operationId": "readerCanvasUpdate",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "canvas_id",
-            "required": true,
-            "schema": {
-              "title": "Canvas Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReaderCanvasUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderCanvas"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update"
-      }
-    },
-    "/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/delete": {
-      "post": {
-        "description": "Delete the confirmed canvas revision and return its former summary.",
-        "operationId": "readerCanvasDelete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "canvas_id",
-            "required": true,
-            "schema": {
-              "title": "Canvas Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReaderCanvasDelete"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderCanvasSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Delete"
-      }
-    },
-    "/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions": {
-      "get": {
-        "description": "List one owned canvas's bounded version checkpoints, newest first.",
-        "operationId": "readerCanvasVersions",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "canvas_id",
-            "required": true,
-            "schema": {
-              "title": "Canvas Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderCanvasVersions"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Versions"
-      }
-    },
-    "/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions/{revision}": {
-      "get": {
-        "description": "Read one owned version's readable preview.",
-        "operationId": "readerCanvasVersion",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "canvas_id",
-            "required": true,
-            "schema": {
-              "title": "Canvas Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "revision",
-            "required": true,
-            "schema": {
-              "title": "Revision",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderCanvasVersion"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Version"
-      }
-    },
-    "/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions/{revision}/restore": {
-      "post": {
-        "description": "Restore an older version as a new revision guarded by the current one.",
-        "operationId": "readerCanvasRestore",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "canvas_id",
-            "required": true,
-            "schema": {
-              "title": "Canvas Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "revision",
-            "required": true,
-            "schema": {
-              "title": "Revision",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReaderCanvasRestore"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderCanvas"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Restore"
-      }
-    },
     "/api/v1/reader/threads/{thread_id}/deep-review": {
       "get": {
         "description": "Recover and show the latest Deep Review job for this owned chat.",
@@ -4985,6 +4066,76 @@
           }
         },
         "summary": "Cancel"
+      }
+    },
+    "/api/v1/reader/threads/{thread_id}/example-chats": {
+      "post": {
+        "description": "Seed three clearly-labelled demo chats so an empty notebook can show its map.\n\nDevelopment only: a production deployment refuses, because seeding saved\nwork is a demo affordance, never a product behaviour.",
+        "operationId": "readerExampleChats",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderExampleChats"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Example Chats"
       }
     },
     "/api/v1/reader/threads/{thread_id}/messages/page": {
@@ -6303,6 +5454,76 @@
           }
         },
         "summary": "Reader Source Select"
+      }
+    },
+    "/api/v1/reader/threads/{thread_id}/thinking-map": {
+      "get": {
+        "description": "Summarize what every chat in this notebook has saved, stage by stage.\n\nRead-only and ungated: it describes work the student already wrote, so it\nis safe to show before any stage is complete.",
+        "operationId": "readerThinkingMap",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderThinkingMap"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Thinking"
       }
     },
     "/api/v1/reader/threads/{thread_id}/uploads": {

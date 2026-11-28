@@ -1,0 +1,57 @@
+"""Thinking map routes: owner-scoped reads and the development-only demo seed."""
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
+
+from backend.api import create_app
+from backend.settings import settings
+from backend.student_store import StudentStore
+from test_professor_analytics import FakeOIDC, _seed_user
+
+ORIGIN = {'Origin': 'https://testserver'}
+
+
+def _setup(tmp_path: Path, monkeypatch: MonkeyPatch) -> tuple[TestClient, str]:
+    monkeypatch.setattr(settings, 'public_api_base_url', 'https://testserver')
+    root = StudentStore(tmp_path / 'thinking-map.sqlite3')
+    _seed_user(root, 'student', 'student')
+    oidc = FakeOIDC(root)
+    client = TestClient(create_app(root, oidc_client=oidc), base_url='https://testserver')
+    client.cookies.set(settings.cognito_id_token_cookie_name, oidc.add('student'))
+    notebook = client.post('/api/v1/reader/threads', json={'name': 'Crossing project'},
+                           headers=ORIGIN).json()['notebook']['id']
+    return client, notebook
+
+
+def test_map_is_empty_until_chats_hold_work(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    client, notebook = _setup(tmp_path, monkeypatch)
+    body = client.get(f'/api/v1/reader/threads/{notebook}/thinking-map', headers=ORIGIN).json()
+    assert body['lanes'] == [] and body['node_count'] == 0
+
+
+def test_example_chats_fill_the_map_and_refuse_production(tmp_path: Path,
+                                                          monkeypatch: MonkeyPatch) -> None:
+    client, notebook = _setup(tmp_path, monkeypatch)
+    seeded = client.post(f'/api/v1/reader/threads/{notebook}/example-chats', headers=ORIGIN)
+    assert seeded.status_code == 201, seeded.text
+    assert len(seeded.json()['created']) == 3
+
+    body = client.get(f'/api/v1/reader/threads/{notebook}/thinking-map', headers=ORIGIN).json()
+    assert len(body['lanes']) == 3
+    assert body['node_count'] >= 6
+    assert body['links']
+
+    monkeypatch.setattr(settings, 'app_env', 'production')
+    refused = client.post(f'/api/v1/reader/threads/{notebook}/example-chats', headers=ORIGIN)
+    assert refused.status_code == 403
+
+
+def test_foreign_notebook_is_not_readable(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    client, _notebook = _setup(tmp_path, monkeypatch)
+    other = StudentStore(Path(tmp_path / 'thinking-map.sqlite3'), identifier='cognito:other')
+    foreign = other.create_thread(name='Other project', model_id='mock',
+                                  support_mode='critical-thinking', reader_notebook=True)
+    assert client.get(f'/api/v1/reader/threads/{foreign}/thinking-map',
+                      headers=ORIGIN).status_code == 404

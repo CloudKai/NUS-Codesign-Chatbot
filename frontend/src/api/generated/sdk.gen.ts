@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ReaderArtifactCreateData, ReaderArtifactCreateErrors, ReaderArtifactCreateResponses, ReaderArtifactData, ReaderArtifactDeleteData, ReaderArtifactDeleteErrors, ReaderArtifactDeleteResponses, ReaderArtifactDuplicateData, ReaderArtifactDuplicateErrors, ReaderArtifactDuplicateResponses, ReaderArtifactErrors, ReaderArtifactResponses, ReaderArtifactRestoreData, ReaderArtifactRestoreErrors, ReaderArtifactRestoreResponses, ReaderArtifactsData, ReaderArtifactsErrors, ReaderArtifactsResponses, ReaderArtifactUpdateData, ReaderArtifactUpdateErrors, ReaderArtifactUpdateResponses, ReaderArtifactVersionData, ReaderArtifactVersionErrors, ReaderArtifactVersionResponses, ReaderArtifactVersionsData, ReaderArtifactVersionsErrors, ReaderArtifactVersionsResponses, ReaderBookmarksData, ReaderBookmarksErrors, ReaderBookmarksResponses, ReaderBootstrapData, ReaderBootstrapErrors, ReaderBootstrapResponses, ReaderCanvasCreateData, ReaderCanvasCreateErrors, ReaderCanvasCreateResponses, ReaderCanvasData, ReaderCanvasDeleteData, ReaderCanvasDeleteErrors, ReaderCanvasDeleteResponses, ReaderCanvasErrors, ReaderCanvasesData, ReaderCanvasesErrors, ReaderCanvasesResponses, ReaderCanvasResponses, ReaderCanvasRestoreData, ReaderCanvasRestoreErrors, ReaderCanvasRestoreResponses, ReaderCanvasUpdateData, ReaderCanvasUpdateErrors, ReaderCanvasUpdateResponses, ReaderCanvasVersionData, ReaderCanvasVersionErrors, ReaderCanvasVersionResponses, ReaderCanvasVersionsData, ReaderCanvasVersionsErrors, ReaderCanvasVersionsResponses, ReaderDeepReviewCancelData, ReaderDeepReviewCancelErrors, ReaderDeepReviewCancelResponses, ReaderDeepReviewData, ReaderDeepReviewErrors, ReaderDeepReviewResponses, ReaderDeepReviewStartData, ReaderDeepReviewStartErrors, ReaderDeepReviewStartResponses, ReaderMessagesData, ReaderMessagesErrors, ReaderMessagesResponses, ReaderNotebooksData, ReaderNotebooksErrors, ReaderNotebookSettingsData, ReaderNotebookSettingsErrors, ReaderNotebookSettingsResponses, ReaderNotebookSettingsUpdateData, ReaderNotebookSettingsUpdateErrors, ReaderNotebookSettingsUpdateResponses, ReaderNotebooksResponses, ReaderPreferencesData, ReaderPreferencesErrors, ReaderPreferencesResponses, ReaderPreferencesUpdateData, ReaderPreferencesUpdateErrors, ReaderPreferencesUpdateResponses, ReaderProjectBriefData, ReaderProjectBriefErrors, ReaderProjectBriefResponses, ReaderProjectData, ReaderProjectErrors, ReaderProjectResolveData, ReaderProjectResolveErrors, ReaderProjectResolveResponses, ReaderProjectResponses, ReaderProjectSelectData, ReaderProjectSelectErrors, ReaderProjectSelectResponses, ReaderSessionData, ReaderSessionErrors, ReaderSessionResponses, ReaderSourceData, ReaderSourceErrors, ReaderSourceLinkData, ReaderSourceLinkErrors, ReaderSourceLinkResponses, ReaderSourceRemoveData, ReaderSourceRemoveErrors, ReaderSourceRemoveResponses, ReaderSourceResponses, ReaderSourcesData, ReaderSourceSelectData, ReaderSourceSelectErrors, ReaderSourceSelectResponses, ReaderSourcesErrors, ReaderSourcesResponses, ReaderStarData, ReaderStarErrors, ReaderStarResponses, ReaderThreadMoveData, ReaderThreadMoveErrors, ReaderThreadMoveResponses, ReaderThreadRemoveData, ReaderThreadRemoveErrors, ReaderThreadRemoveResponses, ReaderThreadsCreateData, ReaderThreadsCreateErrors, ReaderThreadsCreateResponses, ReaderThreadWorkspaceData, ReaderThreadWorkspaceErrors, ReaderThreadWorkspaceResponses, ReaderUploadDiscardData, ReaderUploadDiscardErrors, ReaderUploadDiscardResponses, ReaderUploadRetryData, ReaderUploadRetryErrors, ReaderUploadRetryResponses, ReaderUploadsData, ReaderUploadsErrors, ReaderUploadsResponses } from './types.gen';
+import type { ReaderArtifactCreateData, ReaderArtifactCreateErrors, ReaderArtifactCreateResponses, ReaderArtifactData, ReaderArtifactDeleteData, ReaderArtifactDeleteErrors, ReaderArtifactDeleteResponses, ReaderArtifactDuplicateData, ReaderArtifactDuplicateErrors, ReaderArtifactDuplicateResponses, ReaderArtifactErrors, ReaderArtifactResponses, ReaderArtifactRestoreData, ReaderArtifactRestoreErrors, ReaderArtifactRestoreResponses, ReaderArtifactsData, ReaderArtifactsErrors, ReaderArtifactsResponses, ReaderArtifactUpdateData, ReaderArtifactUpdateErrors, ReaderArtifactUpdateResponses, ReaderArtifactVersionData, ReaderArtifactVersionErrors, ReaderArtifactVersionResponses, ReaderArtifactVersionsData, ReaderArtifactVersionsErrors, ReaderArtifactVersionsResponses, ReaderBookmarksData, ReaderBookmarksErrors, ReaderBookmarksResponses, ReaderBootstrapData, ReaderBootstrapErrors, ReaderBootstrapResponses, ReaderDeepReviewCancelData, ReaderDeepReviewCancelErrors, ReaderDeepReviewCancelResponses, ReaderDeepReviewData, ReaderDeepReviewErrors, ReaderDeepReviewResponses, ReaderDeepReviewStartData, ReaderDeepReviewStartErrors, ReaderDeepReviewStartResponses, ReaderExampleChatsData, ReaderExampleChatsErrors, ReaderExampleChatsResponses, ReaderMessagesData, ReaderMessagesErrors, ReaderMessagesResponses, ReaderNotebooksData, ReaderNotebooksErrors, ReaderNotebookSettingsData, ReaderNotebookSettingsErrors, ReaderNotebookSettingsResponses, ReaderNotebookSettingsUpdateData, ReaderNotebookSettingsUpdateErrors, ReaderNotebookSettingsUpdateResponses, ReaderNotebooksResponses, ReaderPreferencesData, ReaderPreferencesErrors, ReaderPreferencesResponses, ReaderPreferencesUpdateData, ReaderPreferencesUpdateErrors, ReaderPreferencesUpdateResponses, ReaderProjectBriefData, ReaderProjectBriefErrors, ReaderProjectBriefResponses, ReaderProjectData, ReaderProjectErrors, ReaderProjectResolveData, ReaderProjectResolveErrors, ReaderProjectResolveResponses, ReaderProjectResponses, ReaderProjectSelectData, ReaderProjectSelectErrors, ReaderProjectSelectResponses, ReaderSessionData, ReaderSessionErrors, ReaderSessionResponses, ReaderSourceData, ReaderSourceErrors, ReaderSourceLinkData, ReaderSourceLinkErrors, ReaderSourceLinkResponses, ReaderSourceRemoveData, ReaderSourceRemoveErrors, ReaderSourceRemoveResponses, ReaderSourceResponses, ReaderSourcesData, ReaderSourceSelectData, ReaderSourceSelectErrors, ReaderSourceSelectResponses, ReaderSourcesErrors, ReaderSourcesResponses, ReaderStarData, ReaderStarErrors, ReaderStarResponses, ReaderThinkingMapData, ReaderThinkingMapErrors, ReaderThinkingMapResponses, ReaderThreadMoveData, ReaderThreadMoveErrors, ReaderThreadMoveResponses, ReaderThreadRemoveData, ReaderThreadRemoveErrors, ReaderThreadRemoveResponses, ReaderThreadsCreateData, ReaderThreadsCreateErrors, ReaderThreadsCreateResponses, ReaderThreadWorkspaceData, ReaderThreadWorkspaceErrors, ReaderThreadWorkspaceResponses, ReaderUploadDiscardData, ReaderUploadDiscardErrors, ReaderUploadDiscardResponses, ReaderUploadRetryData, ReaderUploadRetryErrors, ReaderUploadRetryResponses, ReaderUploadsData, ReaderUploadsErrors, ReaderUploadsResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -173,90 +173,6 @@ export const readerArtifactRestore = <ThrowOnError extends boolean = false>(opti
 export const readerBookmarks = <ThrowOnError extends boolean = false>(options: Options<ReaderBookmarksData, ThrowOnError>): RequestResult<ReaderBookmarksResponses, ReaderBookmarksErrors, ThrowOnError> => (options.client ?? client).get<ReaderBookmarksResponses, ReaderBookmarksErrors, ThrowOnError>({ url: '/api/v1/reader/threads/{thread_id}/bookmarks', ...options });
 
 /**
- * Canvases
- *
- * List one owned notebook's canvases without their graph bodies.
- */
-export const readerCanvases = <ThrowOnError extends boolean = false>(options: Options<ReaderCanvasesData, ThrowOnError>): RequestResult<ReaderCanvasesResponses, ReaderCanvasesErrors, ThrowOnError> => (options.client ?? client).get<ReaderCanvasesResponses, ReaderCanvasesErrors, ThrowOnError>({ url: '/api/v1/reader/threads/{thread_id}/canvases', ...options });
-
-/**
- * Create
- *
- * Create one owned persistent canvas anchored to this notebook.
- */
-export const readerCanvasCreate = <ThrowOnError extends boolean = false>(options: Options<ReaderCanvasCreateData, ThrowOnError>): RequestResult<ReaderCanvasCreateResponses, ReaderCanvasCreateErrors, ThrowOnError> => (options.client ?? client).post<ReaderCanvasCreateResponses, ReaderCanvasCreateErrors, ThrowOnError>({
-    url: '/api/v1/reader/threads/{thread_id}/canvases',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Canvas
- *
- * Read one owned canvas with its canonical graph.
- */
-export const readerCanvas = <ThrowOnError extends boolean = false>(options: Options<ReaderCanvasData, ThrowOnError>): RequestResult<ReaderCanvasResponses, ReaderCanvasErrors, ThrowOnError> => (options.client ?? client).get<ReaderCanvasResponses, ReaderCanvasErrors, ThrowOnError>({ url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}', ...options });
-
-/**
- * Update
- *
- * Apply one explicit revision-guarded save for an owned canvas.
- */
-export const readerCanvasUpdate = <ThrowOnError extends boolean = false>(options: Options<ReaderCanvasUpdateData, ThrowOnError>): RequestResult<ReaderCanvasUpdateResponses, ReaderCanvasUpdateErrors, ThrowOnError> => (options.client ?? client).put<ReaderCanvasUpdateResponses, ReaderCanvasUpdateErrors, ThrowOnError>({
-    url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete
- *
- * Delete the confirmed canvas revision and return its former summary.
- */
-export const readerCanvasDelete = <ThrowOnError extends boolean = false>(options: Options<ReaderCanvasDeleteData, ThrowOnError>): RequestResult<ReaderCanvasDeleteResponses, ReaderCanvasDeleteErrors, ThrowOnError> => (options.client ?? client).post<ReaderCanvasDeleteResponses, ReaderCanvasDeleteErrors, ThrowOnError>({
-    url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/delete',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Versions
- *
- * List one owned canvas's bounded version checkpoints, newest first.
- */
-export const readerCanvasVersions = <ThrowOnError extends boolean = false>(options: Options<ReaderCanvasVersionsData, ThrowOnError>): RequestResult<ReaderCanvasVersionsResponses, ReaderCanvasVersionsErrors, ThrowOnError> => (options.client ?? client).get<ReaderCanvasVersionsResponses, ReaderCanvasVersionsErrors, ThrowOnError>({ url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions', ...options });
-
-/**
- * Version
- *
- * Read one owned version's readable preview.
- */
-export const readerCanvasVersion = <ThrowOnError extends boolean = false>(options: Options<ReaderCanvasVersionData, ThrowOnError>): RequestResult<ReaderCanvasVersionResponses, ReaderCanvasVersionErrors, ThrowOnError> => (options.client ?? client).get<ReaderCanvasVersionResponses, ReaderCanvasVersionErrors, ThrowOnError>({ url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions/{revision}', ...options });
-
-/**
- * Restore
- *
- * Restore an older version as a new revision guarded by the current one.
- */
-export const readerCanvasRestore = <ThrowOnError extends boolean = false>(options: Options<ReaderCanvasRestoreData, ThrowOnError>): RequestResult<ReaderCanvasRestoreResponses, ReaderCanvasRestoreErrors, ThrowOnError> => (options.client ?? client).post<ReaderCanvasRestoreResponses, ReaderCanvasRestoreErrors, ThrowOnError>({
-    url: '/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions/{revision}/restore',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
  * Read
  *
  * Recover and show the latest Deep Review job for this owned chat.
@@ -283,6 +199,16 @@ export const readerDeepReviewCancel = <ThrowOnError extends boolean = false>(opt
         ...options.headers
     }
 });
+
+/**
+ * Example Chats
+ *
+ * Seed three clearly-labelled demo chats so an empty notebook can show its map.
+ *
+ * Development only: a production deployment refuses, because seeding saved
+ * work is a demo affordance, never a product behaviour.
+ */
+export const readerExampleChats = <ThrowOnError extends boolean = false>(options: Options<ReaderExampleChatsData, ThrowOnError>): RequestResult<ReaderExampleChatsResponses, ReaderExampleChatsErrors, ThrowOnError> => (options.client ?? client).post<ReaderExampleChatsResponses, ReaderExampleChatsErrors, ThrowOnError>({ url: '/api/v1/reader/threads/{thread_id}/example-chats', ...options });
 
 /**
  * Messages
@@ -451,6 +377,16 @@ export const readerSourceSelect = <ThrowOnError extends boolean = false>(options
         ...options.headers
     }
 });
+
+/**
+ * Thinking
+ *
+ * Summarize what every chat in this notebook has saved, stage by stage.
+ *
+ * Read-only and ungated: it describes work the student already wrote, so it
+ * is safe to show before any stage is complete.
+ */
+export const readerThinkingMap = <ThrowOnError extends boolean = false>(options: Options<ReaderThinkingMapData, ThrowOnError>): RequestResult<ReaderThinkingMapResponses, ReaderThinkingMapErrors, ThrowOnError> => (options.client ?? client).get<ReaderThinkingMapResponses, ReaderThinkingMapErrors, ThrowOnError>({ url: '/api/v1/reader/threads/{thread_id}/thinking-map', ...options });
 
 /**
  * Reader Uploads

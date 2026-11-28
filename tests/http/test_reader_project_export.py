@@ -190,16 +190,8 @@ def test_project_export_assembles_selected_saved_work_with_provenance(
                             {'kind': 'message', 'id': message_id}]})
     assert created.status_code == 201
     artifact_id = created.json()['id']
-    canvas = client.post(f'/api/v1/reader/threads/{thread}/canvases', headers={
-        'Origin': 'https://testserver',
-    }, json={'title': 'Crossing map', 'graph': GRAPH})
-    assert canvas.status_code == 201
-    canvas_id = canvas.json()['id']
-    saved_graph = canvas.json()['graph']
-
     response = client.get(
-        f'/api/v1/reader/threads/{thread}/project/export'
-        f'?artifacts={artifact_id}&canvases={canvas_id}',
+        f'/api/v1/reader/threads/{thread}/project/export?artifacts={artifact_id}',
         headers={'Origin': 'https://testserver'})
 
     assert response.status_code == 200, response.text
@@ -236,10 +228,8 @@ def test_project_export_assembles_selected_saved_work_with_provenance(
     assert references['message']['available'] is True
     assert 'Residents need safer crossings.' in references['message']['title']
 
-    # Selected canvas keeps the canonical saved graph.
-    assert [entry['title'] for entry in envelope['canvases']] == ['Crossing map']
-    assert envelope['canvases'][0]['graph'] == saved_graph
-    assert envelope['canvases'][0]['revision'] == 1
+    # Canvas is out of the product, so an export carries no canvas selections.
+    assert envelope['canvases'] == []
 
     # Source references are listed with availability labels.
     assert {'kind': 'source', 'title': 'Field study', 'available': True} \
@@ -248,7 +238,6 @@ def test_project_export_assembles_selected_saved_work_with_provenance(
     body = response.text
     # No workspace identifiers, owner identity or operational fields leave the service.
     assert artifact_id not in body
-    assert canvas_id not in body
     assert thread not in body
     assert student.owner_id not in body
     assert 'owner_id' not in envelope

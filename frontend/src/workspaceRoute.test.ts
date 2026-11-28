@@ -19,15 +19,13 @@ it('parses every recognized view and the pilot hosting alias', () => {
   expect(parseWorkspaceRoute('/notebooks/folder-1')).toEqual({ view: 'notebook', folderId: 'folder-1' });
   expect(parseWorkspaceRoute('/notebooks/folder-1/artifacts/a-1')).toEqual(
     { view: 'artifact', folderId: 'folder-1', artifactId: 'a-1' });
-  expect(parseWorkspaceRoute('/notebooks/folder-1/canvases/c-1')).toEqual(
-    { view: 'canvas', folderId: 'folder-1', canvasId: 'c-1' });
+  expect(parseWorkspaceRoute('/notebooks/folder-1/canvases/c-1')).toEqual({ view: 'home' });
   expect(parseWorkspaceRoute('/pilot/')).toEqual({ view: 'home' });
   expect(parseWorkspaceRoute('/pilot/chats/abc')).toEqual({ view: 'chat', threadId: 'abc' });
   expect(parseWorkspaceRoute('/pilot/notebooks/folder-1')).toEqual({ view: 'notebook', folderId: 'folder-1' });
   expect(parseWorkspaceRoute('/pilot/notebooks/folder-1/artifacts/a-1')).toEqual(
     { view: 'artifact', folderId: 'folder-1', artifactId: 'a-1' });
-  expect(parseWorkspaceRoute('/pilot/notebooks/folder-1/canvases/c-1')).toEqual(
-    { view: 'canvas', folderId: 'folder-1', canvasId: 'c-1' });
+  expect(parseWorkspaceRoute('/pilot/notebooks/folder-1/canvases/c-1')).toEqual({ view: 'home' });
   expect(parseWorkspaceRoute('/pilot/library')).toEqual({ view: 'library' });
 });
 
@@ -45,10 +43,8 @@ it('round-trips thread and folder identities exactly once', () => {
   expect(path).toBe('/chats/id%20with%20spaces');
   expect(parseWorkspaceRoute(path)).toEqual(route);
   expect(workspacePath({ view: 'notebook', folderId: 'folder-1' })).toBe('/notebooks/folder-1');
-  const canvasRoute: WorkspaceRoute = { view: 'canvas', folderId: 'folder-1', canvasId: 'c 1' };
-  const canvasPath = workspacePath(canvasRoute);
-  expect(canvasPath).toBe('/notebooks/folder-1/canvases/c%201');
-  expect(parseWorkspaceRoute(canvasPath)).toEqual(canvasRoute);
+  // Canvas URLs are no longer a workspace view; the old deep link resolves home.
+  expect(parseWorkspaceRoute('/notebooks/folder-1/canvases/c1')).toEqual({ view: 'home' });
 });
 
 it('pushes navigation, keeps history exact and ignores same-path repeats', () => {

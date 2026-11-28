@@ -125,6 +125,29 @@ def _provider_unavailable_detail(error: ProviderUnavailableError) -> dict[str, s
     }
 
 
+def _database_not_ready_detail(error: Exception, *, production_mode: bool) -> str:
+    """Return a readiness detail that never copies raw provider text.
+
+    Production stays generic. Local mode may include the structured schema
+    failure (allowlisted relation plus category); any other exception message is
+    replaced by its class name so host/driver text cannot reach the response.
+    """
+    if production_mode:
+        return "Database not ready"
+    detail = getattr(error, "readiness_detail", None) or type(error).__name__
+    return f"Database not ready: {detail}"
+
+
+def _database_readiness_log_line(error: Exception) -> str:
+    """Bound the readiness log to a class name and a safe structured detail."""
+    detail = getattr(error, "readiness_detail", None)
+    return (
+        f"Database readiness check failed: {type(error).__name__}: {detail}"
+        if detail
+        else f"Database readiness check failed: {type(error).__name__}"
+    )
+
+
 # Streamlit OIDC cookie names (and numeric chunks) cleared by the logout callback.
 # Profile Logout / ui.auth_gate.app_logout_url() navigates here; not Cognito /logout.
 _STREAMLIT_AUTH_COOKIES = ("_streamlit_user", "_streamlit_user_tokens")
@@ -1531,13 +1554,11 @@ def create_app(
         try:
             active_store.ping()
         except Exception as error:  # pragma: no cover - defensive startup guard
-            logger.warning("Database readiness check failed")
+            logger.warning(_database_readiness_log_line(error))
             raise HTTPException(
                 status_code=503,
-                detail=(
-                    "Database not ready"
-                    if production_mode
-                    else f"Database not ready: {error}"
+                detail=_database_not_ready_detail(
+                    error, production_mode=production_mode
                 ),
             ) from error
         try:

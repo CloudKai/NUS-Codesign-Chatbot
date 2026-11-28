@@ -10,14 +10,12 @@ export type WorkspaceRoute =
   | { view: 'chat'; threadId: string }
   | { view: 'notebook'; folderId: string }
   | { view: 'artifact'; folderId: string; artifactId: string }
-  | { view: 'canvas'; folderId: string; canvasId: string };
 
 const rootRoute = createRootRoute({});
 const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/' });
 const chatRoute = createRoute({ getParentRoute: () => rootRoute, path: '/chats/$threadId' });
 const notebookRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notebooks/$folderId' });
 const artifactRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notebooks/$folderId/artifacts/$artifactId' });
-const canvasRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notebooks/$folderId/canvases/$canvasId' });
 const libraryRoute = createRoute({ getParentRoute: () => rootRoute, path: '/library' });
 const searchRoute = createRoute({ getParentRoute: () => rootRoute, path: '/search' });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings' });
@@ -26,15 +24,13 @@ const pilotHomeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pi
 const pilotChatRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pilot/chats/$threadId' });
 const pilotNotebookRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pilot/notebooks/$folderId' });
 const pilotArtifactRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pilot/notebooks/$folderId/artifacts/$artifactId' });
-const pilotCanvasRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pilot/notebooks/$folderId/canvases/$canvasId' });
 const pilotLibraryRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pilot/library' });
 const pilotSearchRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pilot/search' });
 const pilotSettingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pilot/settings' });
 
 const routeTree = rootRoute.addChildren([homeRoute, chatRoute, notebookRoute, artifactRoute,
-  canvasRoute,
   libraryRoute, searchRoute, settingsRoute, pilotHomeRoute, pilotChatRoute, pilotNotebookRoute,
-  pilotArtifactRoute, pilotCanvasRoute, pilotLibraryRoute, pilotSearchRoute, pilotSettingsRoute]);
+  pilotArtifactRoute, pilotLibraryRoute, pilotSearchRoute, pilotSettingsRoute]);
 
 /** Browser history owned by the typed route tree; back/forward and refresh stay exact. */
 export const workspaceRouter = createRouter({ routeTree, history: createBrowserHistory() });
@@ -69,15 +65,6 @@ export function parseWorkspaceRoute(pathname: string): WorkspaceRoute {
         return { view: 'artifact', folderId, artifactId };
       }
     }
-    const canvas = path.match(/^\/notebooks\/([^/]+)\/canvases\/([^/]+)$/);
-    if (canvas) {
-      const folderId = decodeURIComponent(canvas[1]);
-      const canvasId = decodeURIComponent(canvas[2]);
-      if (folderId && !folderId.includes('/') && !folderId.startsWith('.')
-        && canvasId && !canvasId.includes('/') && !canvasId.startsWith('.')) {
-        return { view: 'canvas', folderId, canvasId };
-      }
-    }
   } catch { /* Malformed identities render the public default. */ }
   return { view: 'home' };
 }
@@ -88,9 +75,6 @@ export function workspacePath(route: WorkspaceRoute): string {
   if (route.view === 'notebook') return `/notebooks/${encodeURIComponent(route.folderId)}`;
   if (route.view === 'artifact') {
     return `/notebooks/${encodeURIComponent(route.folderId)}/artifacts/${encodeURIComponent(route.artifactId)}`;
-  }
-  if (route.view === 'canvas') {
-    return `/notebooks/${encodeURIComponent(route.folderId)}/canvases/${encodeURIComponent(route.canvasId)}`;
   }
   if (route.view === 'home') return '/';
   return `/${route.view}`;

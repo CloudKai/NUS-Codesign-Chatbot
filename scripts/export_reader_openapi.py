@@ -59,14 +59,8 @@ APPROVED_OPERATIONS = {
     ("/api/v1/reader/threads/{thread_id}/artifacts/{artifact_id}/versions", "GET"): "readerArtifactVersions",
     ("/api/v1/reader/threads/{thread_id}/artifacts/{artifact_id}/versions/{revision}", "GET"): "readerArtifactVersion",
     ("/api/v1/reader/threads/{thread_id}/artifacts/{artifact_id}/versions/{revision}/restore", "POST"): "readerArtifactRestore",
-    ("/api/v1/reader/threads/{thread_id}/canvases", "GET"): "readerCanvases",
-    ("/api/v1/reader/threads/{thread_id}/canvases", "POST"): "readerCanvasCreate",
-    ("/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}", "GET"): "readerCanvas",
-    ("/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}", "PUT"): "readerCanvasUpdate",
-    ("/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/delete", "POST"): "readerCanvasDelete",
-    ("/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions", "GET"): "readerCanvasVersions",
-    ("/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions/{revision}", "GET"): "readerCanvasVersion",
-    ("/api/v1/reader/threads/{thread_id}/canvases/{canvas_id}/versions/{revision}/restore", "POST"): "readerCanvasRestore",
+    ("/api/v1/reader/threads/{thread_id}/thinking-map", "GET"): "readerThinkingMap",
+    ("/api/v1/reader/threads/{thread_id}/example-chats", "POST"): "readerExampleChats",
 }
 DEFAULT_OUTPUT = ROOT / "frontend" / "openapi" / "reader.json"
 

@@ -129,6 +129,9 @@ after 650ms.
   stage progression. The explicit Start in chat action selects Design coaching.
 - **Home:** shown when no chat is open and from the Home navigation item. Greets the
   student, offers one Continue card for the most recent chat and up to three recent rows.
+  The persistent "Not graded" reassurance sits at the top-right of the Home pane, above
+  the greeting and outside the 680 px reading column (a full-width block above the
+  greeting at 560 px and below), so it no longer competes with the greeting or card.
   Chats without a saved preview (empty, untitled) are never listed. When the chat has project
   work the card shows the stage stepper and strongest and next-to-grow skills. A pending
   stage decision replaces the next-action text with "Ready for {stage}?" and Move on / Stay
@@ -313,3 +316,61 @@ Pointer drag updates the width live inside the limits (sidebar 200 to 360, Revie
 move 16 px (Shift: 64), Home or double-click resets to the defaults (236 and 380). The handle has `role="separator"` with
 `aria-valuenow`, a visible hover and focus state and a 14 px hit area. Widths and the user's collapse choice are stored in
 `localStorage` under `codesign-layout:v1`. Collapsing the sidebar yourself is remembered. Automatic collapsing is not.
+
+## Editor surfaces (Documents and Canvas)
+
+Both authoring surfaces keep their engines: Tiptap 3 (`StarterKit` plus the configured `Link`) owns the document; React Flow 13
+(`@xyflow/react`) owns the typed canvas graph. The UI layer around them is the shared foundation in
+`src/components/editor-ui.ts`: MIT Tiptap UI Components copied as source (toolbar, button, separator, mark/heading/list/undo-redo
+controls) and shadcn `base-nova` registry wrappers over Base UI 1.9.0 for menu, popover and tooltip. Components are imported only
+from that barrel. The Simple Editor template is deliberately not used, and no ProseMirror extension is added.
+
+- **Theme bridge:** `src/styles/editor-ui-tokens.css` maps the components' `--tt-*` variables and semantic colours onto the existing
+  `--surface`, `--foreground`, `--line`, `--accent`, `--hover`, `--soft`, `--muted` and `--secondary` tokens. Those tokens already use
+  `light-dark()` and `[data-appearance]`, so both appearances are correct without a `.dark` class. Menu and popover content render in a
+  portal under `body` and inherit `:root`; a portal container may also carry `ui-theme`. Tailwind utilities stay in their layers and
+  Preflight is still not imported, so existing element styles and Markdown are untouched.
+- **Scoping:** document styles live under `.doc-editor` (and `.canvas-draft` for the coach draft card); canvas styles under
+  `.canvas-editor`. Portal content escapes that ancestor, so canvas-owned popover/menu classes (`.canvas-filter-popover`,
+  `.canvas-export-menu`) are top-level but canvas-namespaced. Shared `.artifact-header` / `.artifact-export` definitions are not
+  redefined by either surface.
+- **CSP:** no runtime stylesheet injection. Tiptap's `injectCSS` stays disabled, component CSS is static, and floating-ui positions
+  portals through style properties rather than generated `<style>` elements. Production-build verification of portals is still a
+  release check.
+
+**Documents.** A centered reading page at roughly 70 characters (690 px shell, 576 px text at 1440 px) uses 16 px/1.7 body text and
+restrained heading steps. One bar holds back, the title, the truthful autosave state, History, Evidence and Save. Formatting is one
+grouped ARIA toolbar in the page flow built from the official Tiptap controls — undo/redo, bold/italic, H2/H3, bulleted/numbered
+lists — with recognisable glyphs and exact accessible names. A Link popover labelled "Edit link" accepts only `http(s)` or
+site-relative addresses and returns focus to its trigger on Escape; coach actions (Ask coach, This paragraph, To canvas) sit at the
+trailing edge. Toolbar navigation is roving (arrow keys inside the toolbar, not Tab), and its roving list deliberately ignores Base UI
+focus guards so an open Link popover keeps focus and stays open while "Add link" is used. Evidence and version-history panels open
+above the page; exports sit in a quiet footer below it, not in the toolbar. Below 600 px the page keeps a 12 px gutter, every format,
+link and coach target is 44x44 px, and the formatting run takes three short rows. Focus inside the page is shown by a 2 px accent ring.
+List controls toggle both ways: pressing an active bulleted or ordered control returns the text to paragraphs, leaving typed text intact
+(an ordered toggle-off can leave one empty item to remove with Backspace).
+
+**Canvas.** The map is the working surface. A title row (back, title, undo, redo, Save) and an action row (autosave status, History, Ask
+the coach, Develop into artifact) precede a bordered map card whose toolbar holds Search, a Filters popover and an Export menu. The
+surface itself is `clamp(420px, 56vh, 620px)` tall on desktop and `clamp(360px, 52vh, 520px)` below 760 px. The Outline panel follows
+with a derived node/connection count; type, title and Add node stay visible, optional description/stage and connection authoring use
+native disclosures, and node/edge editing keeps its existing details rows.
+
+- **Filters** are one popover at every width (no responsive reparenting, no duplicate ids). The trigger shows a text count badge; its
+  accessible name and the status line spell out the selection ("Filters, 2 active: Type Problem, Stage Problem identification").
+  With nothing set it says "No type or stage filters active." — never a claim about Search, which narrows the outline independently.
+  Type/Stage state survives closing and reopening; Reset clears both; the dialog carries `aria-label="Filter canvas nodes"`.
+- **Exports** are one menu with JSON, outline and SVG items, disabled while saving or in conflict, replacing the former button row.
+- **Placement:** `canvasPlacement.ts` gives an outline-added node the first free slot on a fixed grid from (60, 60), using the
+  surface's 190 px maximum node width, a 64 px minimum height that grows with wrapped label text, 24 px clear space, and every
+  existing node's stored position — including manually dragged ones. It is deterministic, reuses a deleted node's slot, and never
+  moves or rewrites existing coordinates; duplication keeps its own offset. There is no automatic graph rearrangement.
+- **Access:** every canvas action remains reachable from the Outline without dragging; React Flow keeps its native map keyboard support, pan, zoom and Locate.
+At narrow widths controls are 44x44 px by viewport width, not only under a coarse pointer. Popovers and menus close on Escape and return focus to their
+trigger. Enter or Space on a focused map node selects it in both the map and the Outline (the same single selection), without editing, autosaving or
+adding history. The map's zoom/fit controls use the theme's foreground, surface and line tokens in both appearances.
+
+**Type steps used by these surfaces.** Documents add 20 px titles, 19 px H2, 16.5 px body-adjacent labels and 26/23 px mobile display
+steps. Canvas adds a 20 px editor title (16 px under 760 px), 13–14 px compact controls, 12 px field labels and an 11 px count badge.
+Radii are 9–10 px for fields and the count pill, 12 px for panels, with 5 px reserved for inline code. These intermediate steps are
+intentional; the Impeccable detector reports the literal sizes and radii outside its short documented ramp as advisories, not errors.

@@ -1,0 +1,628 @@
+/*
+ * Document writing surface (ArtifactEditor) and the coach draft card.
+ *
+ * Scoped to `.doc-editor` and `.canvas-draft` on purpose: the shared
+ * `.artifact-header` / `.artifact-export` hooks are also used by the canvas
+ * editor, which this file must not restyle. Tokens come from styles.css.
+ */
+
+/* ---------- Document shell ---------- */
+
+.doc-editor {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--app);
+  color: var(--foreground);
+  scrollbar-gutter: stable;
+}
+
+.doc-editor .doc-bar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 24px;
+  background: var(--top);
+  border-bottom: 1px solid var(--line);
+}
+
+.doc-bar-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.doc-editor .artifact-title {
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 8px;
+  margin-inline: -8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 20px;
+  font-weight: 640;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.doc-editor .artifact-title:hover:not(:disabled) {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.doc-editor .artifact-title:focus {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.doc-save-state {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  padding-inline: 8px;
+  margin-inline: -8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-save-state[data-tone="attention"] { color: var(--star); }
+
+.doc-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.doc-bar-actions > button {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+/* ---------- Formatting toolbar ---------- */
+
+/* Tiptap's `fixed` variant is a sticky bar that turns into an absolute bottom
+   bar below 480px. This toolbar belongs to the document flow (the save bar
+   above it already sticks), so only its flex layout is adopted and its
+   positioning, height and border are the document surface's own. */
+.doc-editor .doc-toolbar[data-variant="fixed"] {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 0;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: 5px 24px;
+  background: var(--surface);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  overflow: visible;
+  z-index: auto;
+}
+
+.doc-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 6px;
+}
+
+.doc-group:first-child { padding-inline-start: 0; }
+.doc-toolbar .doc-coach-group { padding-inline-end: 0; }
+
+.doc-toolbar > .tiptap-separator { margin-inline: 6px; }
+
+/* The official control carries its own fill, hover, pressed and disabled
+   states; the surface only fixes its size and keeps keyboard focus visible. */
+.doc-editor .doc-toolbar .tiptap-button {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  color: var(--secondary);
+}
+
+.doc-editor .doc-toolbar .tiptap-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Link entry is secondary: a quiet toolbar control that opens the popover. */
+.doc-editor .doc-link-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 9px;
+  border-color: transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.doc-editor .doc-link-trigger:hover:enabled,
+.doc-editor .doc-link-trigger[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.doc-editor .doc-link-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.doc-link-glyph { flex: none; }
+
+/* Hidden between lines; the phone layout uses it to start a second row. */
+.doc-break { display: none; }
+
+.doc-toolbar .doc-coach-group {
+  margin-inline-start: auto;
+  gap: 4px;
+}
+
+.doc-toolbar .doc-coach-group button {
+  color: var(--foreground);
+  border-color: var(--line);
+  background: var(--surface);
+  min-height: 32px;
+  padding-inline: 10px;
+}
+
+.doc-toolbar .doc-coach-group button:hover:enabled {
+  border-color: var(--line-strong);
+  background: var(--hover);
+}
+
+/* ---------- Link popover ---------- */
+
+.doc-link-popover {
+  width: min(320px, calc(100vw - 24px));
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.doc-link-popover label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.doc-link-popover input { min-height: 36px; }
+
+.doc-link-error {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--star);
+}
+
+.doc-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.doc-link-actions button {
+  min-height: 34px;
+  padding-inline: 10px;
+  font-size: 13.5px;
+}
+
+.doc-link-actions .primary { flex: 1 1 auto; }
+
+/* ---------- Secondary panels ---------- */
+
+.doc-panels {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 46rem);
+  margin: 20px auto 0;
+  padding-inline: 0;
+}
+
+.doc-panel {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 16px 18px;
+}
+
+.doc-panel h3 {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.doc-panel > .supporting { margin-bottom: 10px; }
+
+.doc-panel ul {
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.doc-panel li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.doc-panel li:first-child { border-top: 0; }
+
+.doc-panel li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.doc-panel li > button,
+.doc-panel > button {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.doc-panel li > button:hover:enabled,
+.doc-panel > button:hover:enabled {
+  border-color: var(--line);
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.doc-panel li > button[aria-pressed="true"] {
+  border-color: var(--line-strong);
+  background: var(--soft);
+  color: var(--accent);
+}
+
+.doc-editor .artifact-evidence-add {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.doc-editor .artifact-evidence-add select { max-width: 340px; }
+
+.doc-editor .artifact-version-preview {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.doc-editor .artifact-version-preview pre {
+  max-height: 220px;
+  overflow: auto;
+  margin: 8px 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--app);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.doc-editor .artifact-version-preview button { margin-inline-end: 8px; }
+
+/* ---------- Writing surface ---------- */
+
+.doc-page {
+  width: min(100%, 46rem);
+  margin: 20px auto 8px;
+  padding: clamp(28px, 5vw, 56px) clamp(20px, 5vw, 56px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.doc-page .tiptap {
+  min-height: 420px;
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--foreground);
+  outline: none;
+  overflow-wrap: break-word;
+}
+
+.doc-page .tiptap:focus-visible { outline: none; }
+
+/* The caret is the only mark inside the page, so keyboard focus is shown on the
+   page surface rather than being invisible. */
+.doc-page:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.doc-page .tiptap > * + * { margin-top: 0.9em; }
+
+.doc-page .tiptap h1 {
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 660;
+  letter-spacing: -0.02em;
+  margin-top: 0;
+}
+
+.doc-page .tiptap h2 {
+  font-size: 19px;
+  line-height: 1.35;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+  margin-top: 1.6em;
+}
+
+.doc-page .tiptap h3 {
+  font-size: 16.5px;
+  line-height: 1.4;
+  font-weight: 640;
+  margin-top: 1.4em;
+}
+
+.doc-page .tiptap h1 + *,
+.doc-page .tiptap h2 + *,
+.doc-page .tiptap h3 + * { margin-top: 0.45em; }
+
+.doc-page .tiptap p { margin: 0; }
+
+.doc-page .tiptap ul,
+.doc-page .tiptap ol {
+  padding-inline-start: 1.3em;
+  margin-top: 0.75em;
+}
+
+.doc-page .tiptap li + li { margin-top: 0.35em; }
+.doc-page .tiptap li > p { margin: 0; }
+
+.doc-page .tiptap blockquote {
+  margin: 0;
+  padding-inline-start: 16px;
+  border-inline-start: 2px solid var(--line-strong);
+  color: var(--secondary);
+}
+
+.doc-page .tiptap a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.doc-page .tiptap code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--soft);
+  font-size: 13.5px;
+}
+
+.doc-page .tiptap hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.6em 0;
+}
+
+/* ---------- Footer exports ---------- */
+
+.doc-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 46rem);
+  margin: 0 auto 40px;
+  padding-top: 4px;
+  color: var(--muted);
+}
+
+.doc-footer .doc-footer-label {
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  margin-inline-end: 4px;
+}
+
+.doc-editor .doc-footer button {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--secondary);
+  font-size: 13px;
+}
+
+.doc-editor .doc-footer button:hover:enabled {
+  border-color: var(--line);
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+/* ---------- Responsive structure ---------- */
+
+@media (max-width: 860px) {
+  .doc-editor .doc-bar {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 10px 16px;
+  }
+
+  .doc-bar-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    padding-top: 2px;
+  }
+
+  .doc-editor .doc-toolbar[data-variant="fixed"] { padding: 5px 12px; }
+
+  .doc-toolbar .doc-coach-group {
+    margin-inline-start: 0;
+    width: 100%;
+    border-top: 1px solid var(--line);
+    padding: 5px 0 0;
+    margin-top: 3px;
+    gap: 6px;
+  }
+
+  .doc-panels,
+  .doc-page,
+  .doc-footer {
+    width: min(100%, 46rem);
+  }
+}
+
+@media (max-width: 600px) {
+  .doc-editor .doc-bar { padding-inline: 12px; }
+
+  .doc-editor .artifact-title { font-size: 18px; }
+
+  .doc-save-state { white-space: normal; }
+
+  .doc-panels { margin-top: 14px; padding-inline: 12px; }
+
+  .doc-page {
+    width: calc(100% - 24px);
+    margin-top: 14px;
+    padding: 22px 18px 32px;
+    border-radius: 12px;
+  }
+
+  .doc-page .tiptap { font-size: 16px; min-height: 320px; }
+  .doc-page .tiptap h1 { font-size: 23px; }
+
+  .doc-footer { padding-inline: 12px; margin-bottom: 28px; }
+
+  /* Phone targets are 44x44 by viewport width, not only for coarse pointers,
+     so a narrow window is as usable as a phone. */
+  .doc-editor .doc-toolbar[data-variant="fixed"] { padding: 4px 12px; }
+  .doc-editor .doc-toolbar > .tiptap-separator { display: none; }
+  .doc-toolbar .doc-group { padding-inline: 0; gap: 2px; }
+  .doc-editor .doc-toolbar .tiptap-button,
+  .doc-editor .doc-link-trigger {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .doc-toolbar .doc-break { display: block; flex-basis: 100%; height: 0; }
+  .doc-label { display: none; }
+  .doc-toolbar .doc-coach-group { padding-top: 5px; }
+  .doc-toolbar .doc-coach-group button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .doc-editor .doc-footer button { min-height: 44px; }
+  .doc-bar-actions > button { min-height: 44px; }
+}
+
+@media (pointer: coarse) {
+  .doc-editor .doc-toolbar .tiptap-button,
+  .doc-editor .doc-link-trigger,
+  .doc-toolbar .doc-coach-group button { min-height: 44px; min-width: 44px; }
+  .doc-editor .doc-footer button { min-height: 44px; }
+}
+
+/* ---------- Coach draft card ---------- */
+
+.canvas-draft {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.canvas-draft .draft-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.canvas-draft .draft-eyebrow .draft-count {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--secondary);
+}
+
+.canvas-draft .suggestion-heading {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+}
+
+.canvas-draft .draft-preview {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--app);
+  color: var(--secondary);
+  font-size: 14.5px;
+  line-height: 1.6;
+  max-height: 9.6em;
+  overflow: hidden;
+}
+
+.canvas-draft .draft-why {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.canvas-draft .suggestion-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.canvas-draft .suggestion-actions button { min-height: 36px; }
+
+@media (max-width: 600px) {
+  .canvas-draft { padding: 14px; }
+  .canvas-draft .suggestion-actions button { min-height: 44px; }
+}

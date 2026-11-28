@@ -299,13 +299,17 @@ def test_caddy_bootstrap_allowlist_is_exact():
         assert re.fullmatch(pattern, path) is None
 
 
-def test_caddy_local_omits_only_the_documented_bootstrap_difference():
-    """The local edge keeps route parity except the recorded bootstrap gap."""
+def test_caddy_local_matches_the_production_reader_allowlist():
+    """The local edge keeps full reader parity, including the bootstrap read."""
     production = re.search(r"path_regexp reader (\S+)",
                            (ROOT / "Caddyfile").read_text(encoding="utf-8")).group(1)
     local = re.search(r"path_regexp reader (\S+)",
                       (ROOT / "Caddyfile.local").read_text(encoding="utf-8")).group(1)
-    assert local == production.replace("(bootstrap|", "(")
+    assert local == production
+    assert re.fullmatch(local, "/api/v1/reader/bootstrap")
+    for path in ("/api/v1/reader/bootstrap/admin", "/api/v1/reader/bootstrap/",
+                 "/api/v1/professor/overview", "/api/v1/threads"):
+        assert re.fullmatch(local, path) is None, path
 
 
 def test_production_edge_allows_the_built_reader_contract_and_keeps_internal_routes_private():

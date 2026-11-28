@@ -42,6 +42,7 @@ Start with the [local setup](../README.md) to run the app offline.
 - [AgentCore V2 live comparison and rollback](operations/AGENTCORE_V2_LIVE_COMPARISON.md)
 - [Chat progress feedback and cold-start messaging research](operations/CHAT_PROGRESS_FEEDBACK_RESEARCH.md)
 - [Frontend stack choices for chat feedback and data loading](operations/FRONTEND_STACK_RESEARCH.md)
+- [Editor and canvas UI framework research](operations/EDITOR_UI_FRAMEWORK_RESEARCH.md) (keep Tiptap and React Flow; optional Tiptap UI, React Flow UI and shared controls)
 - [Bedrock workshop, multimodal retrieval, and chatbot latency research](operations/BEDROCK_WORKSHOP_AND_CHATBOT_RESEARCH.md)
 - [Readiness decisions, post-credit hosting, and a second module](operations/CLASSROOM_READINESS_DECISIONS.md)
 - [Cost accounting](COST_ACCOUNTING.md) and [generation admission](GENERATION_ADMISSION.md)

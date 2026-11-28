@@ -46,7 +46,7 @@ function jsonResponse(body: unknown, status = 200) {
     headers: { 'Content-Type': 'application/json' } }));
 }
 
-function stubBackend(handlers?: { project?: Project; artifacts?: unknown[]; canvases?: unknown[] }) {
+function stubBackend(handlers?: { project?: Project; artifacts?: unknown[] }) {
   browserClient.setConfig({ baseUrl: 'https://app.test' });
   const urlOf = (input: RequestInfo | URL) => (input instanceof Request ? input.url : String(input));
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -57,33 +57,27 @@ function stubBackend(handlers?: { project?: Project; artifacts?: unknown[]; canv
     }
     if (url.endsWith('/artifacts')) return jsonResponse({ owner_id: 'a', thread_id: 'nb1',
       kinds: [], artifacts: handlers?.artifacts ?? [] });
-    if (url.endsWith('/canvases')) return jsonResponse({ owner_id: 'a', thread_id: 'nb1',
-      node_kinds: [], relations: [], stages: [], canvases: handlers?.canvases ?? [] });
     return jsonResponse({ detail: 'not found' }, 404);
   }));
 }
 
-function renderHome(overrides?: { openArtifact?: (folderId: string, artifactId: string) => void;
-  openCanvas?: (folderId: string, canvasId: string) => void }) {
+function renderHome(overrides?: { openArtifact?: (folderId: string, artifactId: string) => void }) {
   return render(<HomeView owner="a" name="Kai" entries={[notebook, chat]} summaries={summaries}
     locked={false} openChat={vi.fn()} startChat={vi.fn()} expired={vi.fn()}
-    openArtifact={overrides?.openArtifact} openCanvas={overrides?.openCanvas}/>);
+    openArtifact={overrides?.openArtifact}/>);
 }
 
-it('shows recently edited document and canvas work that opens the owned resource', async () => {
+it('shows recently edited saved work that opens the owned resource', async () => {
   stubBackend({
     artifacts: [{ id: 'a1', thread_id: 'nb1', title: 'Field notes', kind: 'notes',
       schema_version: 1, revision: 2, origin: 'editor',
       created_at: '', updated_at: '2026-11-24T10:00:00Z' }],
-    canvases: [{ id: 'c1', thread_id: 'nb1', title: 'Concept map', schema_version: 1,
-      revision: 3, origin: 'editor', created_at: '', updated_at: '2026-11-23T10:00:00Z' }],
   });
   const openArtifact = vi.fn();
   renderHome({ openArtifact });
   const work = await screen.findByRole('region', { name: 'Recent work' });
   expect(work.textContent).toContain('Field notes');
-  expect(work.textContent).toContain('Concept map');
-  fireEvent.click(screen.getByRole('button', { name: /Field notes/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Field notes/ }));
   await waitFor(() => expect(openArtifact).toHaveBeenCalledWith('nb1', 'a1'));
 });
 
@@ -98,7 +92,7 @@ it('states truthfully when there is no saved work yet', async () => {
     summary: '', strengths: [], improvements: [], facione_scores: [] } } });
   renderHome();
   expect(await screen.findByText(/No documents yet/)).toBeTruthy();
-  expect(await screen.findByText(/No canvases yet/)).toBeTruthy();
+  expect(await screen.findByText(/No documents yet/)).toBeTruthy();
   expect(screen.queryByText(/Name who is affected/)).toBeNull();
 });
 
@@ -140,8 +134,6 @@ it('shows To Work on with the AI rationale and a single Continue, without stage 
     if (url.includes('/project') && !url.includes('brief')) return jsonResponse(pendingProject);
     if (url.endsWith('/artifacts')) return jsonResponse({ owner_id: 'a', thread_id: 'nb1',
       kinds: [], artifacts: [] });
-    if (url.endsWith('/canvases')) return jsonResponse({ owner_id: 'a', thread_id: 'nb1',
-      node_kinds: [], relations: [], stages: [], canvases: [] });
     return jsonResponse({ detail: 'not found' }, 404);
   }));
   render(<HomeView owner="a" name="Kai" entries={[notebook, chat]} summaries={summaries}
@@ -173,4 +165,17 @@ it('starts an Improve my design chat from Home', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Improve my design' }));
   expect(startChat).toHaveBeenCalledWith('improve');
   expect(screen.getByRole('button', { name: 'Start my design project' })).toBeTruthy();
+});
+
+it('keeps the Not graded notice at the top of the Home pane, outside the reading column', () => {
+  render(<HomeView owner="a" name="Kai" entries={[]} summaries={{}}
+    locked={false} openChat={vi.fn()} startChat={vi.fn()} expired={vi.fn()}/>);
+  const notice = screen.getByText(/Not graded\./).closest('.home-notice');
+  const home = document.querySelector('section.home');
+  // The notice is a direct child of Home, so it can sit at the pane's top-right
+  // instead of floating beside the greeting inside the 680 px column.
+  expect(notice?.parentElement).toBe(home);
+  expect(notice?.closest('.home-column')).toBeNull();
+  const heading = screen.getByRole('heading', { name: /Good (morning|afternoon|evening)/ });
+  expect(notice!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

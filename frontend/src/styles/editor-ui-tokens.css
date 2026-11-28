@@ -1,0 +1,85 @@
+/*
+ * Shared tokens for the copied editor UI components.
+ *
+ * Tiptap UI primitives (toolbar, button, badge, separator, tooltip) and the
+ * registry Base UI menu/popover surfaces read their own `--tt-*` / Tailwind
+ * variables. This file maps those names onto the existing palette in
+ * styles.css. It defines custom properties only: no element selectors, no
+ * resets, nothing that can restyle chat, Streamlit, Markdown or existing
+ * controls.
+ *
+ * Every value derives from `--surface`, `--foreground`, `--line`, `--accent`,
+ * `--hover`, `--soft`, `--muted` or `--secondary`, which are declared with
+ * `light-dark()` and follow `color-scheme`. That keeps both appearances correct
+ * without adding a `.dark` class: the upstream `.dark &` blocks stay dormant
+ * and the light-mode names resolve to the current theme's colour.
+ *
+ * `:root:root` raises specificity above the components' own `:root` defaults
+ * so load order between the entry stylesheet and a lazily imported editor chunk
+ * cannot change the result. `.ui-theme` exists for portal roots (Base UI
+ * portals and FloatingPortal render outside `.doc-editor` / `.canvas-editor`);
+ * those inherit from `:root` anyway, but a portal container can carry the class
+ * explicitly.
+ */
+
+:root:root,
+.ui-theme {
+  /* Text that upstream paints on a brand surface. In the dark palette the
+     accent is pale, so "white" resolves to the on-primary ink instead. */
+  --white: light-dark(#ffffff, #0f1422);
+  --black: light-dark(#171b24, #f2f4f8);
+
+  /* Solid grey scale (Tiptap UI names are fixed; values follow the theme). */
+  --tt-gray-light-200: var(--line);
+  --tt-gray-light-300: var(--line-strong);
+  --tt-gray-light-400: var(--muted);
+  --tt-gray-light-500: var(--muted);
+  --tt-gray-light-600: var(--secondary);
+  --tt-gray-light-900: var(--foreground);
+
+  /* Alpha grey scale used for hover/active washes and rules. */
+  --tt-gray-light-a-50: color-mix(in srgb, var(--foreground) 3%, transparent);
+  --tt-gray-light-a-100: var(--hover);
+  --tt-gray-light-a-200: var(--soft);
+  --tt-gray-light-a-300: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --tt-gray-light-a-400: color-mix(in srgb, var(--foreground) 42%, transparent);
+  --tt-gray-light-a-500: var(--muted);
+  --tt-gray-light-a-600: var(--secondary);
+  --tt-gray-light-a-700: color-mix(in srgb, var(--foreground) 87%, transparent);
+  --tt-gray-light-a-800: color-mix(in srgb, var(--foreground) 95%, transparent);
+  --tt-gray-light-a-900: var(--foreground);
+
+  /* Brand scale: steps below full strength stay as translucent accent so
+     selected controls read as "on" rather than as filled buttons. */
+  --tt-brand-color-100: color-mix(in srgb, var(--accent) 10%, transparent);
+  --tt-brand-color-200: color-mix(in srgb, var(--accent) 18%, transparent);
+  --tt-brand-color-300: color-mix(in srgb, var(--accent) 26%, transparent);
+  --tt-brand-color-400: var(--accent);
+  --tt-brand-color-500: var(--accent);
+  --tt-brand-color-600: var(--accent);
+  --tt-brand-color-800: var(--accent);
+  --tt-brand-color-900: var(--accent);
+  --tt-brand-color-950: var(--accent);
+
+  /* Geometry and motion: match the app's 8-12px control radii. */
+  --tt-radius-xs: 5px;
+  --tt-radius-sm: 6px;
+  --tt-radius-md: 8px;
+  --tt-radius-lg: 10px;
+  --tt-transition-duration-default: 150ms;
+  --tt-transition-easing-default: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+  /* Surfaces. The toolbar sits on the existing document/canvas bar, so it is
+     transparent and only supplies a hairline when it is the fixed variant. */
+  --tt-toolbar-bg-color: transparent;
+  --tt-toolbar-border-color: var(--line);
+  --tt-toolbar-border-width: 1px;
+  --tt-toolbar-padding: 0;
+  --tt-shadow-elevated-md: var(--shadow);
+  --tt-link-border-color: var(--line);
+
+  /* Tooltips and their keycaps. */
+  --tt-tooltip-bg: var(--foreground);
+  --tt-tooltip-text: var(--surface);
+  --tt-kbd: var(--line-strong);
+}

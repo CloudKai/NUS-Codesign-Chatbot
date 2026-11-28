@@ -18,11 +18,14 @@ export function StageStepper({ stages, currentStage, pending, onOpen, compact = 
   const steps = <>
     <span className="stepper-dots" aria-hidden="true">
       {stages.map((stage, position) => <span key={stage.id}
-        className={`stepper-dot ${stage.completed ? 'done' : ''} ${position === index ? 'current' : ''}`}>
+        className={`stepper-dot ${stage.completed ? 'done' : ''} ${position === index ? 'current' : ''}`}
+        title={`${position + 1} of ${stages.length} · ${stage.label}${stage.completed ? ' · done' : ''}${position === index ? ' · you are here' : ''}`}
+        data-tip={`${position + 1}. ${stage.label}${position === index ? ' — you are here' : stage.completed ? ' — done' : ''}`}>
         {stage.completed ? <Icon name="check"/> : null}
       </span>)}
     </span>
     {current ? <span className="stepper-label" aria-hidden="true">{current.label}</span> : null}
+    <span className="stepper-count" aria-hidden="true">{index + 1}/{stages.length}</span>
     {pending ? <span className="decision-dot" aria-hidden="true"/> : null}
   </>;
   if (onOpen) {

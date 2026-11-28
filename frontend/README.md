@@ -66,6 +66,26 @@ attachments with sanitized filenames, never render in-browser, exclude
 hidden prompts and operational data, and render unsafe URL schemes as plain
 text.
 
+**Document workspace layout.** The page is a centered reading column (~70
+characters; 690 px shell, 576 px text at 1440 px) with 16 px/1.7 body text. One
+bar carries back, title, truthful autosave state, History, Evidence and Save.
+Formatting is a grouped ARIA toolbar in the page flow built from the official
+Tiptap controls (undo/redo, bold/italic, heading/subheading, bulleted/numbered
+lists) with recognisable glyphs and the exact accessible names (Undo, Redo, Bold,
+Italic, Heading, Subheading, Bulleted list, Numbered list); arrow keys move
+inside the toolbar rather than Tab. A Link popover labelled "Edit link" accepts
+only `http(s)`/site-relative addresses, keeps focus in its field, and returns
+focus to the trigger on Escape; the toolbar's roving list ignores Base UI focus
+guards so the popover is not dismissed under an ordinary "Add link" click. Coach
+actions ("Ask coach", "This paragraph", "To canvas") sit at the trailing edge.
+Evidence and version-history panels open above the page; the three exports sit
+in a footer below it. Below 600 px the page keeps a 12 px gutter, every format,
+link and coach control stays 44x44 px, and the toolbar takes three short rows;
+focus inside the page shows a 2 px accent ring. Applying a bulleted or ordered
+list and pressing the same control again turns it back into paragraphs; the
+ordered case can leave one empty numbered item to remove with Backspace, while
+all typed text stays in a paragraph.
+
 ## Design canvas
 
 The notebook page's **Canvas** tab creates an empty persistent design canvas
@@ -112,6 +132,17 @@ lands server-side as a confirmed revision and the local undo history starts
 fresh from it. The Canvas tab also supports confirmed deletion of the listed
 revision and its history. A newer saved revision requires checking the canvas
 and confirming again. Other saved work retains its original evidence links.
+
+**Coach drafts from canvas nodes.** A draft synthesized from selected canvas
+nodes is saved under the answer as an untrusted proposal. Confirming it creates
+a new document in the notebook that owns the canvas — `parent_notebook_id ?? id`
+for a chat inside a notebook, the chat itself when it is standalone — with the
+contributing node ids and their base revision as `canvas_node` provenance. The
+canvas read and the artifact create use that same anchor, so a draft is never
+written to a chat that does not own the canvas, and the saved document appears
+in that notebook's Documents tab. Retries keep the stable `draft:<id>` request
+key, so a replayed confirmation returns the same document; confirmation remains
+the only writer.
 
 **Durable Deep Review.** Open **Review → Summary** in a chat to see saved
 Deep Review eligibility and job status. The completed Thinking Path unlocks
@@ -185,6 +216,33 @@ the outline while dimming non-matching nodes so the map stays honest about
 what exists. Touch and keyboard operation of the map come from React Flow's
 native controls; the outline remains the authoritative authoring surface.
 
+**Canvas workspace layout.** The map is the primary surface: a title row (back,
+title, undo, redo, Save), an action row (autosave status, History, Ask the
+coach, Develop into artifact), then a bordered map card whose toolbar holds
+Search, one **Filters** popover and one **Export** menu. The map is
+`clamp(420px, 56vh, 620px)` tall on desktop and `clamp(360px, 52vh, 520px)`
+below 760 px. The Outline follows with a derived node/connection count; type,
+title and Add node stay visible while optional description/stage and connection
+authoring sit behind native disclosures.
+
+Search and the Type/Stage filters are independent: Search narrows the outline to
+matches, while the Filters popover shows a text count ("2") and a full summary
+("Filters, 2 active: Type Problem, Stage Problem identification"), keeps the
+chosen Type/Stage across closing and reopening, offers Reset, and says "No type
+or stage filters active." — never a claim about search results. The dialog is
+labelled "Filter canvas nodes". Exports are JSON, outline or SVG from that one
+menu and are disabled while saving or in conflict. Outline-added nodes take the
+first free slot from a deterministic footprint-aware scan
+(`src/canvasPlacement.ts`) instead of drifting 24 px diagonally: existing
+coordinates, including manually dragged ones, are never changed, a deleted
+node's slot is reused, and nothing is auto-arranged. Narrow-width controls,
+including the menu and popover items, are 44x44 px by viewport width; Escape
+closes a popover or menu and returns focus to its trigger. Enter or Space on a
+focused map node selects it in the map and the Outline together, as view state
+only — no edit, autosave or history entry. The map's zoom and fit-view controls
+use the same foreground/surface/line tokens in both themes and stay 44x44 at
+narrow widths.
+
 ## Query and styling
 
 **Editor loading and CSP-safe layout.** The routed document editor (Tiptap) and
@@ -196,6 +254,20 @@ applied through CSSOM rules (`applyLayoutStyle`) because the production CSP
 `style-src 'self'` blocks inline style attributes; Tiptap's runtime style
 injection is disabled and its base ProseMirror styles are vendored in
 `styles.css` for the same reason.
+
+**Shared editor controls.** Formatting, menu and popover controls come from
+`src/components/editor-ui.ts`: MIT Tiptap UI Components copied as source, plus
+shadcn `base-nova` wrappers over Base UI (`@base-ui/react` 1.9.0) for dropdown
+menu, popover and tooltip. They are presentational only — the Tiptap editor
+instance, its `StarterKit` + `Link` extensions and the React Flow graph are
+unchanged — and the Simple Editor template is not imported. The token bridge
+(`src/styles/editor-ui-tokens.css`) maps the components' variables onto the
+existing `light-dark()` palette, so Light/Dark needs no `.dark` class; menu and
+popover content is portalled and inherits `:root`. Tailwind still ships without
+Preflight, and surface CSS is scoped to `.doc-editor`, `.canvas-draft` and
+`.canvas-editor`, with canvas-owned portal classes namespaced at top level.
+Upstream notices live in `src/components/THIRD_PARTY_NOTICES.md`; rollback is
+removing that directory tree and the token import, with no data or API change.
 
 **Accessible authoring.** The editor and composer dialogs (Add to canvas,
 Develop into artifact, suggestion/feedback/draft review) render through

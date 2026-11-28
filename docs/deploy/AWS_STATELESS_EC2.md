@@ -502,12 +502,18 @@ app container. The [release checklist](../PRODUCTION_RELEASE_CHECKLIST.md#11-rol
 defines rollback acceptance.
 
 `/api/v1/ready` checks non-secret Cognito configuration locally (it does not
-perform OIDC discovery), queries all five required DSQL tables, and performs a
-bounded read-only S3 list against the `users/` prefix. A missing schema, table
-grant, bucket, wrong region, or Cognito callback configuration therefore
-keeps the app unhealthy instead of failing on the first student action. In
-production the Cognito callback must be HTTPS and end in
-`/api/v1/auth/callback`.
+perform OIDC discovery), queries the relations in its readiness contract —
+identity, OAuth state, notebooks, messages, sources, research/audit,
+`system_metadata`, plus the four authoring tables (`student_artifacts`,
+`student_artifact_versions`, `student_canvases`, `student_canvas_versions`) with
+their required columns (`guest_sessions` is deliberately outside readiness) —
+and performs a bounded read-only S3 list against the `users/` prefix. A missing
+schema, table, column, grant, bucket, wrong region, or Cognito callback
+configuration therefore keeps the app unhealthy instead of failing on the first
+student action. In production the Cognito callback must be HTTPS and end in
+`/api/v1/auth/callback`. See
+[DATABASE.md](../DATABASE.md#runtime-schema-readiness-for-the-authoring-tables)
+for the additive `--workspace-tables-only` migration path.
 
 The readiness endpoint is intentionally container-/host-internal: Caddy only
 publishes `/api/v1/health`. Monitor `/api/v1/ready` from Docker's healthcheck

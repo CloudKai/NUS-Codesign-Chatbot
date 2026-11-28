@@ -2,11 +2,358 @@
 
 ## Current status
 
-### Integrated — both targeted review fixes carried into `improvements/Context-window` (2026-11-27)
+### Home not-graded notice moved to the pane's top-right (2026-11-28)
 
-The Improve review fixes (`ade0abd`) and the context review fixes (`106256d`) are
-both integrated locally in this checkout, unstaged, on top of `improvements/Context-window`
-at `106256d`. The reviewed patches
+The Home "Not graded" reassurance left the greeting row inside the 680 px reading
+column and is now the first child of the Home pane, right-aligned at the pane's
+trailing edge (340 px box, full width below 560 px) with the greeting below it.
+Presentation only: no API, schema, persistence, copy or model change. Validation:
+`npx vitest run src/HomeView.test.tsx` → 8 passed (includes a new structural test
+that the notice is a direct child of `section.home`, outside `.home-column`, and
+precedes the greeting); `npm run build` (tsc --noEmit + vite build) exit 0; live
+check on the disposable mock stack measured the notice at x 1080–1420 y 98–170
+against a 1204 px pane and 680 px column at 1440×960, full-width above the
+greeting at 390×844, and no horizontal overflow at 390, 768, 1024 and 1440.
+Rollback is reverting `HomeView.tsx`, `styles.css` and the new test.
+
+### Editor and canvas usability refinement with selective UI components (2026-11-28)
+
+Status: **accepted for the local UI scope, with separately reproduced baseline
+failures.** Final validation: frontend unit **235 passed, 3 skipped**, lint and
+production build exit 0; backend focused **37 passed** and `compileall` exit 0;
+browser coverage **24 of 26 tests** (15 spec files; full run 23 passed / 3 failed;
+corrected editor-spec rerun **6 of 6 green**). The two remaining failures
+(`ambiguous_save_recovers`, `student_stop_cancels`, both an empty `.turn-status`)
+were independently reproduced on pristine `ba21e80` and are outside this editor UI
+change; a formatting-test setup failure was corrected and is green. Root's visual
+review accepted the dark zoom/fit contrast correction. This is **not** a claim of
+a single all-green browser run. The document heading probe confirmed a mixed
+document-spanning selection includes the trailing paragraph, so the Heading
+control's inactive state is truthful — the **Heading hook was not changed**; the
+list hook (`use-list`) **was** adapted so an active list toggles back to
+paragraphs. No schema or data migration.
+
+**Scope.** Presentational refinement of the two authored surfaces plus selective
+adoption of the shared control foundation. The engines and stored data are
+unchanged: documents stay Tiptap 3 (`StarterKit` + the configured `Link`),
+canvases stay React Flow 13 (`@xyflow/react` 13.0.3), and the canonical
+ProseMirror document, typed canvas graph, revision history, evidence references,
+autosave/draft recovery and the three exports per surface are untouched. No
+schema, API, data migration or student-data change.
+
+**Documents.** The editor is a centered ~70-character page (690 px shell /
+576 px text at 1440 px, 16 px/1.7 body) behind one bar (back, title, truthful
+save state, History, Evidence, Save). Formatting is one grouped ARIA toolbar in
+the page flow built from the approved MIT Tiptap UI Components: official glyph
+controls for undo/redo, bold/italic, heading/subheading and bulleted/numbered
+lists, with preserved accessible names and truthful pressed state. Arrow keys
+rove inside the toolbar rather than Tab. A Base UI Link popover labelled "Edit
+link" accepts only `http(s)`/site-relative addresses, keeps focus in its field,
+rejects unsafe schemes with its alert while staying open, closes on Escape and
+returns focus to the trigger; the toolbar's roving list ignores Base UI focus
+guards so an ordinary "Add link" click is not swallowed by a dismissed popover.
+Coach actions (ask about the document/paragraph, send to canvas) sit at the
+trailing edge. Evidence and version panels sit above the page and the three
+exports in a footer below it; a 2 px accent ring shows focus inside the page.
+No new ProseMirror extension or Simple Editor template was added, so the export
+renderers still cover every registered type. Heading and list controls report
+their true pressed state for mixed selections: a document-spanning selection that
+includes the trailing paragraph correctly reports Heading inactive (no Heading
+hook change), while the adapted `use-list` hook lets an active bulleted or
+numbered list toggle back to paragraphs. The numbered toggle-off path can leave
+one empty numbered-item shell with no text (removable with Backspace); all
+meaningful text remains a paragraph, and cleaning that shell is a recorded
+product follow-up rather than a hidden state.
+
+**Canvas.** The map is the primary surface: a title row (back, title, undo,
+redo, Save), an action row (autosave status, History, Ask the coach, Develop
+into artifact), then a map card whose toolbar holds Search, one Filters popover
+and one Export menu. The surface is `clamp(420px, 56vh, 620px)` tall on desktop
+and `clamp(360px, 52vh, 520px)` below 760 px; the Outline follows with a derived
+node/connection count, visible add-node essentials, and disclosures for optional
+description/stage and connection authoring. Filters keep Type/Stage state across
+closing and reopening, show a text count and full summary ("Filters, 2 active:
+Type Problem, Stage Problem identification"), reset both, state "No type or
+stage filters active." when empty (never a claim about Search), and the dialog
+is named "Filter canvas nodes". Exports are one menu with JSON, outline and SVG,
+disabled while saving or in conflict. Outline-added nodes use
+`frontend/src/canvasPlacement.ts` — deterministic footprint-aware free-slot
+placement that respects existing and manually positioned nodes, reuses freed
+slots, never rewrites saved coordinates and never auto-arranges the graph.
+Narrow-width controls (including menu and popover items) are 44x44 px by viewport
+width; popovers and menus close on Escape and return focus to their trigger.
+Keyboard Enter/Space on a focused map node updates the same single selection the
+Outline reflects, as view state only (no dirty mark, undo entry or save). The
+React Flow zoom/fit controls draw `--foreground` glyphs on `--surface` with
+`--line` dividers (44 px at narrow widths); the final editor browser run measured
+icon contrast at or above 3:1 in both themes and captured the corrected build.
+
+**Shared foundation.** `frontend/src/components/editor-ui.ts` is the single
+import surface for MIT Tiptap UI Components copied as source plus shadcn
+`base-nova` registry wrappers over Base UI 1.9.0 (menu, popover, tooltip).
+Dependencies added: `@base-ui/react` 1.9.0, `@floating-ui/react` 0.27.20,
+`@tiptap/pm` ^3.35.0, `clsx` ^2.1.1, `cn` 0.5.2, `sass` 1.108.2 (dev). The
+`.dark` / `--tt-*` conventions are bridged to the existing `light-dark()` and
+`[data-appearance]` palette by `src/styles/editor-ui-tokens.css`; Tailwind still
+ships without Preflight; surface CSS is scoped to `.doc-editor`,
+`.canvas-draft` and `.canvas-editor`, with canvas portal classes namespaced at
+top level. Upstream notices are in
+`frontend/src/components/THIRD_PARTY_NOTICES.md`. React Flow UI was evaluated and
+not adopted: the shared menu/popover primitives met the need, and MiniMap, Panel,
+NodeToolbar/NodeResizer or NodeSearch would have duplicated the toolbar or
+changed node chrome/geometry and the placement estimate.
+
+**Coach draft anchoring (carried from the previous entry).** A draft synthesized
+from notebook canvas nodes now uses `parent_notebook_id ?? id` for both the
+guarded canvas read and the artifact create, so confirmation in a child chat
+writes to the owning notebook; standalone chats keep their own id.
+
+**Focused evidence collected by the workers (not a full-suite claim).**
+
+- Canvas placement/UI/SDK: `vitest run src/CanvasEditor.test.tsx
+  src/canvasPlacement.test.ts src/CanvasAutosave.test.tsx` → 3 files, 26 tests
+  passed (including the keyboard map-selection regression); ESLint on the touched
+  canvas files and `tsc --noEmit -p tsconfig.json` clean. Disposable mock browser
+  runs at 1440 and 390 in Light and Dark: page
+  overflow 0, unexpected console errors 0, rendered node overlaps 0; filters
+  change/count/reopen/reset and the export items verified; Locate, zoom and pane
+  drag moved the viewport; add-node save + reload persisted with no overlap;
+  every narrow-width control measured 44 px; portal backgrounds matched each
+  theme. Impeccable detector: 13 advisories (font-size/radius), no errors.
+- Document SDK/popup fix/list toggle: `vitest run src/ArtifactEditor.test.tsx
+  src/CanvasDraftCard.test.tsx src/ConversationCanvasDraft.test.tsx` → 3 files,
+  16 tests passed (8 ArtifactEditor incl. the official-controls/named-link test
+  and the list toggle-off regression); `tsc --noEmit` and ESLint clean. The
+  list-toggle regression reproduced as a failed second toggle (red) and passed
+  after the `use-list` adaptation (green), with save/reload showing paragraph
+  text plus (numbered case) one empty item. Disposable mock browser runs at 1440
+  and 390 in Light and Dark: toolbar 48 px single row then 156 px in three rows at
+  390, every narrow control at least 44x44, page 355 px with no overflow, no page
+  or console errors, no CSP refusal, no duplicate-extension warning; formatting
+  saved and reloaded as heading (level 2) with bold plus a bulleted list;
+  `javascript:` links rejected with the exact alert while the dialog stayed
+  open, and Escape returned focus to the Link trigger. The Base UI focus-guard
+  correction reproduced as a failed ordinary click before the fix and passed
+  after it (same script, exit 1 → 0), with `tsc`, ESLint and the 2 foundation
+  smoke tests clean. Detector: 26 advisories (font-size/radius), no errors.
+- Root final validation record: `npm test -- --reporter=dot` exit 0 (**235
+  passed, 3 skipped**); `npm run lint` exit 0; `npm run build` exit 0 (only the
+  pre-existing `use client`-ignored and >500 kB chunk warnings); backend focused
+  **37 passed**; Python `compileall` exit 0.
+- Browser coverage: the full run (26 tests across 15 spec files) produced **23
+  passed / 3 failed**; the corrected editor spec rerun **6 of 6 green**, so **24 of
+  26 tests are covered**. The two remaining failures (`ambiguous_save_recovers`,
+  `student_stop_cancels`, both an empty `.turn-status`) were independently
+  reproduced on pristine `ba21e80` and are baseline chat-recovery behaviour, not
+  this UI change. A formatting-test setup failure (wrapped empty trailing
+  paragraph) was corrected and passes. Root's visual review accepted the corrected
+  dark zoom/fit contrast in the final build.
+- Bundle, final reading (`/private/tmp/codesign-final-bundle.json`): JS
+  **1,601,804 B / 518,598 B gzip (6)** against the pre-foundation 1,371,416 B /
+  433,660 B — **+230,388 B / +84,938 B**, mostly asynchronous editor chunks; entry
+  JS **513,521 B (+437 B)** and entry CSS **88,791 B (+13,260 B; 17,495 B gzip)**.
+  Same-method comparison; these supersede earlier aggregates.
+- Baseline Python, recorded separately: the earlier full mock suite collected
+  **3,478 tests with 1 failed / 1 skipped**, the known native `SQLITE_BUSY`
+  contention fixture also reproduced at pristine HEAD; not rerun for this UI-only
+  phase. No full Python pass is claimed.
+- Shared foundation: root independently ran `npm run build` (exit 0), full
+  `npm run lint` (exit 0) and the 2 menu/popover smoke tests (passed) before
+  freezing it; its token/component CSS added +13,260 B entry CSS (+2,530 B gzip at
+  that baseline) and no JS until a surface imports it.
+
+**Limitations and next exact action.** The two pristine-baseline chat-recovery
+browser failures remain outside this scope; the next bounded action is to diagnose
+`.turn-status` in `ambiguous_save_recovers.spec.ts` and
+`student_stop_cancels.spec.ts`, with no deploy authorized. Numbered-list
+toggle-off can leave one empty list item while meaningful text becomes a
+paragraph. Placement uses estimated node footprints, so unusually wide glyphs or
+later title growth can exceed the estimate. Aggregate JS grew about 230 kB raw /
+85 kB gzip, mostly deferred editor chunks; the route-load browser regression
+passes. The local production build's CSP for portalled menus/popovers was
+exercised by the final editor browser run with a clean console and no CSP refusal;
+deployed smoke and real-device touch remain outside this scope, and disabled
+export items during a conflict remain a manual check.
+
+**Compatibility and rollback.** No schema or data migration; existing documents,
+canvases, versions, exports and evidence links keep their shape and content.
+Rollback is reverting the two surface components and styles, the one
+toolbar focus-guard hunk, removing the copied
+component directory plus `src/components/editor-ui.ts`, `src/hooks/*`,
+`src/lib/tiptap-utils.ts`, `src/styles/editor-ui-tokens.css`, `src/scss.d.ts`
+and `components.json`, and reverting `tailwind.css`, `tsconfig.json`,
+`vite.config.ts`, `vitest.config.ts`, `package.json` and the lockfile. No
+database or API change is involved.
+
+**Known risks and follow-ups.** Detector advisories are intentional intermediate
+type/radius steps, not rendering defects. The failures and limitations above are
+recorded rather than hidden; acceptance covers the local UI scope only, with the
+pristine-baseline chat-recovery specs still failing independently. No deployment
+is authorized.
+
+### Editor and canvas UI framework research (2026-11-28)
+
+Research only; no dependency, schema, CSP or runtime change. Recorded in
+[docs/operations/EDITOR_UI_FRAMEWORK_RESEARCH.md](operations/EDITOR_UI_FRAMEWORK_RESEARCH.md).
+
+Finding: keep Tiptap 3 for documents and React Flow (`@xyflow/react`) for the
+typed canvas graph. The viable upgrade is presentational — selected MIT Tiptap
+UI Components (copied source) for the document toolbar, optional React Flow UI
+components for node chrome, and shadcn/ui or React Aria for shared dialogs and
+menus. Rejected: tldraw (licence key required in production, own record snapshot,
+CDN assets), Excalidraw (freeform `elements` scene, no node kinds, relations or
+evidence), and BlockNote/Plate/Lexical as replacements (own document models;
+adapter or serialization migration for no UI gain).
+
+Checked against primary sources: Tiptap UI/CLI/StarterKit docs, feature
+comparison and pricing; BlockNote docs, pricing and licence; Plate, Lexical,
+React Flow (UI, accessibility, what's-new, Pro), tldraw (licence, installation,
+persistence), Excalidraw (JSON schema, npm), shadcn changelog, React Aria, Mantine
+and npm metadata for each package. Local claims checked against
+`backend/persistence/store/operations/artifacts.py` (structural validation only —
+no per-node allowlist), `backend/persistence/store/operations/canvases.py`
+(allowlisted graph), `backend/artifact_export.py` (renders heading, paragraph,
+lists, blockquote, code block; drops unrendered types) and the installed
+`StarterKit` + `Link` extensions in `frontend/src/ArtifactEditor.tsx`.
+
+Impact and rollback: documentation only. Compatibility unchanged; no existing
+document, canvas or export is touched. Rollback is removing this entry, the
+report and its index link. Unverified and left open: CSP behaviour of the copied
+UI components, React 19 in the Tiptap UI demo (template pins React 18), React Flow
+UI against React Flow 13, and the licence of the React Flow UI components. A
+future spike (not implemented, no approval implied) is described in the report.
+Next action: none from this note; Documents/Canvas stay on the current engines.
+
+### Coach draft anchoring for a chat inside a notebook (2026-11-27)
+
+Traced the reported inconsistency through the real seam: `Conversation.tsx`
+passed `page.notebook.id` (the chat) to `CanvasDraftCard`, while
+`ChatToCanvasProposal` already used `parent_notebook_id ?? id`. A coach draft is
+synthesized from a notebook canvas, and both the guarded canvas read and the
+`canvas_node` reference check require the canvas's own notebook, so confirmation
+inside a child chat read `GET /threads/{chat}/canvases/{id}` and got 404. Red
+regression through `Conversation` → `CanvasDraftCard` with a non-empty
+`node_ids`: **1 failed, 1 passed** (the parent case created nothing and showed
+"That canvas is no longer available. Nothing was created."; the standalone case
+passed, proving the chat anchor is only right without a parent).
+
+Changed:
+
+- `frontend/src/Conversation.tsx`: the draft card anchor is
+  `page.notebook.parent_notebook_id ?? page.notebook.id`, matching the manual
+  "Add to canvas" proposal. Standalone chats keep their own id.
+- `frontend/src/ConversationCanvasDraft.test.tsx`: two regressions — a chat in a
+  notebook must read and create against the notebook with `canvas_node`
+  provenance, and a standalone chat must stay on itself.
+- `tests/http/test_canvas_draft_flow.py`: notebook-anchored confirmation creates
+  one `coach_draft` artifact, lists it in the notebook (not the chat), resolves
+  all three `canvas_node` references, and replays the stable `draft:<id>`
+  request id without duplicating; the chat anchor fails closed with 422.
+- `frontend/README.md`: documented the anchor rule. No backend or schema change.
+
+Validation: red **1 failed, 1 passed**; green **2 passed**; full frontend
+**33 files passed, 1 skipped; 217 tests passed, 3 skipped**; `tsc --noEmit`,
+ESLint and `npm run build` clean; focused backend (draft flow, reader artifacts,
+reader canvases, workspace defense sweep, artifact feedback, canvas suggestions)
+**29 passed**. Mock browser check on a disposable database at 1440 px and
+390 px: the live confirmation issued `GET /threads/<notebook>/canvases/<id>`
+(200) and `POST /threads/<notebook>/artifacts` (201), the document appeared in
+the notebook's Documents tab (`origin: coach_draft`) with all three node
+references available and titled, the chat's Documents list stayed empty, no
+alert appeared, and the console was clean. The full Python suite was not re-run
+for this entry; the known native `SQLITE_BUSY` fixture failure is recorded under
+the readiness entry above. Compat/rollback: frontend-only; no migration and no
+existing chat-anchored documents are moved or hidden. The handled-draft tab key
+is now notebook-scoped for parented chats, so a draft handled before this change
+may be offered once more. Next action: Turn 3 canvas-placement work, not started.
+
+### Deployed Documents/Canvas 500s — runtime readiness correction (2026-11-27)
+
+Read-only production inspection (no DDL, no deploy, no model call): the app
+container ran image tag `ba21e80` and reported healthy. `/api/v1/health` and
+`/api/v1/ready` both returned 200, `GET/POST` on
+`/api/v1/reader/threads/{id}/artifacts` and `/canvases` returned 500, and
+`/sources` returned 200. The container log held
+`psycopg.errors.UndefinedTable: relation "student_artifacts" does not exist`
+(7 occurrences), the same for `student_canvases` (4), and one guest
+sign-in transfer failure with error `UndefinedTable`. A read-only
+`information_schema` query executed inside the app container returned
+`guest_sessions` (all 13 expected columns) and none of the four authoring
+relations. **Cause: the cluster schema was behind the image, and readiness did
+not check those relations, so the container stayed healthy while the tabs
+failed.** The earlier "missing tables" suggestion is now evidenced, not
+hypothetical.
+
+Changed for detection (no schema or data change):
+
+- `backend/persistence/dsql_schema.py`: added `WORKSPACE_RUNTIME_COLUMNS`, the
+  required runtime columns per authoring table, mirroring the canonical DDL.
+- `backend/persistence/dsql_student_store.py`: `ping()` probes those four
+  relations and their explicit columns (a table that predates a post-rollout
+  column passes `SELECT *` and then fails on save). A probe failure raises
+  `RuntimeSchemaNotReady`, whose message carries only the allowlisted relation
+  and a bounded category (`undefined-table`, `undefined-column`,
+  `insufficient-privilege`, `unavailable`); the raw provider message is retained
+  only as `__cause__`.
+- `backend/http/app.py`: the readiness log line is the exception class plus that
+  safe detail (provider text is never logged), the production response stays the
+  generic `Database not ready`, and the local response carries only relation plus
+  category.
+- `tests/persistence/test_dsql_readiness_schema.py`: catalog-backed fake
+  regressions for the observed all-four-absent state, each missing table, each
+  missing required column, a missing SELECT grant, the contract marker, the
+  DDL/constant consistency check, and a private-sentinel regression proving the
+  sentinel appears neither in production responses, local responses nor captured
+  logs while the cause is retained internally.
+- `tests/conftest.py`: pins `GUEST_ACCESS_ENABLED=false` (module bootstrap and
+  per-test fixture) so a developer `.env` that enables Guest access cannot make
+  the documented mock suite return 401 on every reader route.
+- `docs/DATABASE.md` (readiness rule, scope and migration/rollback plan),
+  `docs/deploy/AWS_STATELESS_EC2.md` (readiness scope), this status file.
+
+Validation: see "Readiness correction validation" below. No migration was
+executed, nothing was deployed, and no student data was touched. Compatibility:
+the probe is read-only and adds one `SELECT ... LIMIT 0` per authoring table;
+migrations that create the relations stay additive and idempotent, so rollback
+is a source revert (previous image) with no data step. A cluster that is behind
+its image now fails readiness instead of serving 500s on the first student
+action. Next exact action: with approval, run
+`scripts/init_dsql.py --workspace-tables-only --dry-run`, then apply it as
+admin, redeploy/restart with `ba21e80` or later, and confirm `/api/v1/ready`
+returns 200 plus one disposable guest document and canvas (deleted afterwards).
+
+### Readiness correction validation (2026-11-27)
+
+- `tests/persistence/test_dsql_readiness_schema.py`: **16 passed**, exit 0.
+- Focused set of eight files (this file, storage providers, `init_dsql`,
+  production config, production critical path, security readiness, privacy
+  logging, architecture contracts): **200 passed**, exit 0.
+- Full mock suite, documented command with no extra overrides
+  (`env -u PYTHONPATH .venv/bin/python -m pytest -q`): **3478 tests, 1 failed,
+  0 errors, 1 skipped, 213 s**, real exit code **1** preserved (JUnit XML at
+  `/private/tmp/turn1-full-suite.xml`). The single failure is
+  `tests/http/test_generation_contention.py::test_busy_waiter_does_not_strand_the_next_answer`
+  ("Fixture must observe a real native SQLITE_BUSY"); it also fails on a
+  detached `ba21e80` worktree without this change and depends on a native lock
+  event this host does not produce. No failure is attributable to this change.
+- Startup: `uvicorn backend.api:app` on `127.0.0.1:8100` over a disposable
+  SQLite schema returned `/api/v1/ready` **200**
+  `{"status":"ready","mode":"local"}`.
+- `compileall` over `backend ui streamlit_app.py tests scripts agentcore_runtime`
+  exit 0; `git diff --check` exit 0.
+- Test-environment note: this checkout's developer `.env` sets
+  `GUEST_ACCESS_ENABLED=true`, which made 146 HTTP/UI tests return 401 before
+  `tests/conftest.py` pinned the flag off (reproduced on a detached `ba21e80`
+  worktree with the same `.env`). The documented command now passes without
+  extra environment overrides.
+
+### Integrated — both targeted review fixes committed on `improvements/Context-window` (2026-11-27)
+
+The Improve review fixes (`ade0abd`) and the context review fixes (`106256d`)
+are now in Git, not unstaged: `9fbe5bc` ("Integrate Improve recovery and context
+fixes; add surrogate study") carries the integrated reviewed code, and
+`ba21e80` ("Hide the model name and drop current-chat settings controls") is the
+subsequent commit and current tip. The reviewed patches
 (`improve.patch`, `context.patch` under the 2026-11-27 review artifact directory)
 were applied as-is; the code/test files in this checkout are byte-identical to the
 reviewed copies.
@@ -35,9 +382,9 @@ Focused validation on the integrated checkout (mock/deterministic only):
 `backend agentcore_runtime tests`; `git diff --check` clean. The Improve Playwright
 browser spec was not re-run here because it needs the full served stack; the
 equivalent recovery behaviors are covered by the Vitest regressions above. No live
-model/tokenizer/cache measurement. No schema or stored-data change; rollback is
-discarding the unstaged diff. Next exact action: independent verification of this
-integrated unstaged diff before any staging or commit.
+model/tokenizer/cache measurement. No schema or stored-data change done by that
+integration. Next action: none for integration — the work is committed as
+`9fbe5bc`; later changes are separate tickets.
 
 ### Hermes targeted review — Improve implementation at `ade0abd` (2026-11-27)
 
@@ -7221,3 +7568,14 @@ rollback notes, and full phase history.
 For future phases, record the behavior change, validation evidence, compatibility,
 rollback, and the next owner action here. Link to the relevant issue or guide
 for detailed evidence.
+
+## Local edge bootstrap parity — 2026-11-28 (SGT)
+
+| Area | Change | Evidence |
+| --- | --- | --- |
+| `Caddyfile.local` | The reader GET matcher gains `bootstrap`, so it is now identical to the production `Caddyfile` matcher. Exact match only: `/api/v1/reader/bootstrap/admin`, `/api/v1/reader/bootstrap/` and non-GET methods stay Caddy 404s, and every other local allowlist (`@writer`, `@lecture`, auth handles, `/api/*` 404) is unchanged. | `caddy adapt` exit 0; `pytest tests/test_deployment_config.py tests/scripts/test_guest_local_proxy.py` → 26 passed, exit 0 |
+| `tests/test_deployment_config.py` | `test_caddy_local_omits_only_the_documented_bootstrap_difference` became `test_caddy_local_matches_the_production_reader_allowlist` (asserts full parity plus the exact-match denials), and the recorded-skip for local bootstrap was removed from the contract test. | Included in the 26 passing tests above |
+| Local runtime | Guest entry through the local edge now works end to end: unauthenticated `GET /api/v1/reader/bootstrap` → 401, fresh `POST /api/v1/auth/guest/start` → 200 with the session cookie, authenticated bootstrap → 200. The earlier "documented local bootstrap omission" entries and the ticket-01 safety record are preserved as history with dated corrections. | Measured on the running local Caddy after the change (root verification) |
+
+Rollback is reverting `Caddyfile.local` and the two test edits; no data, schema or
+backend change was involved.

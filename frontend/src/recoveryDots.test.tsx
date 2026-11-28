@@ -79,7 +79,7 @@ function mountConversation({ activity = () => {}, saved = savedTurn as unknown, 
   render(<LayoutHost><Conversation page={page} project={project} owner="a" refresh={refresh} expired={() => {}}
     onHelp={() => {}} preferredIntent="improve" showStarters={false} externalBlocked={false}
     activity={activity} locateMessage={async () => true} busy={false} loadEarlier={async () => {}}
-    onCanvasSelectionConsumed={() => {}} onArtifactSelectionConsumed={() => {}}/></LayoutHost>);
+    onArtifactSelectionConsumed={() => {}}/></LayoutHost>);
   return { fetchMock, release: () => releaseCheck!(), restoreConnection: () => { failCheck = false; } };
 }
 

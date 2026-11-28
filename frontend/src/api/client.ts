@@ -4,8 +4,7 @@ import {
   readerArtifact, readerArtifactCreate, readerArtifactDelete, readerArtifactDuplicate,
   readerArtifactUpdate, readerArtifacts, readerArtifactVersion, readerArtifactVersions,
   readerArtifactRestore,
-  readerBookmarks, readerBootstrap, readerCanvas, readerCanvasCreate, readerCanvasDelete, readerCanvasUpdate,
-  readerCanvases, readerCanvasVersion, readerCanvasVersions, readerCanvasRestore,
+  readerBookmarks, readerBootstrap, readerExampleChats, readerThinkingMap,
   readerDeepReview, readerDeepReviewCancel, readerDeepReviewStart,
   readerMessages, readerNotebookSettings, readerNotebooks,
   readerNotebookSettingsUpdate, readerPreferences, readerPreferencesUpdate, readerProject,
@@ -14,9 +13,9 @@ import {
   readerStar, readerThreadMove, readerThreadRemove, readerThreadsCreate, readerThreadWorkspace,
   readerUploadDiscard, readerUploadRetry, readerUploads,
 } from './generated/sdk.gen';
-import type { ProjectBriefResult as GeneratedProjectBriefResult, ReaderArtifact as GeneratedReaderArtifact, ReaderCanvas as GeneratedReaderCanvas, ReaderNotebook, ReaderPage, ReaderProject, ReaderRemoved, ReaderThreadWorkspace } from './generated/types.gen';
+import type { ProjectBriefResult as GeneratedProjectBriefResult, ReaderArtifact as GeneratedReaderArtifact, ReaderNotebook, ReaderPage, ReaderProject, ReaderRemoved, ReaderThreadWorkspace } from './generated/types.gen';
 import type { ReaderBootstrap } from './generated/types.gen';
-import type { Artifact, ArtifactDocument, ArtifactSummaries, ArtifactVersion, ArtifactVersions, Bookmarks, Canvas, CanvasGraph, CanvasSummaries, CanvasVersion, CanvasVersions, EvidenceReference, MilestoneRecapView, Notebook, NotebookList, NotebookSettings, NotebookSettingsPatch, Page, Preferences, Project, ProjectBriefResult, Session, SourceDetail, SourceList, ThreadWorkspace, UploadJobs } from '../api';
+import type { Artifact, ArtifactDocument, ArtifactSummaries, ArtifactVersion, ArtifactVersions, Bookmarks, EvidenceReference, MilestoneRecapView, ThinkingMap, Notebook, NotebookList, NotebookSettings, NotebookSettingsPatch, Page, Preferences, Project, ProjectBriefResult, Session, SourceDetail, SourceList, ThreadWorkspace, UploadJobs } from '../api';
 import { ApiError } from './errors';
 
 export const browserClient = createClient({ credentials: 'same-origin', cache: 'no-store', baseUrl: '' });
@@ -55,9 +54,7 @@ function pageView(value: ReaderPage): Page {
   return { ...value, notebook: notebook(value.notebook), messages: value.messages.map(message => ({
     ...message, starred: message.starred ?? false, feedback_available: message.feedback_available ?? false,
     rating: message.rating ?? null,
-    canvas_suggestions: message.canvas_suggestions ?? [],
     artifact_feedback: message.artifact_feedback ?? [],
-    canvas_draft: message.canvas_draft ?? null,
     citations: (message.citations ?? []).map(citation => ({ ...citation, excerpt: citation.excerpt ?? '' })),
   })) };
 }
@@ -249,6 +246,20 @@ export async function setStar(
     path: { thread_id: thread, message_id: messageId }, body: { starred } }));
 }
 
+/** Read the notebook's lane × stage summary of saved chat work. */
+export async function readThinkingMap(thread: string, signal: AbortSignal): Promise<ThinkingMap> {
+  const response = await readerThinkingMap({ client: browserClient, signal,
+    path: { thread_id: thread } });
+  return confirmed(response) as ThinkingMap;
+}
+
+/** Seed the three labelled demo chats that let an empty notebook show its map. */
+export async function seedExampleChats(thread: string, signal: AbortSignal): Promise<string[]> {
+  const response = await readerExampleChats({ client: browserClient, signal,
+    path: { thread_id: thread } });
+  return (confirmed(response) as { created: string[] }).created;
+}
+
 /** Read one owner-fenced project projection with its Thinking Path navigation. */
 export async function readProject(thread: string, signal: AbortSignal): Promise<Project> {
   return projectView(confirmed(await readerProject({ client: browserClient, signal, path: { thread_id: thread } })));
@@ -366,45 +377,6 @@ export async function restoreArtifactVersion(thread: string, artifactId: string,
     body: { revision: seenRevision } })));
 }
 
-/** Materialize the typed canonical graph the server validated before storage. */
-function canvasView(value: GeneratedReaderCanvas): Canvas {
-  const graph = value.graph as {
-    nodes?: unknown; edges?: unknown; accepted_suggestion_ids?: unknown };
-  if (!Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) throw new ApiError(502);
-  // Acceptance provenance must survive the projection so other sessions do
-  // not re-offer an already accepted coach suggestion.
-  const accepted = Array.isArray(graph.accepted_suggestion_ids)
-    ? graph.accepted_suggestion_ids.filter((id): id is string => typeof id === 'string')
-    : undefined;
-  return { ...value,
-    graph: { nodes: graph.nodes as CanvasGraph['nodes'], edges: graph.edges as CanvasGraph['edges'],
-      ...(accepted !== undefined ? { accepted_suggestion_ids: accepted } : {}) } };
-}
-
-/** Read one owned notebook's canvas list without graph bodies. */
-export async function readCanvases(thread: string, signal: AbortSignal): Promise<CanvasSummaries> {
-  return confirmed(await readerCanvases({ client: browserClient, signal, path: { thread_id: thread } }));
-}
-
-/** Create one owned persistent canvas and return its owner-fenced projection. */
-export async function createCanvas(thread: string, title: string, graph: CanvasGraph,
-                                   signal: AbortSignal): Promise<Canvas> {
-  return canvasView(confirmed(await readerCanvasCreate({ client: browserClient, signal,
-    path: { thread_id: thread }, body: { title, graph: { ...graph } } })));
-}
-
-/** Read one owned canvas with its canonical graph. */
-export async function readCanvas(thread: string, canvasId: string, signal: AbortSignal): Promise<Canvas> {
-  return canvasView(confirmed(await readerCanvas({ client: browserClient, signal,
-    path: { thread_id: thread, canvas_id: canvasId } })));
-}
-
-/** Delete the confirmed canvas revision and return the former server summary. */
-export async function deleteCanvas(thread: string, id: string, revision: number, signal: AbortSignal) {
-  return confirmed(await readerCanvasDelete({ client: browserClient, signal,
-    path: { thread_id: thread, canvas_id: id }, body: { revision, confirmed: true } }));
-}
-
 /** Read the current durable review and server-owned eligibility for one chat. */
 export async function readDeepReview(thread: string, signal: AbortSignal) {
   return confirmed(await readerDeepReview({ client: browserClient, signal, path: { thread_id: thread } }));
@@ -419,58 +391,6 @@ export async function startDeepReview(thread: string, signal: AbortSignal) {
 export async function cancelDeepReview(thread: string, reviewId: string, signal: AbortSignal) {
   return confirmed(await readerDeepReviewCancel({ client: browserClient, signal, path: { thread_id: thread },
     body: { review_id: reviewId } }));
-}
-
-/** Apply one explicit revision-guarded save and return the confirmed canvas. */
-export async function saveCanvas(thread: string, canvasId: string, graph: CanvasGraph,
-                                 revision: number, title: string | null, signal: AbortSignal): Promise<Canvas> {
-  return canvasView(confirmed(await readerCanvasUpdate({ client: browserClient, signal,
-    path: { thread_id: thread, canvas_id: canvasId },
-    body: { graph: { ...graph }, revision, ...(title !== null ? { title } : {}) } })));
-}
-
-/** Read one owned canvas's bounded version history without graph bodies. */
-export async function readCanvasVersions(thread: string, canvasId: string,
-                                         signal: AbortSignal): Promise<CanvasVersions> {
-  return confirmed(await readerCanvasVersions({ client: browserClient, signal,
-    path: { thread_id: thread, canvas_id: canvasId } }));
-}
-
-/** Read one owned version's readable preview. */
-export async function readCanvasVersion(thread: string, canvasId: string, revision: number,
-                                        signal: AbortSignal): Promise<CanvasVersion> {
-  const value = confirmed(await readerCanvasVersion({ client: browserClient, signal,
-    path: { thread_id: thread, canvas_id: canvasId, revision } }));
-  const graph = value.graph as { nodes?: unknown; edges?: unknown };
-  if (!Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) throw new ApiError(502);
-  return { ...value,
-    graph: { nodes: graph.nodes as CanvasGraph['nodes'], edges: graph.edges as CanvasGraph['edges'] } };
-}
-
-/** Restore an older version as a new revision guarded by the seen one. */
-export async function restoreCanvasVersion(thread: string, canvasId: string, versionRevision: number,
-                                           seenRevision: number, signal: AbortSignal): Promise<Canvas> {
-  return canvasView(confirmed(await readerCanvasRestore({ client: browserClient, signal,
-    path: { thread_id: thread, canvas_id: canvasId, revision: versionRevision },
-    body: { revision: seenRevision } })));
-}
-
-/** Download one owned canvas export (JSON, outline or SVG) as an inert attachment. */
-export async function downloadCanvasExport(
-  thread: string, canvasId: string, format: 'json' | 'outline' | 'svg',
-  title: string, signal: AbortSignal,
-): Promise<void> {
-  const response = await fetch(`/api/v1/reader/threads/${encodeURIComponent(thread)}/canvases/${encodeURIComponent(canvasId)}/export?format=${format}`, {
-    credentials: 'same-origin', cache: 'no-store', signal,
-  });
-  if (!response.ok) throw new ApiError(response.status);
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${title.replace(/[\\/:*?"<>|]/g, '_')}.${format === 'outline' ? 'txt' : format}`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Download one owned artifact export (Markdown, plaintext or JSON) as an inert attachment. */

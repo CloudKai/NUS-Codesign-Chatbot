@@ -1,7 +1,7 @@
 /** Welcome-back home: where the student left off, in one click. Read-only; no model calls. */
 import { useEffect, useMemo, useState } from 'react';
 import type { ChatSummary, Notebook, Project } from './api';
-import { readProject, readArtifacts, readCanvases } from './api/client';
+import { readProject, readArtifacts } from './api/client';
 import { skillSummary } from './coachingContent';
 import { Icon } from './Icon';
 import { recentChats } from './notebookChats';
@@ -28,12 +28,11 @@ export function relativeTime(iso: string | undefined, now = Date.now()) {
 }
 
 export function HomeView({ owner, name, entries, summaries, locked, openChat, startChat,
-  openArtifact, openCanvas }: {
+  openArtifact }: {
   owner: string; name: string; entries: Notebook[]; summaries: Record<string, ChatSummary>; locked: boolean;
   openChat: (id: string) => void; startChat: (intent: 'project' | 'improve') => void;
   expired?: () => void;
   openArtifact?: (folderId: string, artifactId: string) => void;
-  openCanvas?: (folderId: string, canvasId: string) => void;
 }) {
   // Chats without a saved preview are empty or untitled drafts, so they are not worth resuming from Home.
   const chats = useMemo(() => recentChats([
@@ -58,24 +57,20 @@ export function HomeView({ owner, name, entries, summaries, locked, openChat, st
   const folder = (chat: Notebook) => entries.find(entry => entry.id === chat.parent_notebook_id && entry.kind === 'notebook')?.name;
   const stage = project?.stages.find(item => item.id === project.current_stage);
   const skills = skillSummary(project?.review?.facione_scores ?? []);
-  // The project notebook owns the persistent artifacts and canvases; everything
+  // The project notebook owns the persistent artifacts; everything
   // here reuses persisted summaries, timestamps and bounded list reads. No
   // model call, no fabricated progress and no activity counts as learning.
   const projectNotebookId = latest
     ? (latest.kind === 'notebook' ? latest.id : latest.parent_notebook_id ?? undefined)
     : undefined;
   const [artifacts, setArtifacts] = useState<{ id: string; title: string; updated_at: string }[] | null>(null);
-  const [canvases, setCanvases] = useState<{ id: string; title: string; updated_at: string }[] | null>(null);
   useEffect(() => {
-    setArtifacts(null); setCanvases(null);
+    setArtifacts(null);
     if (!projectNotebookId) return;
     const request = new AbortController();
     readArtifacts(projectNotebookId, request.signal)
       .then(list => setArtifacts(list.artifacts.slice(0, 2)))
       .catch(() => { /* The card still shows the chat and progress without saved work. */ });
-    readCanvases(projectNotebookId, request.signal)
-      .then(list => setCanvases(list.canvases.slice(0, 2)))
-      .catch(() => { /* Same truthful absence for canvases. */ });
     return () => request.abort();
   }, [projectNotebookId]);
   const stageFeedback = (project?.review?.improvements ?? [])
@@ -93,9 +88,18 @@ export function HomeView({ owner, name, entries, summaries, locked, openChat, st
   })();
   const when = useMemo(() => greeting(new Date()), []);
 
+  // The not-graded notice is a pane-level reassurance, not part of the reading
+  // column: it sits at the top-right of Home, above the greeting.
   return <section className="home" aria-labelledby="home-title">
-    <span className="welcome-mark"><Icon name="spark"/></span>
-    <h1 id="home-title">{when}{name ? `, ${name}` : ''}</h1>
+    <p className="home-notice">
+      <strong>Not graded.</strong> This space is for developing your idea — the coach
+      asks questions and helps you think; it never marks your work.
+    </p>
+    <div className="home-column">
+    <div className="home-head">
+      <span className="welcome-mark"><Icon name="spark"/></span>
+      <h1 id="home-title">{when}{name ? `, ${name}` : ''}</h1>
+    </div>
     {latest ? <>
       <p className="home-lead">Pick up where you left off.</p>
       <article className="continue-card" aria-label="Continue where you left off">
@@ -140,15 +144,6 @@ export function HomeView({ owner, name, entries, summaries, locked, openChat, st
                 </button>
               </li>)}</ul>
             : <p className="supporting">No documents yet. Create one from your notebook.</p>}
-          {canvases === null ? null : canvases.length
-            ? <ul>{canvases.map(entry => <li key={entry.id}>
-                <button disabled={locked || !openCanvas}
-                  onClick={() => openCanvas?.(projectNotebookId, entry.id)}>
-                  <Icon name="panel"/><span>{entry.title}</span>
-                  <time>{relativeTime(entry.updated_at)}</time>
-                </button>
-              </li>)}</ul>
-            : <p className="supporting">No canvases yet. Map your reasoning from your notebook.</p>}
         </section> : null}
       </article>
       {others.length ? <section className="recent-chats" aria-label="Other recent chats">
@@ -172,7 +167,7 @@ export function HomeView({ owner, name, entries, summaries, locked, openChat, st
         <p id="home-improve-description" className="supporting">Get feedback on a design you already have.</p>
       </section>
     </>}
-    <p className="supporting privacy-note">Your work here is not graded.</p>
+    </div>
   </section>;
 }
 

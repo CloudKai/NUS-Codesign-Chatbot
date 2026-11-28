@@ -170,6 +170,59 @@ fakes/proxies. It does not prove wire-level Aurora behavior. Live DSQL writes
 require explicit approval, the guarded smoke command, disposable records, and
 cleanup in `finally`.
 
+### Runtime schema readiness for the authoring tables
+
+`GET /api/v1/ready` calls `DsqlStudentStore.ping()`, which requires the ten
+relations it already probed (identity, OAuth state, notebooks, messages,
+sources, research/audit, `system_metadata`) plus the four authoring tables
+(`student_artifacts`, `student_artifact_versions`, `student_canvases`,
+`student_canvas_versions`) and the explicit column set each of those needs
+(`backend/persistence/dsql_schema.py::WORKSPACE_RUNTIME_COLUMNS`).
+`SELECT * ... LIMIT 0` is not sufficient on its own: a relation created before a
+post-rollout column passes it and then fails on the first save, so those names
+are probed explicitly (read-only, no DDL). Readiness also still requires the
+research workflow contract marker in `system_metadata`.
+
+`guest_sessions` is deliberately outside the readiness set: the existing
+readiness contract predates Guest access, the table is created by the same admin
+bootstrap as everything else, and Guest scripts can be disabled by
+configuration. A missing `guest_sessions` surfaces on guest start (or on the
+claim transfer), not on every healthcheck. The Guest claim path also writes the
+authoring tables, so that dependency is covered by the new probes. Widening
+readiness to optional-feature tables is a separate decision.
+
+The 2026-11-27 production incident is the case this closes: the app image was
+current, `guest_sessions` and the older relations existed, `/api/v1/ready`
+returned 200, and the Documents and Canvas tabs returned 500 with
+`psycopg.errors.UndefinedTable: relation "student_artifacts" does not exist`.
+A deployment whose schema is behind its image now fails readiness with 503
+instead of serving those 500s. The readiness log line names the exception class,
+the allowlisted relation and a bounded category (`undefined-table`,
+`undefined-column`, `insufficient-privilege`, `unavailable`); the raw provider
+message is retained only as the internal exception cause, so SQL text and values
+never reach the log or the HTTP response. Production responses stay the generic
+`Database not ready`.
+
+Bring a drifted cluster forward with the existing admin entrypoint (additive,
+one DDL per transaction, no data rewrite):
+
+```sh
+# 1. Read-only: inspect the catalog and print the planned statements.
+.venv/bin/python scripts/init_dsql.py --workspace-tables-only --dry-run
+# 2. Apply as admin (never the runtime role) after reviewing the plan.
+.venv/bin/python scripts/init_dsql.py --workspace-tables-only
+# 3. Recheck readiness from the host, then exercise one disposable guest
+#    document and canvas; delete them afterwards.
+```
+
+Rollback: these statements only create absent relations, so no data rollback is
+needed and no `DROP` is appropriate. If a relation exists with the wrong shape,
+stop — do not drop it in production. Record its actual columns, plan additive
+`ALTER TABLE ... ADD COLUMN` (DSQL accepts one name and type per statement, with
+no `NOT NULL`/`DEFAULT`), and backfill NULL legacy rows with the bounded
+workspace backfill in `scripts.dsql.cli`. Restore from the cluster backup only
+for a destructive accident, with the release checklist's rollback acceptance.
+
 ### Connection strategy and pooling evidence
 
 The runtime adapter opens one fresh IAM-token connection per transaction
@@ -218,4 +271,7 @@ production scalability.
 - Backup and rollback are documented.
 - Runtime DSQL role cannot execute DDL.
 - API/persistence contracts remain backward-compatible.
+- Any new relation or column is added to readiness probes
+  (`WORKSPACE_RUNTIME_COLUMNS` for the authoring tables) so a schema behind the
+  image fails `/api/v1/ready` instead of serving 500s.
 - No secret, token, private path, or source content enters logs.
