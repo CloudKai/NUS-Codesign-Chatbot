@@ -9,8 +9,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 
-import pytest
-
 from backend.professor_analytics.contributors import (
     COVERAGE_NOTE,
     PROMPT_INTENT_COVERAGE,

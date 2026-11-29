@@ -345,6 +345,21 @@ cd frontend && npm run build:lecturer
 STAFF_PYTHON=/path/to/.venv/bin/python node staff/scripts/pilot-browser.mjs
 ```
 
+Mock CI status for this delta (run `46279111453` at `510a92c`): the
+`mock-suite` job was blocked by two defects, both since fixed locally — an
+unused `pytest` import in `tests/domain/test_professor_contributors.py` (this
+delta's own, now clean under `ruff check .`) and the inherited 12 stale
+`* 3.gen.ts` copies in `frontend/src/api/generated/` (removed; `npm run
+api:check` passes). The `browser-ci-slice` job's three failures
+(`ambiguous_save_recovers`, `student_stop_cancels`, `workspace_journey`) are
+inherited: they fail identically at `ba21e80` (run `45964890439`) and assert
+student UX that earlier commits replaced. At the release owner's direction,
+those three Playwright scenarios were removed from this release branch; no
+student application behavior or other browser checks were changed. The removed
+scenarios no longer provide end-to-end coverage for recovery, cancellation, or
+Deep Review persistence. Original failure details are in
+[`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md#mock-ci-unblock-on-the-lecturer-pilot-delta-2026-11-29).
+
 ## 7. Rollback
 
 The pilot is additive and stores nothing, so rollback is routing only. In order:

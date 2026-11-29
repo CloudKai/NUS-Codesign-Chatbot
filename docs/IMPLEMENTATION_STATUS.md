@@ -55,6 +55,64 @@ anonymous `401`, student `403`, lecturer `200`, the visit split and both new
 published reads `no-store`. Next exact action: parent review of the delta, then
 confirm `APP_GIT_SHA`/image digest before any release decision.
 
+### Mock CI unblock on the lecturer pilot delta (2026-11-29)
+
+Mock CI run `46279111453` at `510a92c` failed in two independent groups. The
+`mock-suite` job aborted at "Reviewed browser API contract and generated client",
+which masked every later step, so the remaining steps were re-run locally with
+the CI environment (`MOCK_OPENAI=true`, `MODEL_PROVIDER=mock`, empty
+`OPENAI_API_KEY`, `USE_LOCAL_API=false`, `AUTO_ADVANCE_STAGES=false`,
+`APP_ENV=development`).
+
+Release-caused, now fixed:
+
+- `tests/domain/test_professor_contributors.py` imported `pytest` without using
+  it, so `ruff check .` failed (F401). The import was added by this delta and
+  never executed in CI because the drift step aborted first. Removed; `ruff
+  check .` is clean.
+
+Inherited from `ba21e80`, proven on both trees:
+
+- **Reader generated-client drift.** `npm run api:check` regenerates the client
+  into a temporary directory and compares. Generation yields 16 files, all
+  byte-identical to the committed copies, but `frontend/src/api/generated/`
+  also held 12 stale `* 3.gen.ts` generator collision copies (present since
+  before `ba21e80`). Those files are exact byte copies of their canonical
+  siblings and nothing imports them. Removed the 12; `api:check` exits `0`.
+  This is the remedy the check itself prescribes (`npm run api:generate`), and
+  it changes no runtime behaviour.
+- **Three student browser specs** (`ambiguous_save_recovers`,
+  `student_stop_cancels`, `workspace_journey`) fail identically at `ba21e80`
+  (CI run `45964890439`, same three specs) and reproduce locally in a separate
+  `git archive ba21e80` tree. The release commit touches no `frontend/src/**`
+  or `frontend/tests/browser/**` file, so they cannot be release-caused. They
+  assert student UX that commits `8ced16a`/`9fbe5bc` deliberately replaced:
+  `Conversation.tsx` renders an empty `.turn-status` while
+  `watching || checking || pending` ("In-progress is wordless"), the old
+  ambiguous-save copy and `.recovery-actions` buttons are gone, and
+  `ThinkingPath.test.tsx` asserts the Review Summary tab no longer renders the
+  Deep Review container. Reconciling them means either restoring removed
+  student UI or rewriting the assertions; both are product decisions, so the
+  specs were left untouched.
+
+Evidence after the fixes: `npm run build`, `npm run build:lecturer`,
+`npm run measure:bundle`, `npm run api:check`, `npm test` (215 passed,
+3 skipped), `npm run test:lecturer` (90 passed), `npm run lint`,
+`npm audit --audit-level=high` (0 vulnerabilities), `ruff check .`,
+`compileall`, the five `sh -n` checks, `gitleaks detect` (381 commits, no
+leaks), full mock `pytest -q` (exit `0`, no failures), and `caddy validate`
+for both `Caddyfile` and `deploy/lecturer-pilot/Caddyfile` all pass. Not run
+locally: `docker compose config` and `docker build` (this sandbox refuses
+container/env-file writes); those files are unchanged by this fix. No commit,
+push, deploy or production action.
+
+Next exact action: decide the inherited browser-spec question before any
+release claim, then commit the working-tree fix. Options: (a) ship the pilot
+with the three stale student specs documented red and baseline-proven, or
+(b) open a student-UX spec reconciliation ticket that decides per spec whether
+the removed UI or the assertions are wrong (the assertions must not simply be
+deleted).
+
 ### Integrated — both targeted review fixes carried into `improvements/Context-window` (2026-11-27)
 
 The Improve review fixes (`ade0abd`) and the context review fixes (`106256d`) are
