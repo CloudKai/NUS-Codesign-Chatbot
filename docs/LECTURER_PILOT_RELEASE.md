@@ -203,6 +203,18 @@ What the block decides, and why it is not a relaxation:
   redirect (verified locally; the attempt was removed rather than left as dead
   config). A lecturer whose ID cookie expired signs in from `/`, which already
   rotates the cookie from the refresh cookie.
+- **The root landing picks a surface from the persisted role.** A verified
+  `lecturer`/`admin` session that opens `/` (or a recognized student deep link)
+  is sent to `/lecturer/` by the app's default-workspace handler; if the student
+  bundle is already loaded and its bootstrap is refused, the SPA makes the same
+  decision from `/api/v1/auth/me`. `/auth/me` returns the role as stored, so the
+  SPA trims and lowercases it before comparing exactly as the backend gates do;
+  a padded or mixed-case row therefore cannot fall back to Streamlit while the
+  server would treat it as staff. A student, guest or signed-out visitor keeps
+  the student shell, and a Streamlit-only account (the
+  `STREAMLIT_ACCESS_COGNITO_SUBS` allowlist with a `student` role) still lands
+  on `/streamlit/`. The pilot redirect is keyed on the persisted role only, so
+  it can never point a non-staff account at the gated pilot.
 
 The page is served by FastAPI from `frontend/staff/dist-lecturer`, not by Caddy's
 `file_server`: the Caddy container only mounts `Caddyfile`, so a file server
@@ -338,7 +350,13 @@ same account. Signed in as a student: `/lecturer/` is `403` and no
   edge-blocked writes/export, the two published aggregate reads `200` +
   `no-store`, a direct/Streamlit-style overview with no visit, the edge
   overwriting a viewer-supplied surface value, a refresh and a second tab
-  keeping the same baseline, and an unchanged `/streamlit/` and `/`.
+  keeping the same baseline, an unchanged `/streamlit/` gate, and a root
+  landing that sends the staff cookie to `/lecturer/` through the edge (the
+  browser ends on the pilot) while a student or signed-out visitor still gets
+  the student shell. A third browser context holds only the refresh and hint
+  cookies and must finish on the pilot through
+  `/api/v1/auth/refresh` → `/?auth_refreshed=1`, proving the expired-ID-cookie
+  path never serves the student shell or Streamlit.
 
 ```sh
 cd frontend && npm run build:lecturer
@@ -367,15 +385,19 @@ The pilot is additive and stores nothing, so rollback is routing only. In order:
 1. Restore the previous `Caddyfile` on the host (or delete the block) and
    `caddy validate --config /etc/caddy/Caddyfile`, then restart the caddy
    container. `/lecturer/` is now the normal 404, the staff reads are 404 again,
-   and `/`, `/streamlit/` and the reader/auth routes are untouched.
+   and `/streamlit/` and the reader/auth routes are untouched. The staff landing
+   redirect is image code, so complete step 3 as well: leaving it running would
+   still send a staff session at `/` to the now-404 pilot.
 2. No CloudFront behaviour was added, so there is nothing to remove. If an
    out-of-plan pilot behaviour was created, delete it; the existing
    `CachingDisabled` behaviour then serves those paths again. No invalidation
    is needed: the page and every staff read were never stored, and a new bundle
    build has new content-hashed names.
-3. Roll the image back to the previous immutable tag only if you also shipped the
-   backend delta in §2. The pilot bundle and the `staff-access` route are inert
-   without the edge block, so leaving them in place is safe.
+3. Roll the image back to the previous immutable tag whenever the running image
+   carries the backend delta in §2 or the staff landing redirect. The pilot
+   bundle, the `staff-access` route and the landing branch are inert without the
+   edge block only for non-staff users; the landing redirect for a staff session
+   is not, so restore both the edge and the image together.
 4. No data migration, no DSQL statement, no Cognito change, no S3 change and no
    AgentCore or `AGENTCORE_SESSION_GENERATION` change is involved. Do not roll
    schema, sessions or guardrails for this pilot.
@@ -398,8 +420,9 @@ pilot.
    request (page plus two or three assets), each a profile read. Fine for staff
    traffic; do not widen the mount without accounting for it.
 5. **Expired ID cookie.** A lecturer whose ID cookie has expired is refused at
-   `/lecturer/` (`401`) and must sign in from `/`; that path already rotates the
-   cookie from the refresh cookie. There is no pilot-specific sign-in page.
+   `/lecturer/` (`401`) and must sign in from `/`; that path rotates the cookie
+   from the refresh cookie and then sends the verified staff session to
+   `/lecturer/`. There is no pilot-specific sign-in page.
 6. **Whole-class snapshots.** `/professor/students` and `/professor/projects`
    read the whole class server-side (pre-existing limit, unchanged here).
 7. **Visit surface signal.** The Home visit record is written only when the

@@ -249,7 +249,11 @@ def test_default_workspace_and_streamlit_gate(tmp_path: Path, monkeypatch: Monke
             response = client.get(f"{path}?auth_refreshed=1")
             assert response.status_code == (302 if allowed else 200)
             assert response.headers["cache-control"] == "no-store"
-            if allowed:
+            if subject in {"lecturer", "admin"}:
+                # Persisted staff authority is the React pilot, and the pilot
+                # shell has no query-driven state to carry over.
+                assert response.headers["location"] == "/lecturer/"
+            elif allowed:
                 assert response.headers["location"] == "/streamlit/?auth_refreshed=1"
 
     client.cookies.set(settings.cognito_id_token_cookie_name, "token-lecturer")
@@ -260,3 +264,38 @@ def test_default_workspace_and_streamlit_gate(tmp_path: Path, monkeypatch: Monke
     client.cookies.set(settings.cognito_session_hint_cookie_name, "1")
     assert client.get("/").headers["location"] == "/api/v1/auth/refresh"
     assert client.get("/?auth_refreshed=1").status_code == 200
+
+
+def test_landing_never_sends_a_non_staff_account_to_the_staff_pilot(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """Only the persisted staff role may be redirected to the gated pilot."""
+    monkeypatch.setattr(settings, "guest_access_enabled", True)
+    monkeypatch.setattr(settings, "streamlit_access_subjects", frozenset({"enabled"}))
+    root = StudentStore(tmp_path / "landing.sqlite3")
+    oidc = FakeOIDC(root)
+    for subject, role in (("enabled", "student"), ("student", "student")):
+        _seed_user(root, subject, role)
+        oidc.add(subject)
+    _, guest_secret = root.create_guest_session()
+    client = TestClient(create_app(root, oidc_client=oidc), follow_redirects=False)
+
+    # Signed out and guest: the shell, never the staff surface or Streamlit.
+    for cookie in ({}, {settings.guest_session_cookie_name: guest_secret}):
+        client.cookies.clear()
+        client.cookies.update(cookie)
+        response = client.get("/")
+        assert response.status_code == 200
+        assert '<div id="root">' in response.text
+
+    # A student allowlisted for Streamlit keeps the Streamlit fallback.
+    client.cookies.clear()
+    client.cookies.set(settings.cognito_id_token_cookie_name, "token-enabled")
+    response = client.get("/")
+    assert response.headers["location"] == "/streamlit/"
+    assert response.headers["cache-control"] == "no-store"
+
+    # An ordinary student stays in the student workspace.
+    client.cookies.clear()
+    client.cookies.set(settings.cognito_id_token_cookie_name, "token-student")
+    assert client.get("/").status_code == 200

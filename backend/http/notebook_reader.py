@@ -13,7 +13,7 @@ from backend.http.origin import same_configured_origin
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse, Response
 
-from backend.auth_profiles import has_streamlit_access
+from backend.auth_profiles import PROTECTED_ROLES, has_streamlit_access
 from backend.http.reader_sources import register_reader_sources
 from backend.http.reader_artifacts import register_reader_artifacts
 from backend.http.reader_canvases import register_reader_canvases
@@ -896,18 +896,38 @@ def register_notebook_reader(
             "X-Content-Type-Options": "nosniff",
         })
 
-    def streamlit_allowed(request: Request) -> bool:
-        """Check verified Cognito identity and reload its persisted access profile."""
+    def verified_profile(request: Request) -> dict[str, Any] | None:
+        """Reload the persisted profile for a verified Cognito session.
+
+        The role comes from the database row the rest of the application reads,
+        never from a token claim. Returns ``None`` when the request has no
+        verified session, so the caller can fall back to the public shell.
+
+        Args:
+            request: The browser request carrying the Cognito cookies.
+
+        Returns:
+            The persisted user row, or ``None`` without a verified session.
+
+        Raises:
+            HTTPException: Any non-401 owner-resolution failure, unchanged.
+        """
         if not str(request.cookies.get(settings.cognito_id_token_cookie_name) or "").strip():
-            return False
+            return None
         try:
             owner = resolve_owner(request)
         except HTTPException as error:
             if error.status_code == 401:
-                return False
+                return None
             raise
-        profile = owner.store.get_user_by_id(owner.user_id) or {}
-        return has_streamlit_access(profile, settings.streamlit_access_subjects)
+        return owner.store.get_user_by_id(owner.user_id) or {}
+
+    def streamlit_allowed(request: Request) -> bool:
+        """Check verified Cognito identity and reload its persisted access profile."""
+        profile = verified_profile(request)
+        return profile is not None and has_streamlit_access(
+            profile, settings.streamlit_access_subjects
+        )
 
     @app.get("/api/v1/auth/streamlit-access", include_in_schema=False)
     def streamlit_access(request: Request) -> Response:
@@ -938,9 +958,18 @@ def register_notebook_reader(
     @app.get("/pilot/notebooks/{folder_id}/artifacts/{artifact_id}", include_in_schema=False)
     @app.get("/pilot/notebooks/{folder_id}/canvases/{canvas_id}", include_in_schema=False)
     def browser_view(request: Request) -> Response:
-        """Serve the recognized student view shell; the SPA carries no private data."""
+        """Send a verified account to its own surface, else serve the student shell."""
         headers = {"Cache-Control": "no-store", "Vary": "Cookie"}
-        if streamlit_allowed(request):
+        profile = verified_profile(request)
+        role = str((profile or {}).get("role") or "").strip().lower()
+        if role in PROTECTED_ROLES:
+            # Persisted staff authority is the same check the /lecturer/ edge
+            # gate and every staff route make. The Streamlit subject allowlist
+            # is not staff authority, so it never selects the pilot below.
+            return RedirectResponse("/lecturer/", status_code=302, headers=headers)
+        if profile is not None and has_streamlit_access(
+            profile, settings.streamlit_access_subjects
+        ):
             query = request.url.query
             target = f"/streamlit/?{query}" if query else "/streamlit/"
             return RedirectResponse(target, status_code=302, headers=headers)

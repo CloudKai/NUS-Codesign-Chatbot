@@ -1,6 +1,6 @@
 /** Authenticate the full aggregate before exposing any private projection. */
 import { afterEach, expect, it, vi } from 'vitest';
-import { verifiedBootstrap } from '../api';
+import { LecturerAccess, StreamlitAccess, verifiedBootstrap } from '../api';
 import { browserClient } from './client';
 import { ApiError } from './errors';
 
@@ -18,6 +18,10 @@ function responses(...values: (unknown | Error)[]) {
   }
   vi.stubGlobal('fetch', fetch);
   return fetch;
+}
+
+function refused(status = 403) {
+  return Response.json({ detail: 'Refused' }, { status });
 }
 
 it('uses bootstrap plus a fresh session probe before returning private views', async () => {
@@ -49,9 +53,9 @@ it('never retries an aborted bootstrap', async () => {
 it('renews an expired registered cookie through the existing auth probe before retrying the read', async () => {
   browserClient.setConfig({ baseUrl: 'https://app.test' });
   const fetch = vi.fn()
-    .mockResolvedValueOnce(Response.json({ detail: 'Expired' }, { status: 401 }))
-    .mockResolvedValueOnce(Response.json({ detail: 'Expired' }, { status: 401 }))
-    .mockResolvedValueOnce(Response.json({ user: { streamlit_access: false } }))
+    .mockResolvedValueOnce(refused(401))
+    .mockResolvedValueOnce(refused(401))
+    .mockResolvedValueOnce(Response.json({ user: { role: 'student', streamlit_access: false } }))
     .mockResolvedValueOnce(Response.json(session))
     .mockResolvedValueOnce(Response.json(bootstrap))
     .mockResolvedValueOnce(Response.json(session));
@@ -59,4 +63,39 @@ it('renews an expired registered cookie through the existing auth probe before r
   expect(await verifiedBootstrap(new AbortController().signal)).toEqual(bootstrap);
   expect(fetch).toHaveBeenCalledTimes(6);
   expect(fetch.mock.calls[2][0]).toBe('/api/v1/auth/me');
+});
+
+it('sends a persisted staff role to the lecturer pilot, never to Streamlit', async () => {
+  browserClient.setConfig({ baseUrl: 'https://app.test' });
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(refused())
+    .mockResolvedValueOnce(refused())
+    .mockResolvedValueOnce(Response.json({ user: { role: 'lecturer', streamlit_access: true } }));
+  vi.stubGlobal('fetch', fetch);
+
+  await expect(verifiedBootstrap(new AbortController().signal)).rejects.toBeInstanceOf(LecturerAccess);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch.mock.calls[2][0]).toBe('/api/v1/auth/me');
+});
+
+it('keeps a Streamlit-only allowlisted account on the Streamlit fallback', async () => {
+  browserClient.setConfig({ baseUrl: 'https://app.test' });
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(refused())
+    .mockResolvedValueOnce(refused())
+    .mockResolvedValueOnce(Response.json({ user: { role: 'student', streamlit_access: true } }));
+  vi.stubGlobal('fetch', fetch);
+
+  await expect(verifiedBootstrap(new AbortController().signal)).rejects.toBeInstanceOf(StreamlitAccess);
+});
+
+it('leaves an ordinary refused student account in the workspace error state', async () => {
+  browserClient.setConfig({ baseUrl: 'https://app.test' });
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(refused())
+    .mockResolvedValueOnce(refused())
+    .mockResolvedValueOnce(Response.json({ user: { role: 'student', streamlit_access: false } }));
+  vi.stubGlobal('fetch', fetch);
+
+  await expect(verifiedBootstrap(new AbortController().signal)).rejects.toEqual(new ApiError(403));
 });

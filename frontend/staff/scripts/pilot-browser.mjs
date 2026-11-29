@@ -14,8 +14,11 @@
  *   - a verified lecturer gets the shell, lazy reads and fresh (no-store) responses;
  *   - both research writes, the CSV export, the drill-down and the queue are 404;
  *   - the gate subrequest itself is not a public route;
- *   - `/streamlit/` still runs its own entitlement gate and `/` still serves the
- *     student shell.
+ *   - `/streamlit/` still runs its own entitlement gate;
+ *   - `/` sends a verified staff session to the gated pilot, while a student or
+ *     a signed-out visitor keeps the student shell;
+ *   - a staff browser holding only the refresh and hint cookies is renewed by
+ *     the app's refresh route and still lands on the pilot.
  *
  * Run from `frontend`:
  *   STAFF_PYTHON=/path/to/.venv/bin/python node staff/scripts/pilot-browser.mjs
@@ -42,7 +45,11 @@ const WORKSPACE = process.env.CO_DESIGN_STACK_DIR ?? path.join(tmpdir(), 'staff-
 const COOKIE = process.env.COGNITO_ID_TOKEN_COOKIE_NAME ?? 'co_design_id';
 const SHOTS = process.env.STAFF_SHOTS_DIR ?? path.join(process.env.HOME ?? '.', '.hermes/artifacts/lecturer-pilot');
 const LECTURER_TOKEN = 'id-token-staff-preview-lecturer';
+// Kept in sync with tests/browser/staff_stack_app.py's seeded refresh token.
+const LECTURER_REFRESH = 'refresh-token-staff-preview-lecturer';
 const STUDENT_TOKEN = 'id-token-staff-preview-learner-c';
+const REFRESH_COOKIE = process.env.COGNITO_REFRESH_COOKIE_NAME ?? 'co_design_refresh';
+const HINT_COOKIE = process.env.COGNITO_SESSION_HINT_COOKIE_NAME ?? 'co_design_session';
 const PILOT_CADDY = path.join(REPO, 'deploy/lecturer-pilot/Caddyfile');
 
 mkdirSync(WORKSPACE, { recursive: true });
@@ -248,7 +255,17 @@ try {
     !(await studentShell.text()).startsWith('Not Found'),
     'the student shell path still reaches the app instead of the edge fallthrough',
   );
-  report.checks.preserved = `streamlit student ${studentStreamlit.status}, lecturer ${lecturerStreamlit.status}, reader ${studentApi.status}, shell ${studentShell.status}`;
+  // The root landing picks a surface from the persisted role and never bounces
+  // a student, guest or Streamlit-only account at the staff gate.
+  const lecturerRoot = await get('/', cookies(LECTURER_TOKEN));
+  assert.equal(lecturerRoot.status, 302, 'staff landing must redirect');
+  assert.equal(new URL(lecturerRoot.headers.get('location'), ORIGIN).pathname, '/lecturer/');
+  assert.equal(lecturerRoot.headers.get('cache-control'), 'no-store');
+  const studentRoot = await get('/', cookies(STUDENT_TOKEN));
+  assert.equal(studentRoot.status, 200, 'a student landing stays in the student shell');
+  const guestRoot = await get('/');
+  assert.equal(guestRoot.status, 200, 'a signed-out landing stays the student shell');
+  report.checks.preserved = `streamlit student ${studentStreamlit.status}, lecturer ${lecturerStreamlit.status}, reader ${studentApi.status}, shell ${studentShell.status}, landing lecturer ${lecturerRoot.status} student ${studentRoot.status} guest ${guestRoot.status}`;
 
   // 5. Browser pass on the real bundle: role badge, lazy reads, no console errors.
   const browser = await chromium.launch();
@@ -284,6 +301,43 @@ try {
   await mkdir(SHOTS, { recursive: true });
   await browserPage.screenshot({ path: path.join(SHOTS, 'pilot-lecturer.png'), fullPage: true });
   report.shot = path.join(SHOTS, 'pilot-lecturer.png');
+
+  // A staff browser that opens `/` must end on the pilot, not on Streamlit.
+  const landingPage = await context.newPage();
+  await landingPage.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
+  await landingPage.getByText('Lecturer', { exact: true }).waitFor();
+  assert.equal(new URL(landingPage.url()).pathname, '/lecturer/');
+  await landingPage.close();
+
+  // A staff browser whose ID cookie has expired holds only the refresh and
+  // hint cookies. The app's own refresh route must renew the session and still
+  // land on the pilot: the student shell and Streamlit are never served.
+  const refreshing = await browser.newContext({ viewport: { width: 1440, height: 960 } });
+  await refreshing.addCookies([
+    { name: REFRESH_COOKIE, value: LECTURER_REFRESH, domain: HOST, path: '/api/v1/auth' },
+    { name: HINT_COOKIE, value: '1', domain: HOST, path: '/' },
+  ]);
+  const refreshPage = await refreshing.newPage();
+  const hops = [];
+  refreshPage.on('response', (response) => {
+    if (response.request().isNavigationRequest()) {
+      const url = new URL(response.url());
+      hops.push(`${url.pathname}${url.search}`);
+    }
+  });
+  await refreshPage.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
+  await refreshPage.getByText('Lecturer', { exact: true }).waitFor();
+  assert.equal(new URL(refreshPage.url()).pathname, '/lecturer/');
+  assert.ok(hops.includes('/api/v1/auth/refresh'), `refresh hop missing from ${hops.join(' -> ')}`);
+  assert.ok(hops.includes('/?auth_refreshed=1'), `refresh return missing from ${hops.join(' -> ')}`);
+  assert.ok(!hops.some((hop) => hop.startsWith('/streamlit')), 'a staff refresh must not touch Streamlit');
+  const renewed = await refreshing.cookies();
+  assert.ok(
+    renewed.some((cookie) => cookie.name === COOKIE && cookie.value === LECTURER_TOKEN),
+    'the refresh route must reissue the ID cookie',
+  );
+  await refreshing.close();
+  report.checks.refresh_only = hops.join(' -> ');
 
   // A second tab in the same browser session keeps the same visit comparison.
   const secondTab = await context.newPage();

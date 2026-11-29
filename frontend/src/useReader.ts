@@ -1,7 +1,7 @@
 /** Ephemeral reader state; owner changes and late responses cannot share a transcript. */
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ApiError, StreamlitAccess, currentSession, verifiedBootstrap, type Bookmarks, type Notebook, type NotebookList, type NotebookSettingsPatch, type Page, type Project, type Session, type Preferences } from './api';
+import { ApiError, LecturerAccess, StreamlitAccess, currentSession, verifiedBootstrap, type Bookmarks, type Notebook, type NotebookList, type NotebookSettingsPatch, type Page, type Project, type Session, type Preferences } from './api';
 import { moveThread, readMessagePage, readNotebookList, readThreadWorkspace, removeThread, updateNotebookSettings } from './api/client';
 import { reconcileNotebooks, notebooksQueryOptions, seedNotebooks, withEntry, withoutEntry } from './api/workspaceNotebooks';
 import { seedNotebookSettings, seedPreferences } from './api/workspaceSettings';
@@ -42,7 +42,12 @@ export function useReader() {
 
   function fail(error: unknown, epoch: number) {
     if (epoch !== generation.current || (error instanceof DOMException && error.name === 'AbortError')) return;
-    if (error instanceof StreamlitAccess) {
+    if (error instanceof LecturerAccess) {
+      reset();
+      // The staff shell has no query-driven state; student auth flags from the
+      // landing URL are meaningless there and are deliberately not carried.
+      window.location.replace('/lecturer/');
+    } else if (error instanceof StreamlitAccess) {
       reset();
       window.location.replace('/streamlit/' + window.location.search);
     } else if (error instanceof ApiError && error.status === 401) {

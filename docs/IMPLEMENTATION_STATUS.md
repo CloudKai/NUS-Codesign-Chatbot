@@ -2,6 +2,53 @@
 
 ## Current status
 
+### Lecturer landing default to `/lecturer/` (2026-11-30)
+
+A verified `lecturer`/`admin` session that opens `/` (or a recognized student
+deep link) is now sent to `/lecturer/` instead of `/streamlit/`. The decision
+uses the persisted profile role from the database — the same authority the
+`/lecturer/` edge gate (`current_professor`) and the staff shell use — never a
+token claim and never `streamlit_access`, whose subject allowlist also admits
+non-staff accounts. Students, guests and signed-out visitors keep the student
+shell; an allowlisted `student` account keeps the direct `/streamlit/` fallback
+with its query string. No auth widening: `/streamlit/` still runs its own edge
+gate, `/lecturer/` still requires `forward_auth`, and every response involved is
+`no-store`.
+
+Changed files: `backend/http/notebook_reader.py` (shared `verified_profile`
+helper; `browser_view` sends staff to `/lecturer/`), `frontend/src/api.ts`
+(`LecturerAccess` from the `/auth/me` persisted role),
+`frontend/src/useReader.ts` (redirect to `/lecturer/`, Streamlit fallback
+unchanged), `frontend/staff/scripts/pilot-browser.mjs` (root-landing and
+refresh-only assertions), `tests/browser/staff_stack_app.py` (fixture refresh
+seam), `tests/http/test_notebook_reader.py`,
+`frontend/src/api/bootstrap.test.ts`, `frontend/src/useReaderLanding.test.tsx`,
+and `docs/LECTURER_PILOT_RELEASE.md` (routing, evidence, rollback).
+
+Role normalization follow-up (same worktree): `/auth/me` returns the role as
+stored, while every backend gate trims and lowercases it. The SPA now does the
+same before deciding (`isStaffRole` in `frontend/src/api.ts`), so a padded or
+mixed-case `lecturer`/`admin` row no longer falls through to `/streamlit/`; a
+payload that omits `role` and an allowlisted `student` account both keep the
+existing Streamlit fallback, pinned by tests that failed before the change.
+`tests/browser/staff_stack_app.py` also answers `CognitoOIDCClient.refresh` from
+its seeded refresh token (it previously inherited the network grant, so
+`/api/v1/auth/refresh` always failed closed in the fixture). The real-Caddy
+browser pass now records the refresh-only chain
+`/ -> /api/v1/auth/refresh -> /?auth_refreshed=1 -> /lecturer/`.
+
+Verified locally on the clean branch at `f9e2670`: `tests/http` plus
+`tests/test_architecture_contracts.py`, `tests/test_deployment_config.py` and
+`tests/test_lecturer_pilot_edge.py` (588 passed; the reader routing file alone
+is 10); frontend `npm test` 226 passed / 3 skipped, `npm run build`, `npm run
+build:lecturer`, `npm run lint` clean; `compileall` clean; real Caddy + uvicorn +
+Chromium pilot pass (lecturer landing `302` → `/lecturer/` and the browser ends
+there, refresh-only staff landing reaches `/lecturer/` through the refresh
+route, student/guest landing `200`, student `/streamlit/` `403`, reader `401`,
+no console errors). Rollback now restores the edge and the image together
+because the staff landing redirect is image code. Uncommitted, not pushed, not
+deployed.
+
 ### Lecturer `/lecturer/` pilot release delta prepared on `ba21e80` (2026-11-29)
 
 A clean worktree at `~/.hermes/worktrees/codesign-lecturer-pilot`

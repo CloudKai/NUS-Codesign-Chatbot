@@ -45,6 +45,17 @@ export interface Page {
 /** Signal that the signed-in account belongs in the protected workspace. */
 export class StreamlitAccess extends Error {}
 
+/** Signal that the signed-in staff account belongs in the `/lecturer/` pilot. */
+export class LecturerAccess extends Error {}
+
+/** Staff authority exactly as every backend gate reads it: trimmed, lowercased. */
+const STAFF_ROLES = new Set(['lecturer', 'admin']);
+
+/** Read the persisted role defensively; `/auth/me` returns it as stored. */
+function isStaffRole(role: unknown): boolean {
+  return STAFF_ROLES.has(String(role ?? '').trim().toLowerCase());
+}
+
 /** Fetch JSON without retaining private browser HTTP cache entries. */
 export async function get<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', signal });
@@ -57,7 +68,12 @@ export async function currentSession(signal: AbortSignal): Promise<Session> {
   try { return await readSession(signal); }
   catch (error) {
     if (!(error instanceof ApiError) || ![401, 403].includes(error.status)) throw error;
-    const profile = await get<{ user: { streamlit_access: boolean } }>('/api/v1/auth/me', signal);
+    // `/auth/me` returns the persisted profile role — the same authority the
+    // `/lecturer/` edge gate and the staff shell use, so it is normalized here
+    // exactly as those gates normalize it. `streamlit_access` also admits
+    // allowlisted non-staff accounts, so it never selects the pilot.
+    const profile = await get<{ user: { role?: string; streamlit_access: boolean } }>('/api/v1/auth/me', signal);
+    if (isStaffRole(profile.user.role)) throw new LecturerAccess();
     if (profile.user.streamlit_access) throw new StreamlitAccess();
     if (error.status === 403) throw error;
     return readSession(signal);

@@ -4,7 +4,9 @@ Mirrors ``registered_stack_app.py``: an in-memory Cognito verifier is injected
 into ``create_app`` so a synthetic *lecturer* and a synthetic *student* can be
 exercised without live Cognito, real sessions, AWS or a paid provider. Seeding a
 token pair is a test-only action; forged tokens are still rejected, so
-authentication and the persisted role gate stay hard boundaries.
+authentication and the persisted role gate stay hard boundaries. The same seam
+answers the refresh grant from the seeded refresh token, so the expired-ID-cookie
+landing can be exercised without a token POST.
 
 Seeding is idempotent and lives in the disposable SQLite workspace selected by
 ``disposable_stack.py`` (``CO_DESIGN_STACK_DIR``), so a second run reuses the
@@ -19,7 +21,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from backend.auth_oidc import CognitoIdentity, CognitoOIDCClient, CognitoOIDCError
+from backend.auth_oidc import (
+    CognitoAuthSession,
+    CognitoIdentity,
+    CognitoOIDCClient,
+    CognitoOIDCError,
+)
 from backend.cognito_config import CognitoAuthConfig
 from backend.student_store import StudentStore
 
@@ -52,6 +59,7 @@ class DeterministicOIDC(CognitoOIDCClient):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._identities: dict[str, CognitoIdentity] = {}
+        self._refresh_tokens: dict[str, str] = {}
 
     def seed(self, *, sub: str, email: str, name: str) -> tuple[str, str]:
         """Register one deterministic ID/refresh token pair for a synthetic account."""
@@ -62,6 +70,7 @@ class DeterministicOIDC(CognitoOIDCClient):
             email=email,
             claims={"sub": sub, "email": email, "given_name": name},
         )
+        self._refresh_tokens[refresh_token] = id_token
         return id_token, refresh_token
 
     def verify_id_token(self, id_token: str) -> CognitoIdentity:
@@ -70,6 +79,22 @@ class DeterministicOIDC(CognitoOIDCClient):
             return self._identities[str(id_token)]
         except KeyError as error:
             raise CognitoOIDCError("Unknown test ID token") from error
+
+    def refresh(self, refresh_token: str) -> CognitoAuthSession:
+        """Reissue the seeded ID token without contacting Cognito.
+
+        The production grant needs discovery metadata and a token POST; this
+        fixture keeps the same contract so the refresh-only landing chain can be
+        exercised without network access.
+        """
+        try:
+            id_token = self._refresh_tokens[str(refresh_token)]
+            identity = self._identities[id_token]
+        except KeyError as error:
+            raise CognitoOIDCError("Unknown test refresh token") from error
+        return CognitoAuthSession(
+            identity=identity, refresh_token=str(refresh_token), id_token=id_token
+        )
 
     def revoke(self, refresh_token: str) -> bool:
         """Record revocation without contacting Cognito."""
