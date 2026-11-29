@@ -1,0 +1,200 @@
+:80 {
+	# CloudFront terminates viewer TLS. Caddy is the HTTP origin policy boundary
+	# and is reachable only from CloudFront through the EC2 security group.
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+
+	# React is the student workspace. Only these bounded student routes are public;
+	# the browser adapter independently requires verified credentials in all modes.
+	@reader {
+		method GET
+		path_regexp reader ^/api/v1/reader/(bootstrap|session|preferences|threads|threads/[^/]+/(settings|transcript\.txt|messages/page|coach-turn|project(/export)?|deep-review|bookmarks|uploads|workspace|sources(/[^/]+(/content)?)?|messages/[^/]+/citations/[^/]+/content|artifacts(/[^/]+(/versions(/[^/]+)?|/export)?)?|canvases(/[^/]+(/versions(/[^/]+)?|/export)?)?))$
+	}
+	handle @reader {
+		reverse_proxy app:8000
+	}
+	# Saved-workspace writes: artifact/canvas guarded saves (PUT). Creation,
+	# deletion, duplication and version restores are POSTs on the lecture
+	# matcher below; nothing else accepts PUT at the edge.
+	@writer {
+		method PUT
+		path_regexp writer ^/api/v1/reader/threads/[^/]+/(artifacts|canvases)/[^/]+$
+	}
+	handle @writer {
+		reverse_proxy app:8000
+	}
+	@lecture {
+		method POST
+		path_regexp lecture ^/api/v1/reader/(preferences|threads|threads/[^/]+/(settings|remove|move|attachments|coach-turn/stop|messages/[^/]+/(revise(/stream)?|learning-signal|star)|uploads(/[^/]+/(retry|discard))?|sources/[^/]+/(select|remove|link)|(lecture|improve)/stream|project/(brief|stream|select-stage|resolve/[^/]+)|artifacts(/[^/]+/(delete|duplicate|versions/[^/]+/restore))?|canvases(/[^/]+/(delete|versions/[^/]+/restore))?|deep-review(/cancel)?))$
+	}
+	handle @lecture {
+		reverse_proxy app:8000 {
+			flush_interval -1
+		}
+	}
+	handle /pilot {
+		redir /pilot/ 308
+	}
+	handle /pilot/* {
+		reverse_proxy app:8000
+	}
+
+	# Browser-facing guest bootstrap and renewal; other student APIs stay private.
+	handle /api/v1/auth/guest/start {
+		reverse_proxy app:8000
+	}
+
+	# FastAPI-owned Cognito login, session probe, and logout.
+	handle /api/v1/auth/guest/renew {
+		reverse_proxy app:8000
+	}
+
+	handle /api/v1/auth/guest/claim/preview {
+		reverse_proxy app:8000
+	}
+
+	handle /api/v1/auth/guest/claim/confirm {
+		reverse_proxy app:8000
+	}
+
+	handle /api/v1/auth/guest/claim/cancel {
+		reverse_proxy app:8000
+	}
+
+	handle /api/v1/auth/login {
+		reverse_proxy app:8000
+	}
+
+	handle /api/v1/auth/callback {
+		reverse_proxy app:8000
+	}
+
+	handle /api/v1/auth/me {
+		reverse_proxy app:8000
+	}
+
+	handle /api/v1/auth/refresh {
+		reverse_proxy app:8000
+	}
+
+	handle /api/v1/auth/logout {
+		reverse_proxy app:8000
+	}
+
+	# Deprecated Streamlit-cookie clear path (migration only).
+	handle /api/v1/auth/logout/callback {
+		reverse_proxy app:8000
+	}
+
+	# Lightweight external probe; does not expose notebook or coaching APIs.
+	handle /api/v1/health {
+		reverse_proxy app:8000
+	}
+
+	# ---- lecturer pilot (staff-only React dashboard, read-only) ----
+	# Parallel staff surface: one static bundle at /lecturer/, its own cookie API
+	# on the same origin, and a proxy-level staff gate. The block is additive and
+	# removable: delete it to roll back and the student SPA, Streamlit and the
+	# /api/* 404 fallthrough behave exactly as before. No cache on the page, the
+	# staff reads or anything the app refuses; only the app's own immutable
+	# header on the content-hashed bundle survives this block.
+	handle /lecturer {
+		redir * /lecturer/ 308
+	}
+	# Built, content-hashed script/style assets only. The origin decides: it serves
+	# `immutable` for a file the build actually emitted and referenced, and
+	# `no-store` for anything else, including every 401/403/404. That is why this
+	# rule sets no Cache-Control of its own — an override would either make the
+	# bundle uncacheable or make a refusal look cacheable.
+	@pilot_assets {
+		method GET HEAD
+		path_regexp ^/lecturer/assets/[A-Za-z0-9_]+-[A-Za-z0-9_-]{8}\.(js|css)$
+	}
+	handle @pilot_assets {
+		header >X-Robots-Tag "noindex, nofollow"
+		forward_auth app:8000 {
+			uri /api/v1/auth/staff-access
+			# The auth subrequest must stay HTTP even when a client upgrades.
+			header_up -Upgrade
+			header_up -Connection
+		}
+		reverse_proxy app:8000
+	}
+	handle /lecturer/* {
+		header >Cache-Control "no-store"
+		header >X-Robots-Tag "noindex, nofollow"
+		forward_auth app:8000 {
+			uri /api/v1/auth/staff-access
+			# The auth subrequest must stay HTTP even when a client upgrades.
+			header_up -Upgrade
+			header_up -Connection
+		}
+		reverse_proxy app:8000
+	}
+	# Exactly the reads the built staff client calls: no drill-down, no research
+	# queue or notebook, and no identifiable CSV export. Both research writes are
+	# POSTs, so they never match this GET allowlist and fall through to 404.
+	# The surface header is trusted edge state, not a browser hint: `header_up`
+	# overwrites any viewer-supplied value, so only this proxied staff read can
+	# advance the React Home visit record. Streamlit calls FastAPI on loopback and
+	# never sends it, so its overview read writes no visit.
+	@staff_reads {
+		method GET
+		path_regexp staff ^/api/v1/professor/(overview|contributors|learning-funnel|students|follow-up|projects|engagement|critical-thinking|research/summary)$
+	}
+	handle @staff_reads {
+		header >Cache-Control "no-store"
+		reverse_proxy app:8000 {
+			header_up X-Staff-Surface lecturer
+		}
+	}
+	# ---- end lecturer pilot ----
+
+	# Block every other path at the edge so internal FastAPI
+	# coaching/CRUD routes never receive public traffic. The refresh cookie is
+	# Path=/api/v1/auth and is handled only by the public auth routes above.
+	# Caddy selects the most specific handle matcher first, so the routes
+	# above still win.
+	handle /api/* {
+		respond "Not Found" 404
+	}
+
+	# Streamlit UI only. Production Streamlit calls FastAPI on loopback
+	# (CO_DESIGN_API_URL=http://127.0.0.1:8000); Caddy does not proxy
+	# /api/v1/coach/*. reverse_proxy timeouts here therefore cannot cut a
+	# legitimate FastAPI coach turn. A browser or CloudFront timeout before
+	# FastAPI finishes is acceptable; the same idempotency key recovers the
+	# durable result. Leave Caddy's default unlimited read timeout.
+	handle / {
+		reverse_proxy app:8000
+	}
+
+	# Recognized student view deep links only; the SPA shell carries no private
+	# data and every API path stays under the explicit allowlists above.
+	@student_views path /chats/* /notebooks/* /notebooks/*/artifacts/* /library /search /settings
+	handle @student_views {
+		reverse_proxy app:8000
+	}
+
+	@streamlit path /streamlit /streamlit/*
+	handle @streamlit {
+		header Cache-Control "no-store"
+		forward_auth app:8000 {
+			uri /api/v1/auth/streamlit-access
+			# The auth subrequest must stay HTTP even when Streamlit upgrades.
+			header_up -Upgrade
+			header_up -Connection
+		}
+		reverse_proxy app:8501
+	}
+
+	handle {
+		respond "Not Found" 404
+	}
+}

@@ -39,6 +39,11 @@ from backend.domain import (
     SourceUpdateRequest,
 )
 from backend.owner_context import OwnerResolver, OwnerServices
+from backend.http.lecturer_pilot import (
+    STAFF_SURFACE_HEADER,
+    STAFF_SURFACE_LECTURER,
+    register_lecturer_pilot,
+)
 from backend.http.notebook_reader import register_notebook_reader
 from backend.http.origin import parsed_origin, same_configured_origin, same_netloc
 from backend.upload_queue import SourceUploadCoordinator
@@ -83,11 +88,14 @@ from backend.student_store import (
 )
 from backend.workspace_service import WorkspaceService, public_notebook_metadata
 from backend.professor_analytics.models import (
+    ContributorActivityResponse,
     ConversationTranscriptResponse,
     CriticalThinkingResponse,
     EngagementResponse,
+    FollowUpResponse,
     NotebookWorkspaceResponse,
     OverviewResponse,
+    ProjectsResponse,
     ProfessorJourneyProjection,
     ProfessorMessagePage,
     ProfessorReviewProjection,
@@ -350,6 +358,45 @@ def create_app(
         if role not in PROTECTED_ROLES:
             raise HTTPException(status_code=403, detail="Professor access required")
         return owner
+
+    @app.get("/api/v1/auth/staff-access", include_in_schema=False)
+    def staff_access(request: Request) -> Response:
+        """Authorize the proxy subrequest that guards the staff React pilot page.
+
+        Caddy calls this for every ``/lecturer/`` request, so it answers with a
+        status only: ``204`` plus the persisted role when the session has staff
+        authority, ``401`` without a verified session, ``403`` for a verified
+        non-staff account. It is a proxy subrequest, not a browser route: the
+        public edge still answers ``404`` for the path.
+
+        Staff authority is the same ``current_professor`` check every staff
+        route uses, called directly so the refusal carries ``no-store`` as well.
+        ``has_streamlit_access`` is not re-applied because it already returns true
+        for both protected roles, so conjoining it adds no check, and its
+        subject-allowlist arm is not staff authority (see
+        ``SECURITY_BOUNDARIES.md``). No payload, token or cohort data is returned.
+
+        Args:
+            request: The proxy's GET request, carrying the browser cookies.
+
+        Returns:
+            An empty ``204`` with ``X-Staff-Role`` and ``Cache-Control: no-store``.
+
+        Raises:
+            HTTPException: ``401`` without a verified session, ``403`` when the
+                persisted role is not staff.
+        """
+        headers = {"Cache-Control": "no-store"}
+        try:
+            owner = current_professor(request, current_owner(request))
+        except HTTPException as error:
+            raise HTTPException(
+                status_code=error.status_code, detail=error.detail, headers=headers
+            ) from None
+        return Response(
+            status_code=204,
+            headers={**headers, "X-Staff-Role": _professor_role(owner)},
+        )
 
     @app.middleware("http")
     async def reject_cross_site_writes(request: Request, call_next):
@@ -944,6 +991,7 @@ def create_app(
             raise HTTPException(
                 status_code=503,
                 detail="Professor analytics is temporarily unavailable",
+                headers={"Cache-Control": "no-store"},
             ) from error
 
     def _research_unavailable(request: Request) -> HTTPException:
@@ -955,6 +1003,7 @@ def create_app(
         return HTTPException(
             status_code=503,
             detail="Professor research data is temporarily unavailable",
+            headers={"Cache-Control": "no-store"},
         )
 
     @app.get('/api/v1/professor/learning-funnel', response_model=LearningFunnel)
@@ -982,14 +1031,82 @@ def create_app(
         request: Request,
         owner: OwnerServices = Depends(current_professor),
     ) -> OverviewResponse:
-        """Return a compact class snapshot for teaching staff only."""
+        """Return a compact class snapshot for teaching staff only.
+
+        The pilot Home visit record is advanced only when the trusted pilot edge
+        marks the request with ``X-Staff-Surface: lecturer``. Streamlit calls the
+        app on loopback without that header, so opening the Streamlit overview
+        never moves the React Home baseline; a browser cannot forge the value
+        because the edge overwrites it on the proxied staff reads.
+        """
         _audit_professor_read(
             request,
             owner,
             action="professor.overview",
             scope="identifiable_overview",
         )
-        return _professor_service(owner).overview()
+        pilot_surface = (
+            request.headers.get(STAFF_SURFACE_HEADER, "").strip().lower()
+            == STAFF_SURFACE_LECTURER
+        )
+        return _professor_service(owner).overview_for_visit(
+            str(owner.user_id) if pilot_surface else ""
+        )
+
+    @app.get(
+        "/api/v1/professor/contributors",
+        response_model=ContributorActivityResponse,
+    )
+    def professor_contributors(
+        request: Request,
+        owner: OwnerServices = Depends(current_professor),
+    ) -> ContributorActivityResponse:
+        """Return audited, identity-free four-week registered contributor counts."""
+        _audit_professor_read(
+            request,
+            owner,
+            action="professor.contributors",
+            scope="aggregate_contributors",
+        )
+        return _professor_service(owner).contributor_activity()
+
+    @app.get("/api/v1/professor/follow-up", response_model=FollowUpResponse)
+    def professor_follow_up(
+        request: Request,
+        owner: OwnerServices = Depends(current_professor),
+    ) -> FollowUpResponse:
+        """Return the audited named worklist of previously active accounts."""
+        _audit_professor_read(
+            request,
+            owner,
+            action="professor.follow_up",
+            scope="identifiable_follow_up",
+        )
+        return _professor_service(owner).follow_up()
+
+    @app.get("/api/v1/professor/projects", response_model=ProjectsResponse)
+    def professor_projects(
+        request: Request,
+        search: str = "",
+        page: int = 1,
+        page_size: int = 25,
+        owner: OwnerServices = Depends(current_professor),
+    ) -> ProjectsResponse:
+        """Return an audited, bounded staff browse of distinct projects."""
+        _audit_professor_read(
+            request,
+            owner,
+            action="professor.projects",
+            scope="identifiable_projects",
+            filters={
+                "search": str(search or "").strip()[:120] or None,
+                "page": int(page),
+                "page_size": int(page_size),
+            },
+        )
+        return _professor_service(owner).projects(
+            search=search, page=page, page_size=page_size
+        )
 
     @app.get("/api/v1/professor/students", response_model=StudentsResponse)
     def professor_students(
@@ -1304,9 +1421,22 @@ def create_app(
         response_model=CriticalThinkingResponse,
     )
     def professor_critical_thinking(
+        request: Request,
+        response: Response,
         owner: OwnerServices = Depends(current_professor),
     ) -> CriticalThinkingResponse:
-        """Return current, non-causal Facione assessment aggregates."""
+        """Return current, non-causal Facione assessment aggregates.
+
+        This is a published staff read: the access audit commits before any
+        aggregate is loaded and the response is never cacheable.
+        """
+        _audit_professor_read(
+            request,
+            owner,
+            action="professor.critical_thinking",
+            scope="aggregate_critical_thinking",
+        )
+        response.headers["Cache-Control"] = "no-store"
         return _professor_service(owner).critical_thinking()
 
     @app.get(
@@ -1332,9 +1462,21 @@ def create_app(
     )
     def professor_research_summary(
         request: Request,
+        response: Response,
         owner: OwnerServices = Depends(current_professor),
     ) -> ResearchSummaryResponse:
-        """Return aggregate research-coding counts without identities."""
+        """Return aggregate research-coding counts without identities.
+
+        This is a published staff read: the access audit commits before the
+        aggregate is loaded and the response is never cacheable.
+        """
+        _audit_professor_read(
+            request,
+            owner,
+            action="professor.research_summary",
+            scope="aggregate_research",
+        )
+        response.headers["Cache-Control"] = "no-store"
         try:
             return _research_service(owner).summary()
         except Exception as error:
@@ -2615,6 +2757,7 @@ def create_app(
         return revise_user_message_stream(thread_id, message_id, payload, request, owner)
 
     register_notebook_reader(app, current_owner, coach_turn_stream, reader_revise, reader_revise_stream, cancel_stream_turn)
+    register_lecturer_pilot(app)
     return app
 
 

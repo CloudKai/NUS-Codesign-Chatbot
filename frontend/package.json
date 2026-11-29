@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build --base=/pilot/",
+    "build:lecturer": "tsc -p tsconfig.staff.json && vite build --config vite.staff-pilot.config.ts",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:lecturer": "vitest run --config vitest.staff.config.ts",
     "test:browser": "playwright test --config playwright.config.mts",
     "measure:bundle": "node scripts/measure-bundle.mjs",
     "api:export": "../.venv/bin/python ../scripts/export_reader_openapi.py",

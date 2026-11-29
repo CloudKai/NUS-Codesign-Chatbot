@@ -7,6 +7,8 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
+# Staff-only /lecturer/ pilot bundle: one isolated entry, built from the same SHA.
+RUN npm run build:lecturer
 
 FROM python:3.12-slim
 
@@ -35,6 +37,7 @@ RUN groupadd --gid 1000 app \
 
 COPY --chown=app:app . .
 COPY --from=reader-build --chown=app:app /reader/dist ./frontend/dist
+COPY --from=reader-build --chown=app:app /reader/staff/dist-lecturer ./frontend/staff/dist-lecturer
 # /app/data is optional for local/sqlite images only. Production DSQL+S3
 # containers do not mount or require persistent student data here.
 RUN mkdir -p /app/data /tmp/co-design \

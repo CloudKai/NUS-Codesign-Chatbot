@@ -380,6 +380,7 @@ def test_complete_fastapi_route_inventory_is_stable(tmp_path: Path) -> None:
         (method, path, name)
         for method, path, name in (
             ("GET", "/api/v1/auth/streamlit-access", "streamlit_access"),
+            ("GET", "/api/v1/auth/staff-access", "staff_access"),
             ("POST", "/api/v1/reader/threads/{thread_id}/lecture/stream", "lecture_stream"),
             ("POST", "/api/v1/reader/threads/{thread_id}/improve/stream", "improve_stream"),
             ("GET", "/api/v1/reader/threads/{thread_id}/coach-turn", "saved_turn"),
@@ -565,6 +566,9 @@ def test_complete_fastapi_route_inventory_is_stable(tmp_path: Path) -> None:
                 "mark_journey_stage_reviews_read",
             ),
             ("GET", "/api/v1/professor/overview", "professor_overview"),
+            ("GET", "/api/v1/professor/contributors", "professor_contributors"),
+            ("GET", "/api/v1/professor/follow-up", "professor_follow_up"),
+            ("GET", "/api/v1/professor/projects", "professor_projects"),
             ("GET", "/api/v1/professor/students", "professor_students"),
             (
                 "GET",

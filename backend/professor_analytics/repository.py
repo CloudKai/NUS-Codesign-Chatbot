@@ -1,8 +1,10 @@
-"""Batch, read-only SQL access for professor analytics.
+"""Batch SQL access for professor analytics.
 
-All aggregation is loaded in one query per endpoint snapshot.  The repository
-never performs DDL or writes and never returns message bodies unless a selected
-student detail needs its authorised transcript.
+All aggregation is loaded in one query per endpoint snapshot. The repository
+never performs DDL. Its only write is the per-staff Home visit boundary kept in
+``system_metadata`` (aggregate stage counts only), so every other read path
+stays read-only. It never returns message bodies unless a selected student
+detail needs its authorised transcript.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from typing import Any
 from backend.persistence.factory import create_student_store
 from backend.source_library import CHAT_ATTACHMENT_ORIGIN, get_visible_source, is_chat_attachment_source
 from backend.student_store import StudentStore
+from .visits import home_visit_key
 
 logger = logging.getLogger(__name__)
 
@@ -229,6 +232,29 @@ class ProfessorAnalyticsRepository:
     def __init__(self, store: StudentStore) -> None:
         self._store = store
 
+    def load_home_visit(self, staff_user_id: str) -> dict[str, Any] | None:
+        """Return the stored Home visit record for one staff account.
+
+        Args:
+            staff_user_id: Internal id of the authenticated staff account.
+
+        Returns:
+            The raw record, or ``None`` when this staff member has no visit yet.
+        """
+        return self._store.get_system_metadata(home_visit_key(staff_user_id))
+
+    def save_home_visit(self, staff_user_id: str, state: dict[str, Any]) -> None:
+        """Persist one Home visit record scoped to its staff account.
+
+        Args:
+            staff_user_id: Internal id of the authenticated staff account.
+            state: Validated visit boundary and stage counts only.
+
+        Returns:
+            None. The record is upserted through the store's metadata boundary.
+        """
+        self._store.set_system_metadata(home_visit_key(staff_user_id), state)
+
     def load_learning_rows(self) -> list[dict[str, Any]]:
         """Return active student message metadata for aggregate funnels, never text.
 
@@ -263,6 +289,7 @@ class ProfessorAnalyticsRepository:
         self,
         *,
         include_content: bool = False,
+        include_intent_metadata: bool = False,
         student_id: str | None = None,
         notebook_id: str | None = None,
     ) -> list[dict[str, Any]]:
@@ -271,9 +298,19 @@ class ProfessorAnalyticsRepository:
         ``conversation_revision`` and ``superseded_at_revision`` are evaluated
         in SQL so a revised-away turn cannot appear in current analytics.
         Internal idempotency marker rows are excluded at source.
+
+        ``include_intent_metadata`` projects the saved user-turn metadata string
+        so the project projection can read the stored ``interaction_intent``.
+        It is opt-in: aggregate endpoints never load message text, and this
+        column carries turn metadata rather than content.
         """
         content = "m.content AS message_content," if include_content else ""
         message_metadata = "m.metadata_text AS message_metadata," if include_content else ""
+        intent_metadata = (
+            "m.metadata_text AS message_intent_metadata,"
+            if include_intent_metadata and not include_content
+            else ""
+        )
         student_clause = "AND u.id = ?" if student_id else ""
         notebook_clause = "AND n.id = ?" if notebook_id else ""
         params = tuple(
@@ -292,6 +329,7 @@ class ProfessorAnalyticsRepository:
                 n.id AS notebook_id, n.title, n.current_stage, n.progress_text,
                 n.created_at AS notebook_created_at, n.updated_at AS notebook_updated_at,
                 {content}
+                {intent_metadata}
                 m.id AS message_id, m.role AS message_role,
                 m.is_error AS message_is_error, m.assessment_text,
                 {message_metadata}

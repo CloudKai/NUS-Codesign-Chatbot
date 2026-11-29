@@ -31,6 +31,12 @@ jobs:
       - name: Build static notebook reader
         run: npm ci --ignore-scripts --prefix frontend && npm run build --prefix frontend
 
+      # The mount tests read frontend/staff/dist-lecturer, which is gitignored.
+      # Build the staff pilot from the same lock before any pytest step so those
+      # route tests run instead of skipping the missing artifact.
+      - name: Build staff lecturer pilot bundle
+        run: npm run build:lecturer --prefix frontend
+
       # Ticket 46: reproducible post-build asset-size evidence (entry vs async
       # chunks). Evidence only — thresholds are judged in the ledger, not here.
       - name: Bundle size evidence
@@ -48,6 +54,9 @@ jobs:
 
       - name: Frontend unit regressions
         run: npm test --prefix frontend
+
+      - name: Staff lecturer unit regressions
+        run: npm run test:lecturer --prefix frontend
 
       # Ticket 46: minimal deterministic ESLint (recommended rules, generated
       # client excluded). Valid findings are fixed, not suppressed; the
@@ -91,6 +100,9 @@ jobs:
           docker compose -f compose.prod.yaml config --quiet
           docker run --rm --entrypoint caddy \
             -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine validate --config /etc/caddy/Caddyfile
+          docker run --rm --entrypoint caddy \
+            -v "$PWD/deploy/lecturer-pilot/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2-alpine validate --config /etc/caddy/Caddyfile
 
       - name: Compile sources

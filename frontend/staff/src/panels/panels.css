@@ -1,0 +1,601 @@
+/*
+ * Styles local to the four redesigned lecturer tabs (Projects, Participation,
+ * Critical thinking, Research). Loaded by those panels only; the global staff
+ * shell stylesheet is untouched. Colours come from the existing staff tokens so
+ * both themes stay in step with the rest of the dashboard.
+ */
+
+.lp-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.lp-sub {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.lp-note {
+  margin: 0;
+  max-width: 78ch;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.lp-note strong {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.lp-count {
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-search {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.lp-search::placeholder {
+  color: var(--ink-3);
+}
+
+.lp-search:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.lp-link {
+  align-self: flex-start;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink, var(--teal-ink, currentColor));
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lp-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Projects: a plain three-column table that wraps instead of scrolling. */
+.lp-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.lp-table .lp-col-project {
+  width: 46%;
+}
+
+.lp-table .lp-col-stage {
+  width: 34%;
+}
+
+.lp-table .lp-col-saved {
+  width: 20%;
+}
+
+.lp-table th {
+  padding: 0 10px 8px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.lp-table td {
+  padding: 10px 10px 10px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.lp-table tbody tr:hover td {
+  background: var(--tint);
+}
+
+.lp-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.lp-table th:last-child,
+.lp-table td:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+.lp-project {
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.lp-stage {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.lp-muted,
+.lp-unknown {
+  color: var(--ink-3);
+}
+
+.lp-date {
+  color: var(--ink-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-empty-cell {
+  padding: 14px 0;
+  color: var(--ink-3);
+}
+
+/* Participation: a labelled week table; the bar lives inside Saved turns. */
+.lp-weeks-table .lp-col-week {
+  width: 36%;
+}
+
+.lp-weeks-table .lp-col-turns {
+  width: 40%;
+}
+
+.lp-weeks-table .lp-col-students {
+  width: 24%;
+}
+
+.lp-week-range {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lp-turn-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 12px;
+}
+
+.lp-turn-cell strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-week-students {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-week-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px 16px;
+  margin-top: 5px;
+  padding: 10px 0 0;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.lp-week-open .lp-week-range {
+  font-size: 12.5px;
+}
+
+.lp-week-open-note {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.lp-track {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.lp-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent, var(--teal, currentColor));
+}
+
+.lp-fill-empty {
+  background: transparent;
+}
+
+.lp-missing {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border-bottom: 1px dashed var(--line-strong);
+}
+
+/* Participation prompt stack: the recorded intent of each week's saved turns.
+   Colour is only a grouping aid: every segment is named in the legend and its
+   exact count is printed beside the bar. */
+.lp-band {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.lp-band-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px 15px;
+}
+
+.lp-band-head .label {
+  margin: 0;
+}
+
+.pi-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 11.5px;
+}
+
+.pi-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pi-swatch,
+.pi-dot {
+  display: inline-block;
+  flex: none;
+  background: var(--ink-3);
+}
+
+.pi-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.pi-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.pi-lecture_help {
+  background: var(--accent);
+}
+
+.pi-improve_design {
+  background: var(--success);
+}
+
+.pi-project_coaching {
+  background: var(--amber);
+}
+
+.pi-unknown {
+  background: var(--ink-3);
+}
+
+.pi-weeks {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pi-week {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.pi-week:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.pi-week-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px 12px;
+}
+
+.pi-bar {
+  display: flex;
+  width: 100%;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.pi-segment {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+}
+
+.pi-segment + .pi-segment {
+  border-left: 1px solid var(--surface);
+}
+
+.pi-total {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pi-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pi-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pi-value strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Shared metric rows: label, proportional bar, exact value and sample size. */
+.lp-metrics {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-metric {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(80px, 1.45fr) minmax(92px, auto);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.lp-metric:first-child {
+  border-top: 1px solid var(--line);
+}
+
+.lp-metric-name {
+  font-size: 13px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.lp-metric-value {
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+  color: var(--ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-n {
+  margin-left: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+/* Critical thinking: exact band counts without a second, differently scaled bar. */
+.lp-bands {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-band-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+}
+
+.lp-band-row:first-child {
+  border-top: 1px solid var(--line);
+}
+
+.lp-band-label {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-band-count {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Research: one composition bar and its exact status rows. */
+.lp-figure-line {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.lp-figure-line strong {
+  color: var(--ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-figure-value {
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-stack {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 4px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.lp-seg {
+  display: block;
+  height: 100%;
+}
+
+.lp-seg-coded {
+  background: var(--accent, var(--teal, currentColor));
+}
+
+.lp-seg-partial {
+  background: var(--amber);
+}
+
+.lp-seg-uncoded {
+  background: var(--ink-3);
+}
+
+.lp-status-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-status-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.lp-status-row:first-child {
+  border-top: 1px solid var(--line);
+}
+
+.lp-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.lp-status-count {
+  font-weight: 600;
+  text-align: right;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-empty {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+@media (max-width: 640px) {
+  .lp-table {
+    font-size: 12.5px;
+  }
+
+  .lp-table th {
+    padding-bottom: 7px;
+    font-size: 10px;
+    white-space: normal;
+  }
+
+  .lp-table td {
+    padding: 9px 8px 9px 0;
+  }
+
+  .lp-search {
+    height: 44px;
+    font-size: 13px;
+  }
+
+  .lp-metric {
+    grid-template-columns: minmax(92px, 1fr) minmax(64px, 1fr) auto;
+    gap: 9px;
+  }
+
+  .lp-metric-name,
+  .lp-metric-value {
+    font-size: 12.5px;
+  }
+
+  .lp-week-range {
+    white-space: normal;
+  }
+
+  .lp-status-row {
+    font-size: 12.5px;
+  }
+}

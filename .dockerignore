@@ -27,6 +27,11 @@ env/
 node_modules/
 frontend/node_modules/
 frontend/dist/
+# The staff pilot is built inside the Docker image stage. A developer's nested
+# dependency tree or generated dist-* variant must never enter the build
+# context, where the final COPY would otherwise package it.
+frontend/staff/node_modules/
+frontend/staff/dist-*/
 
 __pycache__/
 *.py[cod]

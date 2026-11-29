@@ -27,11 +27,72 @@ class StageDistributionItem(BaseModel):
     percentage: float
 
 
+class StageCountDelta(BaseModel):
+    """Observed count change at one stage between two recorded Home snapshots.
+
+    This is a difference between two saved projections, not a claim that a
+    student moved between stages.
+    """
+
+    stage: str
+    previous: int
+    current: int
+    delta: int
+
+
+class HomeVisitComparison(BaseModel):
+    """Current stage counts against this staff member's previous Home visit.
+
+    ``first_visit`` is true when no earlier visit is on record, in which case
+    ``previous_captured_at`` is null and ``changes`` is empty: the API never
+    fabricates a zero baseline.
+    """
+
+    unit: str
+    first_visit: bool
+    previous_captured_at: str | None = None
+    changes: list[StageCountDelta] = Field(default_factory=list)
+
+
 class ScoreValue(BaseModel):
     """A score value that remains nullable when no valid assessment exists."""
 
     value: float | None = None
     sample_size: int = 0
+
+
+class HomePopulations(BaseModel):
+    """Three separate Home populations with their visible coverage definition.
+
+    The counts answer different questions and are never summed: registered
+    accounts may have no saved work, guest workspaces are not people, and saved
+    project work counts registered notebooks only.
+    """
+
+    registered_accounts: int = 0
+    guest_workspaces: int = 0
+    saved_project_notebooks: int = 0
+    coverage: str = ""
+
+
+class HomeSinceLastVisit(BaseModel):
+    """Distinct event counts observed since this staff member's previous visit.
+
+    ``since`` is the server timestamp recorded on the previous visit's last
+    successful Home read and ``until`` is this response's ``generated_at``. The
+    window is half-open, so a row stamped exactly at ``since`` belongs to the
+    previous visit. Counts have four different units and are never summed; they
+    carry no owner, notebook or account identifier.
+    """
+
+    since: str
+    until: str
+    new_registered_accounts: int = 0
+    new_guest_workspaces: int = 0
+    registered_project_contributors: int = 0
+    guest_project_contributors: int = 0
+    project_turns_without_timestamp: int = 0
+    coverage: str = ""
 
 
 class StudentListItem(BaseModel):
@@ -65,6 +126,9 @@ class OverviewResponse(BaseModel):
     attention_students: list[StudentListItem] = Field(default_factory=list)
     attention_students_count: int = 0
     summary: str
+    visit_comparison: HomeVisitComparison | None = None
+    populations: HomePopulations | None = None
+    since_last_visit: HomeSinceLastVisit | None = None
 
 
 class StudentsResponse(BaseModel):
@@ -72,6 +136,100 @@ class StudentsResponse(BaseModel):
 
     students: list[StudentListItem] = Field(default_factory=list)
     total: int = 0
+
+
+class ContributorWeek(BaseModel):
+    """Distinct eligible registered contributors in one complete Singapore week."""
+
+    week_start: str
+    week_end: str
+    distinct_contributors: int
+    saved_contributions: int
+
+
+class CurrentPartialWeek(BaseModel):
+    """Current, incomplete week reported separately from completed weeks."""
+
+    week_start: str
+    distinct_contributors: int
+    saved_contributions: int
+
+
+class PromptIntentWeek(BaseModel):
+    """Saved student turns by stored intent in one complete Singapore week."""
+
+    week_start: str
+    week_end: str
+    counts: dict[str, int]
+    total: int
+
+
+class WeeklyPromptIntents(BaseModel):
+    """Identity-free weekly prompt counts by stored intent, with an unknown bucket."""
+
+    unit: str
+    timezone: str
+    intents: list[str] = Field(default_factory=list)
+    weeks: list[PromptIntentWeek] = Field(default_factory=list)
+    coverage: str
+
+
+class ContributorActivityResponse(BaseModel):
+    """Identity-free four-week activity aggregate with an explicit coverage note."""
+
+    generated_at: str
+    timezone: str
+    weeks: list[ContributorWeek] = Field(default_factory=list)
+    current_partial_week: CurrentPartialWeek
+    contributions_without_timestamp: int = 0
+    prompt_intents: WeeklyPromptIntents
+    coverage: str
+
+
+class FollowUpReason(BaseModel):
+    """One factual, observable reason for staff follow-up."""
+
+    code: str
+    reason: str
+
+
+class FollowUpRow(BaseModel):
+    """Authorised named follow-up row; staff-only and audited on read."""
+
+    id: str
+    name: str
+    last_saved_contribution: str | None = None
+    days_since_saved: int = 0
+    latest_project: str | None = None
+    reasons: list[FollowUpReason] = Field(default_factory=list)
+
+
+class FollowUpResponse(BaseModel):
+    """Named follow-up worklist limited to previously active registered accounts."""
+
+    generated_at: str
+    threshold_days: int
+    rows: list[FollowUpRow] = Field(default_factory=list)
+
+
+class ProjectRow(BaseModel):
+    """One confirmed project unit (notebook) with saved eligible student work."""
+
+    notebook_id: str
+    title: str
+    current_stage: str
+    last_saved_contribution: str | None = None
+    owner_student_id: str
+
+
+class ProjectsResponse(BaseModel):
+    """Bounded, searchable staff browse of distinct projects."""
+
+    rows: list[ProjectRow] = Field(default_factory=list)
+    total: int = 0
+    page: int = 1
+    page_size: int = 25
+    page_count: int = 1
 
 
 class StudentDetailResponse(BaseModel):

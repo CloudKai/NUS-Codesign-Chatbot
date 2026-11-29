@@ -540,6 +540,73 @@ def test_professor_read_fails_closed_when_access_audit_fails(tmp_path, monkeypat
     }
 
 
+def test_published_aggregate_reads_audit_before_returning_and_stay_uncached(tmp_path, monkeypatch):
+    """Both remaining published reads write an attributable audit and no-store."""
+    bootstrap, _professor, _student_id, oidc = _setup(tmp_path)
+    monkeypatch.setattr(settings, "auth_cookie_secure", False)
+    client = TestClient(create_app(bootstrap, oidc_client=oidc))
+    cookies = {settings.cognito_id_token_cookie_name: oidc.add("prof")}
+    headers = {"x-request-id": "published-read-1"}
+    requests = (
+        (
+            "/api/v1/professor/critical-thinking",
+            "professor.critical_thinking",
+            "aggregate_critical_thinking",
+        ),
+        (
+            "/api/v1/professor/research/summary",
+            "professor.research_summary",
+            "aggregate_research",
+        ),
+    )
+    for path, _action, _scope in requests:
+        response = client.get(path, cookies=cookies, headers=headers)
+        assert response.status_code == 200, path
+        assert response.headers["cache-control"] == "no-store", path
+
+    with bootstrap._connect() as connection:  # noqa: SLF001 - audit assertion
+        rows = connection.execute(
+            "SELECT action, scope, actor_user_id, request_id "
+            "FROM research_access_events ORDER BY created_at, id"
+        ).fetchall()
+    assert [(row["action"], row["scope"]) for row in rows] == [
+        (action, scope) for _path, action, scope in requests
+    ]
+    assert all(row["actor_user_id"] for row in rows)
+    assert all(row["request_id"] == "published-read-1" for row in rows)
+
+
+def test_published_aggregate_reads_fail_closed_without_their_audit(tmp_path, monkeypatch):
+    """An audit insert failure stops both routes before any aggregate is loaded."""
+    from backend.professor_analytics.research import ProfessorResearchService
+
+    bootstrap, _professor, _student_id, oidc = _setup(tmp_path)
+    monkeypatch.setattr(settings, "auth_cookie_secure", False)
+
+    def fail_audit(_value):
+        raise RuntimeError("audit database unavailable")
+
+    def forbidden_read(*_args, **_kwargs):
+        raise AssertionError("published aggregate read occurred before audit")
+
+    monkeypatch.setattr(StudentStore, "record_research_access_event", fail_audit)
+    monkeypatch.setattr(ProfessorAnalyticsRepository, "load_class_rows", forbidden_read)
+    monkeypatch.setattr(ProfessorResearchService, "summary", forbidden_read)
+    client = TestClient(create_app(bootstrap, oidc_client=oidc))
+    cookies = {settings.cognito_id_token_cookie_name: oidc.add("prof")}
+
+    for path in (
+        "/api/v1/professor/critical-thinking",
+        "/api/v1/professor/research/summary",
+    ):
+        response = client.get(path, cookies=cookies)
+        assert response.status_code == 503, path
+        assert response.json() == {
+            "detail": "Professor analytics is temporarily unavailable"
+        }, path
+        assert response.headers["cache-control"] == "no-store", path
+
+
 def test_selected_student_detail_uses_scoped_rows_and_compact_benchmark(tmp_path):
     """Detail does not rebuild detailed notebook rows for the whole class."""
     bootstrap, _professor, student_id, _oidc = _setup(tmp_path)
@@ -1452,3 +1519,144 @@ def test_professor_tab_routes_record_audit_actions(tmp_path, monkeypatch):
             "SELECT action FROM research_access_events ORDER BY created_at, id"
         ).fetchall()
     assert [row["action"] for row in rows][-4:] == [action for _, action in requests]
+
+
+def _assert_home_visit_comparison(value: object) -> None:
+    """Reject identity or transcript fields in the Home visit comparison."""
+    from backend.professor_analytics.visits import HOME_VISIT_UNIT
+
+    assert isinstance(value, dict)
+    assert set(value) == {"unit", "first_visit", "previous_captured_at", "changes"}
+    assert value["unit"] == HOME_VISIT_UNIT == "workspace accounts"
+    assert isinstance(value["first_visit"], bool)
+    assert isinstance(value["changes"], list)
+
+
+PILOT_SURFACE = {"X-Staff-Surface": "lecturer"}
+
+
+def test_overview_outside_the_pilot_surface_writes_no_visit(tmp_path, monkeypatch):
+    """A Streamlit or direct read returns aggregates and never records a visit."""
+    from backend.professor_analytics.visits import home_visit_key
+
+    bootstrap, professor, _student, oidc = _setup(tmp_path)
+    monkeypatch.setattr(settings, "auth_cookie_secure", False)
+    client = TestClient(create_app(bootstrap, oidc_client=oidc))
+    cookies = {settings.cognito_id_token_cookie_name: oidc.add("prof")}
+
+    # No header (Streamlit's loopback call) and a viewer-supplied value both
+    # take the ordinary read; only the trusted edge value below records a visit.
+    for headers in ({}, {"X-Staff-Surface": "streamlit"}):
+        response = client.get("/api/v1/professor/overview", cookies=cookies, headers=headers)
+        assert response.status_code == 200
+        assert response.json()["visit_comparison"] is None
+        assert response.json()["since_last_visit"] is None
+        assert response.json()["populations"] is not None
+    assert bootstrap.get_system_metadata(home_visit_key(professor["id"])) is None
+
+
+def test_home_visit_first_read_has_no_invented_baseline(tmp_path, monkeypatch):
+    """A staff member's first Home read reports the current counts only.
+
+    Refresh in the same visit must reuse that visit's boundary rather than
+    inventing a previous snapshot from the request that just happened.
+    """
+    bootstrap, _professor, _student, oidc = _setup(tmp_path)
+    monkeypatch.setattr(settings, "auth_cookie_secure", False)
+    client = TestClient(create_app(bootstrap, oidc_client=oidc))
+    cookies = {settings.cognito_id_token_cookie_name: oidc.add("prof")}
+
+    response = client.get("/api/v1/professor/overview", cookies=cookies, headers=PILOT_SURFACE)
+    assert response.status_code == 200
+    comparison = response.json()["visit_comparison"]
+    _assert_home_visit_comparison(comparison)
+    assert comparison["first_visit"] is True
+    assert comparison["previous_captured_at"] is None
+    assert comparison["changes"] == []
+
+    refreshed = client.get("/api/v1/professor/overview", cookies=cookies, headers=PILOT_SURFACE)
+    assert refreshed.status_code == 200
+    assert refreshed.json()["visit_comparison"] == comparison
+
+    restarted = TestClient(create_app(bootstrap, oidc_client=oidc))
+    after_restart = restarted.get(
+        "/api/v1/professor/overview", cookies=cookies, headers=PILOT_SURFACE
+    )
+    assert after_restart.status_code == 200
+    assert after_restart.json()["visit_comparison"] == comparison
+
+
+def test_home_visit_compares_with_previous_visit_already_on_record(tmp_path, monkeypatch):
+    """A returning staff read reports exact account-count deltas, not transitions."""
+    from backend.professor_analytics.visits import home_visit_key
+
+    bootstrap, professor, _student, oidc = _setup(tmp_path)
+    monkeypatch.setattr(settings, "auth_cookie_secure", False)
+    client = TestClient(create_app(bootstrap, oidc_client=oidc))
+    cookies = {settings.cognito_id_token_cookie_name: oidc.add("prof")}
+
+    first = client.get(
+        "/api/v1/professor/overview", cookies=cookies, headers=PILOT_SURFACE
+    ).json()
+    assert first["visit_comparison"]["first_visit"] is True
+    recorded = {row["stage"]: row["count"] for row in first["stage_distribution"]}
+
+    # The store says the previous visit ended two days ago. Backdating the
+    # persisted boundary is fixture setup, not a client-supplied time.
+    key = home_visit_key(professor["id"])
+    stored = bootstrap.get_system_metadata(key)
+    assert stored is not None
+    previous_seen = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+    bootstrap.set_system_metadata(key, {**stored, "last_seen_at": previous_seen})
+    _seed_student_activity(bootstrap, sub="student-b", now=datetime.now(timezone.utc), messages=1)
+
+    response = client.get(
+        "/api/v1/professor/overview", cookies=cookies, headers=PILOT_SURFACE
+    )
+    assert response.status_code == 200
+    body = response.json()
+    comparison = body["visit_comparison"]
+    _assert_home_visit_comparison(comparison)
+    assert comparison["first_visit"] is False
+    assert comparison["previous_captured_at"] == previous_seen
+
+    now_counts = {row["stage"]: row["count"] for row in body["stage_distribution"]}
+    assert now_counts["Problem identification"] == recorded["Problem identification"] + 1
+    assert [(row["stage"], row["previous"], row["current"], row["delta"]) for row in comparison["changes"]] == [
+        (
+            stage,
+            recorded[stage],
+            now_counts[stage],
+            now_counts[stage] - recorded[stage],
+        )
+        for stage in now_counts
+    ]
+    # Same unit on both sides: workspace accounts, so the rows still sum to
+    # the roster size rather than to a project or notebook count.
+    assert sum(row["current"] for row in comparison["changes"]) == body["students"]
+
+
+def test_home_visit_baseline_is_scoped_to_the_staff_account(tmp_path, monkeypatch):
+    """One staff member's visit history never becomes another's baseline."""
+    bootstrap, professor, _student, oidc = _setup(tmp_path)
+    other = _seed_user(bootstrap, "prof-two", "lecturer")
+    monkeypatch.setattr(settings, "auth_cookie_secure", False)
+    client = TestClient(create_app(bootstrap, oidc_client=oidc))
+
+    first_cookies = {settings.cognito_id_token_cookie_name: oidc.add("prof")}
+    assert client.get(
+        "/api/v1/professor/overview", cookies=first_cookies, headers=PILOT_SURFACE
+    ).json()["visit_comparison"]["first_visit"] is True
+
+    from backend.professor_analytics.visits import home_visit_key
+
+    assert bootstrap.get_system_metadata(home_visit_key(professor["id"])) is not None
+    assert bootstrap.get_system_metadata(home_visit_key(other["id"])) is None
+
+    second_cookies = {settings.cognito_id_token_cookie_name: oidc.add("prof-two")}
+    other_response = client.get(
+        "/api/v1/professor/overview", cookies=second_cookies, headers=PILOT_SURFACE
+    )
+    assert other_response.status_code == 200
+    assert other_response.json()["visit_comparison"]["first_visit"] is True
+    assert bootstrap.get_system_metadata(home_visit_key(other["id"])) is not None

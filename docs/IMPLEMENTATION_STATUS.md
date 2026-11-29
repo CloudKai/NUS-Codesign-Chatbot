@@ -2,6 +2,59 @@
 
 ## Current status
 
+### Lecturer `/lecturer/` pilot release delta prepared on `ba21e80` (2026-11-29)
+
+A clean worktree at `~/.hermes/worktrees/codesign-lecturer-pilot`
+(branch `feature/lecturer-pilot-release`) holds the small release delta on
+`origin/improvements/Context-window` at `ba21e80`. The production image tag reads
+as `cde2300-chatbot:ba21e80`; it is **tentative** because `APP_GIT_SHA` and image
+revision labels were not readable, so commit↔image is unconfirmed. Uncommitted,
+not pushed, not deployed.
+
+The delta adds only the staff pilot: `backend/http/lecturer_pilot.py`,
+`backend/http/app.py` (staff-access gate, `overview_for_visit` behind the
+trusted `X-Staff-Surface` edge signal, three read routes, audit + `no-store` on
+`critical-thinking`/`research/summary`, mount call),
+`backend/professor_analytics/{models,repository,service}` plus four new
+projection modules, the isolated `frontend/staff` tree with
+`vite.staff-pilot.config.ts`/`tsconfig.staff.json`/`vitest.staff.config.ts`,
+`build:lecturer`, the two Dockerfile lines, and the finite
+`deploy/lecturer-pilot/Caddyfile` (release edge plus one removable block).
+Student assets/routes, `compose.prod.yaml`, model/runtime config and the
+existing Streamlit surface are untouched.
+
+Verified locally: `tests/http`, `test_deployment_config`, `architecture_contracts`
+and `test_professor_contributors` pass except the pre-existing,
+environment-dependent `test_busy_waiter_does_not_strand_the_next_answer`, which
+also fails on pristine `ba21e80`. Staff Vitest 8 files / 90 tests pass; pilot
+edge, mount, gate and contributor suites pass; `npm run build:lecturer` and the
+student `npm run build` succeed; `compileall` clean; `docker build --check`
+clean. A real Caddy + uvicorn + Chromium pass proves anonymous `401`, student
+`403`, lecturer shell `200` with `no-store`, hashed JS/CSS `immutable`, missing
+asset/gate/writes/export/drill-down `404`, and `/pilot/`, `/streamlit/`, reader
+routes preserved; staff reads answer `no-store` through the edge. No live data,
+cloud call, commit, push or deploy.
+
+Re-review gates closed in this delta: (1) `critical-thinking` and
+`research/summary` now audit before reading and fail closed `503` + `no-store`
+when the audit cannot commit (`tests/http/test_professor_analytics.py`); (2) the
+Home visit record is written only when the edge-proxied read carries the
+overwritten `X-Staff-Surface: lecturer` header, so Streamlit's loopback overview
+never moves the pilot baseline and refresh/second-tab keep it
+(unit + real-Caddy browser pass); (3) `mock-ci.yml` runs
+`npm run build:lecturer` before the mock pytest suite so the mount tests exercise
+the bundle instead of skipping; (4) `.dockerignore` excludes
+`frontend/staff/node_modules/` and `frontend/staff/dist-*/`; and the release doc
+now keeps CloudFront `CachingDisabled`, allowing only a successful immutable
+asset in the browser with every refusal `no-store`. Evidence after the final
+edits: focused pytest `109 passed`; full mock suite `3521 passed`, exit `0`;
+staff Vitest `90 passed`; `compileall` clean; Ruff clean on the touched Python
+files; `docker build --check` reports no warnings; real Caddy validates and
+adapts with exactly one `X-Staff-Surface`; the browser pass exits `0` with
+anonymous `401`, student `403`, lecturer `200`, the visit split and both new
+published reads `no-store`. Next exact action: parent review of the delta, then
+confirm `APP_GIT_SHA`/image digest before any release decision.
+
 ### Integrated — both targeted review fixes carried into `improvements/Context-window` (2026-11-27)
 
 The Improve review fixes (`ade0abd`) and the context review fixes (`106256d`) are

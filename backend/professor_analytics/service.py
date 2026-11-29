@@ -15,6 +15,7 @@ from .models import (
     ConversationTranscriptResponse,
     CriticalThinkingResponse,
     EngagementResponse,
+    HomePopulations,
     NotebookWorkspaceResponse,
     OverviewResponse,
     ProfessorJourneyProjection,
@@ -36,6 +37,16 @@ from .models import (
 )
 from .repository import ProfessorAnalyticsRepository
 from .guest_identity import project_student_identity
+from .contributors import follow_up_rows, project_page, weekly_contributor_series
+from .home_populations import population_counts
+from .visits import advance_home_visit, stage_counts
+from .models import (
+    ContributorActivityResponse,
+    FollowUpResponse,
+    HomeSinceLastVisit,
+    ProjectsResponse,
+)
+from .since_visit import since_visit_counts
 
 STAGES = (
     "problem_identification",
@@ -205,6 +216,103 @@ class ProfessorAnalyticsService:
             attention_students=attention[:8],
             attention_students_count=len(attention),
             summary=self._summary(students.values(), profile, attention),
+        )
+
+    def overview_for_visit(self, staff_user_id: str) -> OverviewResponse:
+        """Return the Home snapshot plus this staff member's visit comparison.
+
+        The comparison uses the same ``stage_distribution`` projection the
+        response already returns, so both sides are counts of workspace
+        accounts (one latest notebook each), never a second project count.
+        ``since_last_visit`` is an event window anchored to the previous
+        visit's recorded server cutoff: it is absent on a first visit, when the
+        record is damaged, or when the clock makes the window unusable. The
+        visit record is persisted only after both projections are built.
+
+        Args:
+            staff_user_id: Internal id of the authenticated staff account, or an
+                empty string when the read did not come from the pilot surface.
+                Only the React pilot marks its Home read; a Streamlit or direct
+                read gets the same aggregate snapshot with no visit comparison
+                and never writes a visit record.
+
+        Returns:
+            The overview response with ``populations``, plus
+            ``visit_comparison`` and, when a cutoff exists,
+            ``since_last_visit`` only for a pilot visit read.
+        """
+        response = self.overview()
+        rows = self._repository.load_class_rows(include_intent_metadata=True)
+        populations = HomePopulations(**population_counts(rows))
+        if not str(staff_user_id or "").strip():
+            return response.model_copy(update={"populations": populations})
+        state, comparison = advance_home_visit(
+            self._repository.load_home_visit(staff_user_id),
+            stage_counts(response.stage_distribution),
+            now=self._now,
+        )
+        since_last_visit = None
+        if not comparison.first_visit and comparison.previous_captured_at:
+            counts = since_visit_counts(
+                rows,
+                since=comparison.previous_captured_at,
+                until=self._now,
+            )
+            if counts is not None:
+                since_last_visit = HomeSinceLastVisit(**counts)
+        self._repository.save_home_visit(staff_user_id, state.as_dict())
+        return response.model_copy(
+            update={
+                "visit_comparison": comparison,
+                "populations": populations,
+                "since_last_visit": since_last_visit,
+            }
+        )
+
+    def home_populations(self) -> HomePopulations:
+        """Return the three separate Home populations from one row snapshot.
+
+        The counts never mix: a registered account is not a contributor, a guest
+        workspace is not a person, and saved project work counts registered
+        notebooks with stored non-lecture-help student turns only.
+
+        Returns:
+            Counts plus the visible coverage definition, and no identifiers.
+        """
+        rows = self._repository.load_class_rows(include_intent_metadata=True)
+        return HomePopulations(**population_counts(rows))
+
+    def contributor_activity(self) -> ContributorActivityResponse:
+        """Return identity-free four-week registered contributor counts.
+
+        Uses the existing bounded active-branch class-row query; no transcript
+        text, titles, identities, or guest joins leave this projection. Stored
+        intent metadata is projected only to bucket saved student turns; the
+        metadata string itself never leaves the aggregate.
+        """
+        rows = self._repository.load_class_rows(include_intent_metadata=True)
+        return ContributorActivityResponse(
+            **weekly_contributor_series(rows, now=self._now)
+        )
+
+    def follow_up(self) -> FollowUpResponse:
+        """Return named follow-up rows for previously active registered accounts."""
+        rows = self._repository.load_class_rows()
+        return FollowUpResponse(
+            **follow_up_rows(
+                rows,
+                now=self._now,
+                inactive_days=self._rules.inactive_days,
+            )
+        )
+
+    def projects(
+        self, *, search: str = "", page: int = 1, page_size: int = 25
+    ) -> ProjectsResponse:
+        """Return one row per confirmed project (notebook) with saved work."""
+        rows = self._repository.load_class_rows(include_intent_metadata=True)
+        return ProjectsResponse(
+            **project_page(rows, search=search, page=page, page_size=page_size)
         )
 
     def students(
