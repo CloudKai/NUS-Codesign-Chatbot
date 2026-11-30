@@ -17,21 +17,28 @@ interface SectionStatusProps {
   hidden: boolean;
   state: StaffSections[ViewId] | undefined;
   onRetry: () => void;
+  inline?: boolean;
 }
 
 const actionClass =
   'inline-flex items-center rounded-[7px] border border-line bg-surface px-2.5 py-[6px] text-[12.5px] font-[550] text-ink hover:bg-tint';
 
-export function SectionStatus({ id, hidden, state, onRetry }: SectionStatusProps) {
-  const meta = SECTION_META[id];
+export function SectionStatus({ id, hidden, state, onRetry, inline = false }: SectionStatusProps) {
+  return inline ? <SectionStatusContent id={id} state={state} onRetry={onRetry} /> : (
+    <Panel id={id} title={SECTION_META[id].title} subtitle={SECTION_META[id].subtitle} hidden={hidden}>
+      <SectionStatusContent id={id} state={state} onRetry={onRetry} />
+    </Panel>
+  );
+}
 
+function SectionStatusContent({ id, state, onRetry }: Pick<SectionStatusProps, 'id' | 'state' | 'onRetry'>) {
   if (!state || state.status === 'loading') {
     return (
-      <Panel id={id} title={meta.title} subtitle={meta.subtitle} hidden={hidden}>
+      <>
         <p role="status" aria-live="polite" className="text-[13px] text-ink-2">
-          Loading staff data…
+          {id === 'projects' ? 'Loading projects…' : 'Loading staff data…'}
         </p>
-      </Panel>
+      </>
     );
   }
 
@@ -42,7 +49,7 @@ export function SectionStatus({ id, hidden, state, onRetry }: SectionStatusProps
 
   if (kind === 'unauthorized') {
     return (
-      <Panel id={id} title={meta.title} subtitle={meta.subtitle} hidden={hidden}>
+      <>
         <StatusBody
           heading="Session ended"
           detail="Your staff session is no longer valid. Sign in again to load this view."
@@ -52,13 +59,13 @@ export function SectionStatus({ id, hidden, state, onRetry }: SectionStatusProps
             Sign in
           </a>
         </StatusBody>
-      </Panel>
+      </>
     );
   }
 
   if (kind === 'forbidden') {
     return (
-      <Panel id={id} title={meta.title} subtitle={meta.subtitle} hidden={hidden}>
+      <>
         <StatusBody
           heading="Staff access required"
           detail="This account is not a lecturer or admin account, so the staff API refuses the read."
@@ -68,13 +75,13 @@ export function SectionStatus({ id, hidden, state, onRetry }: SectionStatusProps
             Sign out
           </a>
         </StatusBody>
-      </Panel>
+      </>
     );
   }
 
   if (kind === 'unavailable') {
     return (
-      <Panel id={id} title={meta.title} subtitle={meta.subtitle} hidden={hidden}>
+      <>
         <StatusBody
           heading="Staff data is temporarily unavailable"
           detail={error?.message ?? 'The staff API could not complete the read.'}
@@ -82,12 +89,12 @@ export function SectionStatus({ id, hidden, state, onRetry }: SectionStatusProps
         >
           <RetryButton onRetry={onRetry} />
         </StatusBody>
-      </Panel>
+      </>
     );
   }
 
   return (
-    <Panel id={id} title={meta.title} subtitle={meta.subtitle} hidden={hidden}>
+    <>
       <StatusBody
         heading="Staff data could not be loaded"
         detail={
@@ -99,7 +106,7 @@ export function SectionStatus({ id, hidden, state, onRetry }: SectionStatusProps
       >
         <RetryButton onRetry={onRetry} />
       </StatusBody>
-    </Panel>
+    </>
   );
 }
 

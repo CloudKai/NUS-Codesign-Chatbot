@@ -1,0 +1,457 @@
+/*
+ * Styles for the read-only lecturer chat reader and its two overlays.
+ *
+ * Loaded by LecturerChatReader only. Colours come from the existing staff
+ * tokens so both themes stay in step. The transcript is a plain vertical
+ * story: learner turns on the surface, coach turns in a quiet tint, 5px
+ * inside tightly related text and wider separation between turns.
+ */
+
+.lcr {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lcr-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lcr-head-main {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.lcr-owner {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.lcr-tag {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+}
+
+.lcr-tag--guest {
+  background: var(--line-soft);
+  color: var(--ink-2);
+}
+
+.lcr-owner-name {
+  overflow-wrap: anywhere;
+}
+
+.lcr-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.lcr-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.lcr-context-item strong {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.lcr-actions {
+  display: flex;
+  gap: 5px;
+}
+
+.lcr-action,
+.lcr-secondary,
+.lcr-link {
+  font: inherit;
+  cursor: pointer;
+}
+
+.lcr-action {
+  padding: 5px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lcr-action:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.lcr-action[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+}
+
+.lcr-secondary {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.lcr-secondary:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.lcr-secondary:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.lcr-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+  color: var(--accent-ink);
+  text-decoration: underline;
+}
+
+.lcr-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.lcr-earlier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+}
+
+.lcr-older-error {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.lcr-status {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.lcr-status--error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  color: var(--ink-2);
+}
+
+.lcr-empty {
+  margin: 0;
+  padding: 12px 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.lcr-transcript {
+  max-height: clamp(320px, 62vh, 760px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--surface);
+}
+
+.lcr-transcript:focus-visible,
+.lcr-action:focus-visible,
+.lcr-secondary:focus-visible,
+.lcr-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.lcr-turns {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lcr-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.lcr-turn--coach {
+  background: var(--line-soft);
+}
+
+.lcr-turn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 10px;
+  margin: 0;
+}
+
+.lcr-role {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.lcr-time {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.lcr-content {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lcr-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lcr-attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 10px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.lcr-attachment-name {
+  font-weight: 600;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.lcr-attachment-meta {
+  color: var(--ink-3);
+}
+
+.lcr-no-reply {
+  margin: 0;
+  font-size: 11.5px;
+  font-style: italic;
+  color: var(--ink-3);
+}
+
+/* Overlays: desktop side panel, mobile bottom sheet. The transcript stays mounted. */
+
+.lcr-overlay-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+  background: transparent;
+}
+
+.lcr-overlay-scrim--sheet {
+  align-items: flex-end;
+  justify-content: stretch;
+  pointer-events: auto;
+  background: rgb(0 0 0 / 32%);
+}
+
+.lcr-overlay {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  max-height: 100%;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: -12px 0 32px rgb(15 22 36 / 12%);
+  outline: none;
+}
+
+.lcr-overlay[data-variant='sheet'] {
+  width: 100%;
+  max-height: 78vh;
+  border-left: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -12px 32px rgb(15 22 36 / 18%);
+}
+
+.lcr-overlay-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lcr-overlay-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.lcr-overlay-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.lcr-scope {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.lcr-scope-note {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.lcr-review {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lcr-review-group,
+.lcr-review-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lcr-review-stage {
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.lcr-review-heading {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.lcr-review-subheading {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.lcr-review-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lcr-review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .lcr-overlay-scrim {
+    align-items: flex-end;
+    justify-content: stretch;
+    pointer-events: auto;
+    background: rgb(0 0 0 / 32%);
+  }
+
+  .lcr-overlay {
+    width: 100%;
+    max-height: 78vh;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -12px 32px rgb(15 22 36 / 18%);
+  }
+
+  .lcr-header {
+    align-items: flex-start;
+  }
+
+  .lcr-actions {
+    width: 100%;
+  }
+}

@@ -17,9 +17,12 @@ from backend.professor_analytics.contributors import (
     SG_TIMEZONE,
     UNKNOWN_PROMPT_INTENT,
     follow_up_rows,
+    project_owner_counts,
     project_page,
     weekly_contributor_series,
 )
+from backend.professor_analytics.guest_identity import guest_public_id
+from backend.professor_analytics.home_populations import population_counts
 
 NOW = datetime(2026, 3, 18, 4, 0, tzinfo=timezone.utc)  # Wed 12:00 Asia/Singapore
 
@@ -174,6 +177,8 @@ def test_projects_one_row_per_notebook_with_owner_scoped_pagination():
         "current_stage": "Concept generation",
         "last_saved_contribution": "2026-03-12T02:00:00+00:00",
         "owner_student_id": "u1",
+        "owner_name": "Row One",
+        "owner_type": "student",
     }
     second = project_page(rows, search="", page=2, page_size=1)["rows"][0]
     assert second["current_stage"] == "Unknown"
@@ -282,16 +287,123 @@ def test_prompt_counts_use_the_same_complete_singapore_week_boundary():
     assert [week["total"] for week in empty["weeks"]] == [0, 0, 0, 0]
 
 
-def test_guest_only_project_is_excluded_from_the_project_table():
-    """A guest-owned notebook is not a project in v1, matching contributor rules."""
+def test_guest_only_project_is_included_under_the_stable_pseudonym():
+    """Guest-owned notebooks are real project work and stay pseudonymous."""
+    raw_identifier = "guest:9f2c7c4e-1d3a-4b6e-8c5f-7a1b2c3d4e5f"
     rows = [
-        _row(user_id="g1", identifier="guest:abc", cognito_sub=None,
-             notebook_id="guest-n1", title="Guest scratch"),
+        _row(user_id="g1", identifier=raw_identifier, cognito_sub=None,
+             notebook_id="guest-n1", title="Guest scratch",
+             created_at="2026-03-12T02:00:00+00:00"),
         _row(notebook_id="p1", title="Registered project"),
     ]
     page = project_page(rows, search="", page=1)
-    assert [row["notebook_id"] for row in page["rows"]] == ["p1"]
-    assert page["total"] == 1
+    assert page["total"] == 2
+    guest_row = next(row for row in page["rows"] if row["notebook_id"] == "guest-n1")
+    public_id = guest_public_id("g1")
+    assert guest_row["owner_student_id"] == public_id
+    assert guest_row["owner_type"] == "guest"
+    assert guest_row["owner_name"] == f"Guest {public_id.removeprefix('guest_')[-10:].upper()}"
+    serialized = json.dumps(page)
+    assert raw_identifier not in serialized
+    assert "g1" not in serialized
+    registered_row = next(row for row in page["rows"] if row["notebook_id"] == "p1")
+    assert registered_row["owner_type"] == "student"
+    assert registered_row["owner_student_id"] == "u1"
+    assert registered_row["owner_name"] == "Row One"
+
+
+def test_owner_filter_is_exact_and_applied_before_paging():
+    """The owner filter uses the public identity, not the display name, and runs
+    before ordering and slicing so `total` is the full filtered count."""
+    rows = [
+        _row(user_id="u1", notebook_id="n1", message_id="m1",
+             created_at="2026-03-01T02:00:00+00:00"),
+        _row(user_id="u1", notebook_id="n2", message_id="m2",
+             created_at="2026-03-12T02:00:00+00:00"),
+        _row(user_id="u1", notebook_id="n3", message_id="m3",
+             created_at="2026-03-11T02:00:00+00:00"),
+        # Same display name, different public identity.
+        _row(user_id="u2", identifier="cognito:u2", cognito_sub="sub-u2",
+             display_name="Row One", notebook_id="n4", message_id="m4",
+             created_at="2026-03-13T02:00:00+00:00"),
+        _row(user_id="u3", identifier="cognito:u3", cognito_sub="sub-u3",
+             display_name="Row One", notebook_id="qa", message_id="m5",
+             created_at="2026-03-13T03:00:00+00:00",
+             metadata={"interaction_intent": "lecture_help"}),
+    ]
+    unfiltered = project_page(rows, page=1, page_size=25)
+    assert unfiltered["total"] == 4
+    assert unfiltered["rows"][0]["notebook_id"] == "n4"
+
+    page_one = project_page(rows, owner_id="u1", page=1, page_size=1)
+    assert page_one["total"] == 3
+    assert page_one["page_count"] == 3
+    assert [row["notebook_id"] for row in page_one["rows"]] == ["n2"]
+    assert [row["notebook_id"] for row in project_page(
+        rows, owner_id="u1", page=2, page_size=1)["rows"]] == ["n3"]
+    assert [row["notebook_id"] for row in project_page(
+        rows, owner_id="u1", page=3, page_size=1)["rows"]] == ["n1"]
+
+    empty = project_page(rows, owner_id="no-such-owner", page=1)
+    assert empty["rows"] == []
+    assert empty["total"] == 0
+    assert empty["page"] == 1
+    assert empty["page_count"] == 1
+    # A display name is never an owner id.
+    assert project_page(rows, owner_id="Row One", page=1)["total"] == 0
+
+    counts = project_owner_counts(rows)
+    assert counts["u1"] == page_one["total"] == 3
+    assert counts["u2"] == 1
+    assert counts.get("u3", 0) == 0
+
+
+def test_project_page_orders_the_whole_set_before_slicing():
+    """Newest saved contribution first, missing timestamps last, stable ties."""
+    rows = [
+        _row(notebook_id="n-old", title="Old", message_id="m1",
+             created_at="2026-03-01T02:00:00+00:00"),
+        _row(notebook_id="n-new", title="New", message_id="m2",
+             created_at="2026-03-13T02:00:00+00:00"),
+        _row(notebook_id="n-none", title="No clock", message_id="m3",
+             created_at=None),
+        _row(notebook_id="n-tie-b", title="Beta", message_id="m4",
+             created_at="2026-03-10T02:00:00+00:00"),
+        _row(notebook_id="n-tie-a", title="Alpha", message_id="m5",
+             created_at="2026-03-10T02:00:00+00:00"),
+    ]
+    order = [
+        row["notebook_id"]
+        for page_number in (1, 2, 3)
+        for row in project_page(rows, page=page_number, page_size=2)["rows"]
+    ]
+    assert order == ["n-new", "n-tie-a", "n-tie-b", "n-old", "n-none"]
+    assert project_page(rows, page=1, page_size=2) == project_page(
+        rows, page=1, page_size=2
+    )
+
+
+def test_home_project_population_includes_guests_without_counting_people():
+    """Home's saved-project total is the same set as the unfiltered project page."""
+    rows = [
+        _row(user_id="u1", notebook_id="n1", message_id="m1"),
+        # A registered account with no notebook is still an account, not a project.
+        _row(user_id="u2", identifier="cognito:u2", cognito_sub="sub-u2",
+             notebook_id="", message_id=""),
+        _row(user_id="g1", identifier="guest:abc", cognito_sub=None,
+             notebook_id="gn1", message_id="m2"),
+        _row(user_id="g2", identifier="guest:def", cognito_sub=None,
+             notebook_id="gn2", message_id="m3",
+             metadata={"interaction_intent": "lecture_help"}),
+    ]
+    populations = population_counts(rows)
+    assert populations["registered_accounts"] == 2
+    assert populations["guest_workspaces"] == 2
+    assert populations["saved_project_notebooks"] == project_page(rows)["total"] == 2
+    coverage = populations["coverage"].lower()
+    assert "guest" in coverage
+    assert "not a total" in coverage
+    assert "unknown" in coverage
 
 
 def test_general_qa_only_notebook_is_not_a_project():

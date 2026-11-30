@@ -97,12 +97,157 @@ export const LIVE_PROJECTS = {
       current_stage: 'Concept generation',
       last_saved_contribution: '2026-11-01T03:00:00+00:00',
       owner_student_id: 'live-s1',
+      owner_name: 'Live Learner One',
+      owner_type: 'student',
     },
   ],
   total: 1,
   page: 1,
   page_size: 25,
   page_count: 1,
+};
+
+export const LIVE_CHAT_CATALOG = {
+  rows: [
+    {
+      id: 'live-n1',
+      kind: 'notebook',
+      title: 'Live project',
+      owner_id: 'live-s1',
+      owner_name: 'Live Learner One',
+      owner_type: 'student',
+      last_active: '2026-11-17T01:00:00+00:00',
+      chat_count: 2,
+      current_stage: null,
+    },
+    {
+      id: 'live-c2',
+      kind: 'standalone',
+      title: 'Bus stop pilot',
+      owner_id: 'guest_0123456789abcdef0123',
+      owner_name: 'Guest 0123',
+      owner_type: 'guest',
+      last_active: null,
+      chat_count: 1,
+      current_stage: 'Problem identification',
+    },
+  ],
+  total: 2,
+  page: 1,
+  page_size: 25,
+  page_count: 1,
+};
+
+export const LIVE_NOTEBOOK_CHATS = {
+  rows: [
+    {
+      id: 'live-c1',
+      title: 'Clinic calm',
+      current_stage: 'Concept generation',
+      last_active: '2026-11-17T01:00:00+00:00',
+      is_original: false,
+    },
+    {
+      id: 'live-n1',
+      title: 'Original chat',
+      current_stage: 'Design specification',
+      last_active: '2026-11-16T02:00:00+00:00',
+      is_original: true,
+    },
+  ],
+  total: 2,
+  page: 1,
+  page_size: 25,
+  page_count: 1,
+};
+
+const LIVE_NOTEBOOK_SUMMARY = {
+  id: 'live-c1',
+  title: 'Clinic calm',
+  current_stage: 'Concept generation',
+  last_active: '2026-11-17T01:00:00+00:00',
+  student_messages: 2,
+  coach_messages: 1,
+  assistant_messages: 1,
+  completed_stage_count: 1,
+};
+
+export const LIVE_MESSAGE_PAGE = {
+  notebook: LIVE_NOTEBOOK_SUMMARY,
+  messages: [
+    {
+      id: 'live-m1',
+      role: 'user',
+      content: 'Patients wait in silence.',
+      created_at: '2026-11-17T01:00:00+00:00',
+      attachments: [
+        { id: 'live-a1', title: 'waiting-room.jpg', mime: 'image/jpeg', kind: 'image', size: 2048 },
+      ],
+      citations: [],
+    },
+    {
+      id: 'live-m2',
+      role: 'assistant',
+      content: 'What would make the wait feel shorter?',
+      created_at: '2026-11-17T01:00:05+00:00',
+      attachments: [],
+      citations: [{ id: 'live-s1', label: 'S1', title: 'Waiting room study' }],
+    },
+    {
+      id: 'live-m3',
+      role: 'user',
+      content: 'A visible queue number.',
+      created_at: '2026-11-17T01:02:00+00:00',
+      attachments: [],
+      citations: [],
+    },
+  ],
+  next_cursor: 'eyJ0IjoiMjAyNi0xMS0xN1QwMTowMDowMCswMDowMCIsImkiOiJsaXZlLW0xIn0',
+};
+
+export const LIVE_CHAT_REVIEW = {
+  notebook: LIVE_NOTEBOOK_SUMMARY,
+  summary: 'The learner mapped waiting-room friction.',
+  facione_scores: { analysis: 2, evaluation: 1 },
+  strength_sections: [
+    {
+      stage_id: 'problem_identification',
+      stage: 'Problem identification',
+      items: ['Names the queue as a signal.'],
+    },
+  ],
+  improvement_sections: [
+    {
+      stage_id: 'problem_identification',
+      stage: 'Problem identification',
+      items: ['Would benefit from observation notes.'],
+    },
+  ],
+  conclusion: 'Continue to concept generation.',
+  stage_reviews: {
+    problem_identification: {
+      stage_id: 'problem_identification',
+      stage: 'Problem identification',
+      summary: 'Framed the wait as a problem.',
+      strengths: ['Clear stakeholder.'],
+      areas_to_revisit: ['Evidence from patients.'],
+      reasoning_progress: 'Moves from symptom to cause.',
+      facione_scores: { analysis: 2 },
+    },
+  },
+  has_personalized_assessment: true,
+};
+
+/** The notebook's own saved review: different copy from any child chat. */
+export const LIVE_NOTEBOOK_REVIEW = {
+  notebook: { ...LIVE_NOTEBOOK_SUMMARY, id: 'live-n1', title: 'Live project' },
+  summary: 'Notebook-level synthesis of two chats.',
+  facione_scores: {},
+  strength_sections: [],
+  improvement_sections: [],
+  conclusion: '',
+  stage_reviews: {},
+  has_personalized_assessment: false,
 };
 
 export const LIVE_STUDENTS = {
@@ -118,6 +263,9 @@ export const LIVE_STUDENTS = {
       active_days: 2,
       last_active: '2026-11-01T03:00:00+00:00',
       needs_attention: [],
+      project_count: 1,
+      chat_count: 2,
+      owner_type: 'student',
     },
   ],
   total: 1,

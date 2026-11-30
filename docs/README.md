@@ -17,6 +17,7 @@ Start with the [local setup](../README.md) to run the app offline.
 - Approved specs for [stage feedback in Summary](specs/STAGE_REVIEW_SUMMARY.md), [starred messages](specs/STARRED_MESSAGES.md), and ["Improve my design" replacing Lecture help](specs/IMPROVE_MY_DESIGN.md); [bookmark implementation evidence](specs/STARRED_MESSAGES_HANDOFF.md)
 - [Contribution and issue workflow](CONTRIBUTING.md) and [implementation status](IMPLEMENTATION_STATUS.md)
 - [Approved architecture-completion spec and 53 local TDD tickets](../.scratch/architecture-completion/README.md)
+- [Lecturer project drill-down spec](LECTURER_PROJECT_DRILLDOWN_SPEC.md) (roster project counts, guest-owned projects, owner column and user filter; issues #38–#40)
 - [Whole-chat project brief and clean Summary](specs/PROJECT_BRIEF_HANDOFF.md)
 - [Normal/edited LLM reply streaming and AgentCore rollout](specs/REPLY_STREAMING_HANDOFF.md)
 - [Testing and mock load probes](TESTING.md); [Review refinement evidence](specs/REVIEW_REFINEMENTS_HANDOFF.md)

@@ -10,6 +10,8 @@ from datetime import datetime, timedelta, timezone
 from statistics import median
 from typing import Any, Iterable
 
+from backend.persistence.store.contracts import is_reader_notebook
+
 from .models import (
     AttentionSignal,
     ConversationTranscriptResponse,
@@ -37,13 +39,26 @@ from .models import (
 )
 from .repository import ProfessorAnalyticsRepository
 from .guest_identity import project_student_identity
-from .contributors import follow_up_rows, project_page, weekly_contributor_series
+from .contributors import (
+    follow_up_rows,
+    project_owner_counts,
+    project_page,
+    weekly_contributor_series,
+)
+from .chat_catalog import (
+    build_chat_catalog,
+    catalog_page,
+    chat_count_for_owner,
+    notebook_chat_page,
+)
 from .home_populations import population_counts
 from .visits import advance_home_visit, stage_counts
 from .models import (
     ContributorActivityResponse,
     FollowUpResponse,
     HomeSinceLastVisit,
+    LecturerChatCatalogResponse,
+    LecturerChatsResponse,
     ProjectsResponse,
 )
 from .since_visit import since_visit_counts
@@ -307,13 +322,74 @@ class ProfessorAnalyticsService:
         )
 
     def projects(
-        self, *, search: str = "", page: int = 1, page_size: int = 25
+        self,
+        *,
+        search: str = "",
+        page: int = 1,
+        page_size: int = 25,
+        owner_id: str | None = None,
     ) -> ProjectsResponse:
-        """Return one row per confirmed project (notebook) with saved work."""
+        """Return one row per confirmed project (notebook) with saved work.
+
+        ``owner_id`` filters by the exact public owner identity the roster
+        returns, before ordering and paging.
+        """
         rows = self._repository.load_class_rows(include_intent_metadata=True)
         return ProjectsResponse(
-            **project_page(rows, search=search, page=page, page_size=page_size)
+            **project_page(
+                rows,
+                search=search,
+                page=page,
+                page_size=page_size,
+                owner_id=owner_id,
+            )
         )
+
+    def chat_catalog(
+        self,
+        *,
+        search: str = "",
+        page: int = 1,
+        page_size: int = 25,
+        owner_id: str | None = None,
+    ) -> LecturerChatCatalogResponse:
+        """Return one page of saved notebook folders and standalone chats.
+
+        ``owner_id`` is the exact public owner identity the roster returns and
+        filters before paging. The same classified snapshot supplies the roster
+        ``chat_count``, so a filtered catalog always reconciles with it.
+        """
+        snapshot = build_chat_catalog(self._repository.load_chat_catalog_rows())
+        return LecturerChatCatalogResponse(
+            **catalog_page(
+                snapshot,
+                owner_id=owner_id,
+                search=search,
+                page=page,
+                page_size=page_size,
+            )
+        )
+
+    def notebook_chats(
+        self,
+        student_id: str,
+        notebook_id: str,
+        *,
+        page: int = 1,
+        page_size: int = 25,
+    ) -> LecturerChatsResponse | None:
+        """Return one owned folder's chats, or ``None`` when it is not a folder.
+
+        The read is scoped to the already-resolved owner, so a foreign,
+        standalone or unknown ID fails closed in the same way.
+        """
+        snapshot = build_chat_catalog(
+            self._repository.load_chat_catalog_rows(student_id)
+        )
+        payload = notebook_chat_page(
+            snapshot, notebook_id, page=page, page_size=page_size
+        )
+        return LecturerChatsResponse(**payload) if payload is not None else None
 
     def students(
         self,
@@ -324,9 +400,26 @@ class ProfessorAnalyticsService:
         min_score: float | None = None,
         max_score: float | None = None,
     ) -> StudentsResponse:
-        """Return a searchable/filterable roster without message contents."""
+        """Return a searchable/filterable roster without message contents.
+
+        Each row's ``project_count`` is grouped from the same project projection
+        the Projects tab pages, so a count always equals that owner's filtered
+        ``total``. ``chat_count`` is grouped from the one classified catalog
+        snapshot the Chats tab pages, so it always equals the sum of that
+        owner's catalog ``chat_count`` values. The roster renders no project or
+        chat rows: it carries only the integers those projections produced.
+        """
+        counts = project_owner_counts(
+            self._repository.load_class_rows(include_intent_metadata=True)
+        )
+        catalog = build_chat_catalog(self._repository.load_chat_catalog_rows())
         rows = [
-            self._student_item(value)
+            self._student_item(value).model_copy(
+                update={
+                    "project_count": counts.get(value["id"], 0),
+                    "chat_count": chat_count_for_owner(catalog, str(value["id"])),
+                }
+            )
             for value in self._build_students_from_roster(
                 self._repository.load_student_roster()
             ).values()
@@ -589,6 +682,35 @@ class ProfessorAnalyticsService:
         )
         return projection
 
+    def notebook_review_for_folder(
+        self, student_id: str, notebook_id: str
+    ) -> ProfessorReviewProjection | None:
+        """Return the notebook folder's own saved review, never a child's.
+
+        The folder's persisted source is its own thread settings, which is the
+        same storage the reader uses for a legacy Original chat. Reading it here
+        keeps that shared source faithful with folder scope, and a chat or
+        non-notebook ID fails closed instead of falling back to a sibling.
+        """
+        header_row = self._repository.load_notebook_header(student_id, notebook_id)
+        if header_row is None:
+            return None
+        store = self._repository.student_store(student_id)
+        if store is None:
+            return None
+        thread = store.get_thread(notebook_id)
+        if thread is None:
+            return None
+        metadata = dict(thread.get("metadata") or {})
+        if not is_reader_notebook(metadata):
+            return None
+        projection, _legacy_review = self._project_notebook_review(
+            header_row=header_row,
+            metadata=metadata,
+            messages=store.get_messages(notebook_id),
+        )
+        return projection
+
     @staticmethod
     def _completed_journey_stage_reviews(value: Any) -> dict[str, Any]:
         """Keep only checkpoints backed by a matching completed job.
@@ -728,12 +850,9 @@ class ProfessorAnalyticsService:
         improvement_sections = self._merge_checkpoint_feedback(
             review.get("improvement_sections"), checkpoints, "areas_to_revisit"
         )
-        summary = str(review.get("summary") or "").strip()
-        meaningful_summary = bool(
-            summary
-            and summary != "Your discussion will be summarized here after you start chatting."
-        )
-        if checkpoints and not meaningful_summary:
+        # The legacy display summary can be placeholder copy, not saved evidence.
+        summary = str(review.get("saved_summary") or "").strip()
+        if checkpoints and not summary:
             raw_checkpoints = checkpoint_blob.get("reviews") or {}
             latest_checkpoint = max(
                 (
@@ -744,12 +863,12 @@ class ProfessorAnalyticsService:
                 key=lambda item: int(item.get("conversation_revision") or 0),
                 default={},
             )
-            summary = str(latest_checkpoint.get("summary") or "").strip() or summary
+            summary = str(latest_checkpoint.get("summary") or "").strip()
         has_personalized_assessment = bool(
             review.get("has_personalized_assessment") or checkpoints
         )
         legacy_review = dict(review)
-        legacy_review["summary"] = summary
+        legacy_review["summary"] = summary or review.get("summary") or ""
         legacy_review["strength_sections"] = strength_sections
         legacy_review["improvement_sections"] = improvement_sections
         legacy_review["has_personalized_assessment"] = has_personalized_assessment
@@ -1596,6 +1715,7 @@ class ProfessorAnalyticsService:
             id=value["id"],
             name=value["name"],
             email=value["email"],
+            owner_type="guest" if value.get("is_guest") else "student",
             current_stage=_label(value["stage"]),
             stage_progress=len(value["completed_stages"]),
             facione_overall=value["overall"],

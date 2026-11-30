@@ -569,12 +569,15 @@ def test_complete_fastapi_route_inventory_is_stable(tmp_path: Path) -> None:
             ("GET", "/api/v1/professor/contributors", "professor_contributors"),
             ("GET", "/api/v1/professor/follow-up", "professor_follow_up"),
             ("GET", "/api/v1/professor/projects", "professor_projects"),
+            ("GET", "/api/v1/professor/chat-catalog", "professor_chat_catalog"),
             ("GET", "/api/v1/professor/students", "professor_students"),
             (
                 "GET",
                 "/api/v1/professor/students/{student_id}",
                 "professor_student_detail",
             ),
+            ("GET", "/api/v1/professor/students/{student_id}/notebooks/{notebook_id}/chats", "professor_notebook_chats"),
+            ("GET", "/api/v1/professor/students/{student_id}/notebooks/{notebook_id}/review", "professor_notebook_folder_review"),
             (
                 "GET",
                 "/api/v1/professor/students/{student_id}/conversations/{notebook_id}",

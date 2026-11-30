@@ -93,6 +93,8 @@ from backend.professor_analytics.models import (
     CriticalThinkingResponse,
     EngagementResponse,
     FollowUpResponse,
+    LecturerChatCatalogResponse,
+    LecturerChatsResponse,
     NotebookWorkspaceResponse,
     OverviewResponse,
     ProjectsResponse,
@@ -140,6 +142,15 @@ _INLINE_SAFE_MIME_TYPES = frozenset({
     "application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "text/plain",
 })
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+# Published staff reads of learner content: exact paths only, never siblings such
+# as /workspace, /sources or /attachments. Applied to denied responses too.
+_STAFF_PRIVATE_READ_PATHS = re.compile(
+    r"^/api/v1/professor/(?:"
+    r"chat-catalog"
+    r"|students/[^/]+/notebooks/[^/]+/(?:chats|review)"
+    r"|students/[^/]+/conversations/[^/]+/(?:messages|review)"
+    r")$"
+)
 
 
 def _request_id_from_header(value: str | None) -> str:
@@ -445,6 +456,9 @@ def create_app(
             raise
         response.headers["X-Request-ID"] = request_id
         if request.url.path.startswith("/api/v1/reader/"):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Vary"] = "Cookie"
+        elif _STAFF_PRIVATE_READ_PATHS.match(request.url.path):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Vary"] = "Cookie"
         route = getattr(request.scope.get("route"), "path", None) or "<unmatched>"
@@ -947,6 +961,31 @@ def create_app(
         profile = owner.store.get_user_by_id(owner.user_id) or {}
         return str(profile.get("role") or "student").strip().lower()
 
+    def _audit_owner_filter(owner: OwnerServices, value: str | None) -> str | None:
+        """Return an owner filter safe to persist, never a raw guest owner id.
+
+        The pure shape check keeps only public identities. A registered-looking
+        UUID still needs one primary-key lookup, because a guest owner's internal
+        id has the same shape as a registered id and must never be stored.
+        """
+        from backend.professor_analytics.guest_identity import (
+            audit_safe_owner_filter,
+            is_guest_identity,
+        )
+
+        candidate = audit_safe_owner_filter(value)
+        if candidate is None or candidate.startswith("guest_"):
+            return candidate
+        try:
+            profile = owner.store.get_user_by_id(candidate)
+        except Exception:  # noqa: BLE001 - audit must never echo an unresolved id
+            return None
+        if profile is not None and is_guest_identity(
+            profile.get("identifier"), profile.get("cognito_sub")
+        ):
+            return None
+        return candidate
+
     def _audit_professor_read(
         request: Request,
         owner: OwnerServices,
@@ -1090,9 +1129,16 @@ def create_app(
         search: str = "",
         page: int = 1,
         page_size: int = 25,
+        owner_id: str | None = None,
         owner: OwnerServices = Depends(current_professor),
     ) -> ProjectsResponse:
-        """Return an audited, bounded staff browse of distinct projects."""
+        """Return an audited, bounded staff browse of distinct projects.
+
+        ``owner_id`` is the exact public owner identity a roster row returns. It
+        is recorded in the audit only when it is already a public identity that
+        is not a guest's internal owner id, so a raw guest identifier, owner id
+        or cookie value can never reach the audit row.
+        """
         _audit_professor_read(
             request,
             owner,
@@ -1102,10 +1148,46 @@ def create_app(
                 "search": str(search or "").strip()[:120] or None,
                 "page": int(page),
                 "page_size": int(page_size),
+                "owner_id": _audit_owner_filter(owner, owner_id),
             },
         )
         return _professor_service(owner).projects(
-            search=search, page=page, page_size=page_size
+            search=search, page=page, page_size=page_size, owner_id=owner_id
+        )
+
+    @app.get(
+        "/api/v1/professor/chat-catalog",
+        response_model=LecturerChatCatalogResponse,
+    )
+    def professor_chat_catalog(
+        request: Request,
+        search: str = "",
+        page: int = 1,
+        page_size: int = 25,
+        owner_id: str | None = None,
+        owner: OwnerServices = Depends(current_professor),
+    ) -> LecturerChatCatalogResponse:
+        """Return an audited, bounded page of saved notebooks and chats.
+
+        ``owner_id`` is the exact public owner identity a roster row returns and
+        is applied before ordering and paging. Only that public shape may reach
+        the audit row: a raw guest identifier, internal guest owner id or cookie
+        value is dropped rather than stored.
+        """
+        _audit_professor_read(
+            request,
+            owner,
+            action="professor.chat_catalog",
+            scope="identifiable_chat_catalog",
+            filters={
+                "search": str(search or "").strip()[:120] or None,
+                "page": int(page),
+                "page_size": int(page_size),
+                "owner_id": _audit_owner_filter(owner, owner_id),
+            },
+        )
+        return _professor_service(owner).chat_catalog(
+            search=search, page=page, page_size=page_size, owner_id=owner_id
         )
 
     @app.get("/api/v1/professor/students", response_model=StudentsResponse)
@@ -1164,6 +1246,43 @@ def create_app(
         if detail is None:
             raise HTTPException(status_code=404, detail="Student not found")
         return detail
+
+    @app.get(
+        "/api/v1/professor/students/{student_id}/notebooks/{notebook_id}/chats",
+        response_model=LecturerChatsResponse,
+    )
+    def professor_notebook_chats(
+        request: Request,
+        student_id: str,
+        notebook_id: str,
+        page: int = 1,
+        page_size: int = 25,
+        owner: OwnerServices = Depends(current_professor),
+    ) -> LecturerChatsResponse:
+        """Return one owned notebook folder's selectable chats.
+
+        The selected ID is the folder's immutable notebook ID, never a chat ID.
+        A wrong owner, a standalone chat ID, a foreign folder or an unknown ID
+        are all the same 404, so nothing about the other record leaks.
+        """
+        resolved_student_id = _resolve_professor_student_id(owner, student_id)
+        if resolved_student_id is None:
+            raise HTTPException(status_code=404, detail="Notebook not found")
+        _audit_professor_read(
+            request,
+            owner,
+            action="professor.notebook_chats",
+            scope="identifiable_notebook_chats",
+            target_user_id=resolved_student_id,
+            notebook_id=notebook_id,
+            metadata={"page": int(page), "page_size": int(page_size)},
+        )
+        payload = _professor_service(owner).notebook_chats(
+            resolved_student_id, notebook_id, page=page, page_size=page_size
+        )
+        if payload is None:
+            raise HTTPException(status_code=404, detail="Notebook not found")
+        return payload
 
     @app.get(
         "/api/v1/professor/students/{student_id}/conversations/{notebook_id}",
@@ -1340,6 +1459,40 @@ def create_app(
         payload = _professor_service(owner).notebook_review(resolved_student_id, notebook_id)
         if payload is None:
             raise HTTPException(status_code=404, detail="Conversation not found")
+        return payload
+
+    @app.get(
+        "/api/v1/professor/students/{student_id}/notebooks/{notebook_id}/review",
+        response_model=ProfessorReviewProjection,
+    )
+    def professor_notebook_folder_review(
+        request: Request,
+        student_id: str,
+        notebook_id: str,
+        owner: OwnerServices = Depends(current_professor),
+    ) -> ProfessorReviewProjection:
+        """Return a notebook folder's own saved review without any fallback.
+
+        The folder's persisted review source is its own thread settings, which a
+        legacy Original chat shares. Nothing is generated, and a linked child's
+        saved review is never substituted for the folder's.
+        """
+        resolved_student_id = _resolve_professor_student_id(owner, student_id)
+        if resolved_student_id is None:
+            raise HTTPException(status_code=404, detail="Notebook not found")
+        _audit_professor_read(
+            request,
+            owner,
+            action="professor.notebook_review",
+            scope="identifiable_notebook_review",
+            target_user_id=resolved_student_id,
+            notebook_id=notebook_id,
+        )
+        payload = _professor_service(owner).notebook_review_for_folder(
+            resolved_student_id, notebook_id
+        )
+        if payload is None:
+            raise HTTPException(status_code=404, detail="Notebook not found")
         return payload
 
     @app.get(

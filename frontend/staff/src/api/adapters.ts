@@ -21,14 +21,29 @@ import type {
   HomePopulations,
   HomeSinceLastVisit,
   HomeVisitComparison,
+  LecturerChatCatalogResponse,
+  LecturerChatCatalogRow,
+  LecturerChatRow,
+  LecturerChatsResponse,
+  LecturerCatalogKind,
   OverviewResponse,
-  ProjectRow,
+  ProfessorMessageAttachment,
+  ProfessorMessageCitation,
+  ProfessorMessagePage,
+  ProfessorNotebookSummary,
+  ProfessorReviewProjection,
+  ProfessorReviewSection,
+  ProfessorReviewStage,
+  ProfessorTranscriptMessage,
+  ProjectOwnerType,
   ProjectsResponse,
   PromptIntentWeek,
   ResearchSummaryResponse,
   ScoreValue,
   StageCountDelta,
   StageDistributionItem,
+  StaffProjectRow,
+  StaffRosterRow,
   StudentListItem,
   StudentsResponse,
   WeeklyPromptIntents,
@@ -46,6 +61,24 @@ import {
   asOptionalString,
   asString,
 } from './validate';
+import { StaffApiError } from './errors';
+
+/** Public guest identities are the only roster ids with this namespace prefix. */
+const GUEST_PUBLIC_ID_PREFIX = 'guest_';
+
+/**
+ * Parse an owner kind strictly: the two known values or a contract error.
+ *
+ * A new owner kind must not silently render as a student, so an unknown value
+ * fails the read instead of being coerced.
+ */
+function asOwnerType(value: unknown, path: string): ProjectOwnerType {
+  const kind = asString(value, path);
+  if (kind === 'student' || kind === 'guest') return kind;
+  throw new StaffApiError('contract', `Unexpected staff API payload at ${path}; expected "student" or "guest".`, {
+    path,
+  });
+}
 
 export function adaptScoreValue(value: unknown, path: string): ScoreValue {
   const row = asObject(value, path);
@@ -82,6 +115,33 @@ export function adaptStudentListItem(value: unknown, path: string): StudentListI
     active_days: asCount(row.active_days, `${path}.active_days`),
     last_active: asOptionalString(row.last_active, `${path}.last_active`),
     needs_attention: asList(row.needs_attention, `${path}.needs_attention`, adaptAttentionSignal),
+  };
+}
+
+/**
+ * Adapt one roster row, requiring the additive project fields.
+ *
+ * `project_count` and `chat_count` are parsed as required integers so a stale
+ * payload surfaces as a contract error instead of a fabricated zero.
+ * `owner_type` uses the
+ * server's field when present; otherwise it is derived from the public id,
+ * where `guest_` is the only guest namespace the roster issues. The Home and
+ * engagement student lists keep using `adaptStudentListItem` unchanged.
+ */
+export function adaptRosterStudent(value: unknown, path: string): StaffRosterRow {
+  const row = asObject(value, path);
+  const base = adaptStudentListItem(row, path);
+  const ownerType =
+    row.owner_type === undefined || row.owner_type === null
+      ? base.id.startsWith(GUEST_PUBLIC_ID_PREFIX)
+        ? 'guest'
+        : 'student'
+      : asOwnerType(row.owner_type, `${path}.owner_type`);
+  return {
+    ...base,
+    project_count: asInteger(row.project_count, `${path}.project_count`),
+    chat_count: asInteger(row.chat_count, `${path}.chat_count`),
+    owner_type: ownerType,
   };
 }
 
@@ -304,7 +364,7 @@ export function adaptFollowUp(value: unknown): FollowUpResponse {
   };
 }
 
-function adaptProjectRow(value: unknown, path: string): ProjectRow {
+function adaptProjectRow(value: unknown, path: string): StaffProjectRow {
   const row = asObject(value, path);
   return {
     notebook_id: asString(row.notebook_id, `${path}.notebook_id`),
@@ -312,6 +372,8 @@ function adaptProjectRow(value: unknown, path: string): ProjectRow {
     current_stage: asString(row.current_stage, `${path}.current_stage`),
     last_saved_contribution: asOptionalString(row.last_saved_contribution, `${path}.last_saved_contribution`),
     owner_student_id: asString(row.owner_student_id, `${path}.owner_student_id`),
+    owner_name: asString(row.owner_name, `${path}.owner_name`),
+    owner_type: asOwnerType(row.owner_type, `${path}.owner_type`),
   };
 }
 
@@ -326,10 +388,197 @@ export function adaptProjects(value: unknown): ProjectsResponse {
   };
 }
 
+/**
+ * Parse the catalog row kind strictly: the two known values or a contract error.
+ *
+ * A new top-level kind must not silently render as a notebook or a chat.
+ */
+function asCatalogKind(value: unknown, path: string): LecturerCatalogKind {
+  const kind = asString(value, path);
+  if (kind === 'notebook' || kind === 'standalone') return kind;
+  throw new StaffApiError('contract', `Unexpected staff API payload at ${path}; expected "notebook" or "standalone".`, {
+    path,
+  });
+}
+
+/**
+ * Parse one page envelope whose numbers are all required.
+ *
+ * `total`, `page`, `page_size` and `page_count` are answers the API computes,
+ * so a missing one is a contract error rather than a fabricated zero page.
+ */
+function adaptPageEnvelope<T>(
+  row: Record<string, unknown>,
+  item: (entry: unknown, itemPath: string) => T,
+): { rows: T[]; total: number; page: number; page_size: number; page_count: number } {
+  return {
+    rows: asList(row.rows, 'rows', item),
+    total: asInteger(row.total, 'total'),
+    page: asInteger(row.page, 'page'),
+    page_size: asInteger(row.page_size, 'page_size'),
+    page_count: asInteger(row.page_count, 'page_count'),
+  };
+}
+
+function adaptChatCatalogRow(value: unknown, path: string): LecturerChatCatalogRow {
+  const row = asObject(value, path);
+  return {
+    id: asString(row.id, `${path}.id`),
+    kind: asCatalogKind(row.kind, `${path}.kind`),
+    title: asString(row.title, `${path}.title`),
+    owner_id: asString(row.owner_id, `${path}.owner_id`),
+    owner_name: asString(row.owner_name, `${path}.owner_name`),
+    owner_type: asOwnerType(row.owner_type, `${path}.owner_type`),
+    last_active: asOptionalString(row.last_active, `${path}.last_active`),
+    // Never a default: an absent count would claim the folder holds no chats.
+    chat_count: asInteger(row.chat_count, `${path}.chat_count`),
+    current_stage: asOptionalString(row.current_stage, `${path}.current_stage`),
+  };
+}
+
+export function adaptChatCatalog(value: unknown): LecturerChatCatalogResponse {
+  const row = asObject(value, '/api/v1/professor/chat-catalog');
+  return adaptPageEnvelope(row, adaptChatCatalogRow);
+}
+
+function adaptNotebookChatRow(value: unknown, path: string): LecturerChatRow {
+  const row = asObject(value, path);
+  return {
+    id: asString(row.id, `${path}.id`),
+    title: asString(row.title, `${path}.title`),
+    current_stage: asOptionalString(row.current_stage, `${path}.current_stage`),
+    last_active: asOptionalString(row.last_active, `${path}.last_active`),
+    // The marker decides whether the row is labelled Original chat.
+    is_original: asBoolean(row.is_original, `${path}.is_original`),
+  };
+}
+
+export function adaptNotebookChats(value: unknown): LecturerChatsResponse {
+  const row = asObject(value, '/api/v1/professor/students/{student_id}/notebooks/{notebook_id}/chats');
+  return adaptPageEnvelope(row, adaptNotebookChatRow);
+}
+
+/** Adapt the notebook header every transcript and review projection carries. */
+function adaptNotebookSummary(value: unknown, path: string): ProfessorNotebookSummary {
+  const row = asObject(value, path);
+  return {
+    id: asString(row.id, `${path}.id`),
+    title: asString(row.title, `${path}.title`),
+    current_stage: asOptionalString(row.current_stage, `${path}.current_stage`),
+    last_active: asOptionalString(row.last_active, `${path}.last_active`),
+    student_messages: asInteger(row.student_messages, `${path}.student_messages`),
+    coach_messages: asInteger(row.coach_messages, `${path}.coach_messages`),
+    assistant_messages: asInteger(row.assistant_messages, `${path}.assistant_messages`),
+    completed_stage_count: asInteger(row.completed_stage_count, `${path}.completed_stage_count`),
+  };
+}
+
+/**
+ * Adapt one attachment descriptor, metadata only.
+ *
+ * The professor route publishes a filename, type, kind and size; it publishes
+ * no URL, so nothing here can be fetched from the page.
+ */
+function adaptMessageAttachment(value: unknown, path: string): ProfessorMessageAttachment {
+  const row = asObject(value, path);
+  return {
+    id: asString(row.id, `${path}.id`),
+    title: asString(row.title, `${path}.title`),
+    mime: asString(row.mime, `${path}.mime`),
+    kind: asString(row.kind, `${path}.kind`),
+    size: asInteger(row.size, `${path}.size`),
+  };
+}
+
+function adaptMessageCitation(value: unknown, path: string): ProfessorMessageCitation {
+  const row = asObject(value, path);
+  return {
+    id: asString(row.id, `${path}.id`),
+    label: asOptionalString(row.label, `${path}.label`),
+    title: asOptionalString(row.title, `${path}.title`),
+  };
+}
+
+function adaptTranscriptMessage(value: unknown, path: string): ProfessorTranscriptMessage {
+  const row = asObject(value, path);
+  return {
+    id: asString(row.id, `${path}.id`),
+    role: asString(row.role, `${path}.role`),
+    content: asString(row.content, `${path}.content`),
+    created_at: asOptionalString(row.created_at, `${path}.created_at`),
+    attachments: asList(row.attachments, `${path}.attachments`, adaptMessageAttachment),
+    citations: asList(row.citations, `${path}.citations`, adaptMessageCitation),
+  };
+}
+
+export function adaptMessagePage(value: unknown): ProfessorMessagePage {
+  const row = asObject(value, '/api/v1/professor/students/{student_id}/conversations/{notebook_id}/messages');
+  return {
+    notebook: adaptNotebookSummary(row.notebook, 'notebook'),
+    messages: asList(row.messages, 'messages', adaptTranscriptMessage),
+    next_cursor: asOptionalString(row.next_cursor, 'next_cursor'),
+  };
+}
+
+function adaptReviewSection(value: unknown, path: string): ProfessorReviewSection {
+  const row = asObject(value, path);
+  return {
+    stage_id: asOptionalString(row.stage_id, `${path}.stage_id`),
+    stage: asOptionalString(row.stage, `${path}.stage`),
+    // Persisted bullets only: no generated or inferred copy is added here.
+    items: asList(row.items, `${path}.items`, (item, itemPath) => asString(item, itemPath)),
+  };
+}
+
+function adaptReviewStage(value: unknown, path: string): ProfessorReviewStage {
+  const row = asObject(value, path);
+  return {
+    stage_id: asString(row.stage_id, `${path}.stage_id`),
+    stage: asString(row.stage, `${path}.stage`),
+    summary: asString(row.summary, `${path}.summary`),
+    strengths: asList(row.strengths, `${path}.strengths`, (item, itemPath) => asString(item, itemPath)),
+    areas_to_revisit: asList(row.areas_to_revisit, `${path}.areas_to_revisit`, (item, itemPath) =>
+      asString(item, itemPath),
+    ),
+    reasoning_progress: asString(row.reasoning_progress, `${path}.reasoning_progress`),
+    facione_scores: asCountMap(row.facione_scores, `${path}.facione_scores`),
+  };
+}
+
+/**
+ * Adapt the persisted Review projection used by both review reads.
+ *
+ * The API returns this projection whether or not anything was saved, so an
+ * empty `summary`/section set is a real answer the reader renders explicitly;
+ * a missing field is still a contract error.
+ */
+export function adaptReviewProjection(value: unknown): ProfessorReviewProjection {
+  const row = asObject(value, '/api/v1/professor/students/{student_id}/conversations/{notebook_id}/review');
+  const stageReviews = asObject(row.stage_reviews ?? {}, 'stage_reviews');
+  return {
+    notebook: adaptNotebookSummary(row.notebook, 'notebook'),
+    summary: asString(row.summary, 'summary'),
+    facione_scores: asCountMap(row.facione_scores, 'facione_scores'),
+    strength_sections: asList(row.strength_sections, 'strength_sections', adaptReviewSection),
+    improvement_sections: asList(row.improvement_sections, 'improvement_sections', adaptReviewSection),
+    conclusion: asString(row.conclusion, 'conclusion'),
+    stage_reviews: Object.fromEntries(
+      Object.entries(stageReviews).map(([stageId, stage]) => [
+        stageId,
+        adaptReviewStage(stage, `stage_reviews.${stageId}`),
+      ]),
+    ),
+    has_personalized_assessment: asBoolean(
+      row.has_personalized_assessment,
+      'has_personalized_assessment',
+    ),
+  };
+}
+
 export function adaptStudents(value: unknown): StudentsResponse {
   const row = asObject(value, '/api/v1/professor/students');
   return {
-    students: asList(row.students, 'students', adaptStudentListItem),
+    students: asList(row.students, 'students', adaptRosterStudent),
     total: asCount(row.total, 'total'),
   };
 }

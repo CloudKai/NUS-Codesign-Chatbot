@@ -136,8 +136,8 @@ deleting the block restores it byte for byte
 		}
 		reverse_proxy app:8000
 	}
-	# Exactly the reads the built staff client calls: no drill-down, no research
-	# queue or notebook, and no identifiable CSV export. Both research writes are
+	# Allowlisted staff reads, including selected-chat messages and reviews.
+	# No full workspace, attachment bytes, research queue or identifiable CSV. Research writes are
 	# POSTs, so they never match this GET allowlist and fall through to 404.
 	# The surface header is trusted edge state, not a browser hint: `header_up`
 	# overwrites any viewer-supplied value, so only this proxied staff read can
@@ -145,7 +145,7 @@ deleting the block restores it byte for byte
 	# never sends it, so its overview read writes no visit.
 	@staff_reads {
 		method GET
-		path_regexp staff ^/api/v1/professor/(overview|contributors|learning-funnel|students|follow-up|projects|engagement|critical-thinking|research/summary)$
+		path_regexp staff ^/api/v1/professor/(overview|contributors|learning-funnel|students|follow-up|projects|engagement|critical-thinking|research/summary|chat-catalog|students/[^/]+/notebooks/[^/]+/(chats|review)|students/[^/]+/conversations/[^/]+/(messages|review))$
 	}
 	handle @staff_reads {
 		header >Cache-Control "no-store"
@@ -167,9 +167,10 @@ What the block decides, and why it is not a relaxation:
   protected roles, so "staff role **and** Streamlit entitlement" is already
   satisfied by the role check and needs no second switch. Its subject-allowlist
   arm is not staff authority and is deliberately not a pilot path.
-- **Read-only allowlist.** Exactly the nine GETs the client calls. Both research
-  writes and the identifiable CSV export fall through to the existing
-  `handle /api/*` → `404`. So do the drill-downs and the research queue.
+- **Read-only allowlist.** Existing staff summary reads plus exact catalog,
+  folder children/review, and selected chat messages/review GETs. Full
+  transcripts, workspace, attachment bytes, research queue/writes and CSV
+  export still fall through to `handle /api/*` → `404`.
 - **One browser-cache exception, owned by the app.** The page, the staff reads
   and every refusal are `no-store`. The one exception is the built bundle:
   `GET`/`HEAD /lecturer/assets/<name>-<hash>.js|.css` returns
@@ -299,7 +300,7 @@ curl -sSI "$origin/lecturer/" | grep -i 'cache-control'                         
 # Staff reads exist at the edge and refuse an anonymous browser.
 curl -sS -o /dev/null -w '%{http_code}\n' "$origin/api/v1/professor/contributors"
 
-# Read-only pilot: writes, the bulk export, drill-downs and queue are 404.
+# Read-only pilot: writes, bulk export, full workspaces and queue are 404.
 curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$origin/api/v1/professor/research/reviews"
 curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$origin/api/v1/professor/research/adjudications"
 curl -sS -o /dev/null -w '%{http_code}\n' "$origin/api/v1/professor/research/export.csv"
@@ -320,10 +321,19 @@ Then, signed in with a lecturer account: `/lecturer/` renders, the header shows
 same account. Signed in as a student: `/lecturer/` is `403` and no
 `/api/v1/professor/*` request is made.
 
-## 6. Local evidence (no live data, no AWS)
+## 6. Mock CI and local evidence (no live data, no AWS)
+
+In `.github/workflows/mock-ci.yml`, `browser-ci-slice` runs **Lecturer API and
+browser smoke** after building both bundles and running the student browser
+slice. It runs `frontend/staff/scripts/pilot-browser.mjs` against real Caddy,
+FastAPI, Chromium, and disposable synthetic SQLite. This is a release gate:
+require the step and the push Docker build to succeed on the exact release
+revision. The fixture omits the Streamlit process; an authenticated Streamlit
+`502` there shows only that the route reached the missing upstream, not that
+Streamlit works. Verify the live fallback separately after deployment.
 
 - `tests/test_lecturer_pilot_edge.py` — allowlist ↔ built client ↔ registered
-  routes, GET-only, writes/export/drill-downs excluded, staff gate and
+  routes, GET-only, writes/export/full workspace excluded, staff gate and
   `no-store` present, the trusted `X-Staff-Surface` signal on the proxied reads
   only, student SPA and Streamlit handlers preserved, block removable
   byte-exactly, doc quotes the block verbatim and keeps `CachingDisabled`,

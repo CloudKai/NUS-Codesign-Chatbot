@@ -10,11 +10,11 @@ together:
 * **Guest workspaces** are guest owners that own at least one notebook. A guest
   cookie is not a person: several workspaces can belong to one visitor, and one
   visitor can hold several workspaces.
-* **Saved project notebooks** are registered-owner notebooks with at least one
-  saved, non-error student turn that is not stored as general lecture-help Q&A.
-  Notebook identity is the canonical project unit; extra chats never duplicate
-  a row, and a turn with unreadable intent metadata stays counted as project
-  work rather than being guessed from its text.
+* **Saved project notebooks** are registered- or guest-owned notebooks with at
+  least one saved, non-error student turn that is not stored as general
+  lecture-help Q&A. Notebook identity is the canonical project unit; extra chats
+  never duplicate a row, and a turn with unreadable intent metadata stays
+  counted as project work rather than being guessed from its text.
 
 The module reads only bounded row metadata from
 ``ProfessorAnalyticsRepository.load_class_rows(include_intent_metadata=True)``.
@@ -36,14 +36,16 @@ GUEST_WORKSPACES = "guest_workspaces"
 """Count of guest owners that own at least one notebook."""
 
 SAVED_PROJECT_NOTEBOOKS = "saved_project_notebooks"
-"""Count of registered notebooks with at least one saved eligible student turn."""
+"""Count of registered and guest-owned notebooks with saved eligible student work."""
 
 COVERAGE = (
     "Three separate populations, not a total. Registered accounts are persisted "
     "student accounts and may have no saved work; guest workspaces are not "
-    "people; saved project work counts registered notebooks only. A turn with "
-    "unreadable intent metadata stays counted as project work rather than being "
-    "guessed from its text."
+    "people. Saved project work counts registered and guest-owned notebooks with "
+    "at least one saved, non-error student turn that is not stored as general "
+    "lecture-help Q&A; a turn with unreadable intent metadata stays counted as "
+    "project work rather than being guessed from its text. Missing data is "
+    "unknown, not zero."
 )
 """Visible definition shown beside the Home counts."""
 

@@ -220,6 +220,47 @@ _STUDENT_NOTEBOOK_SUMMARIES_SQL = f"""
                 ''
             ) DESC, n.id DESC
         """
+_STUDENT_CHAT_CATALOG_SQL = f"""
+            SELECT
+                u.id AS user_id, u.display_name, u.email, u.role,
+                u.identifier, u.cognito_sub,
+                n.id AS notebook_id, n.title, n.current_stage,
+                n.settings_text AS notebook_settings_text,
+                n.updated_at AS notebook_updated_at,
+                SUM(
+                    CASE
+                        WHEN m.role = 'user' AND COALESCE(m.is_error, 0) = 0
+                        THEN 1 ELSE 0
+                    END
+                ) AS learner_prompts,
+                SUM(
+                    CASE
+                        WHEN m.role = 'assistant' AND COALESCE(m.is_error, 0) = 0
+                        THEN 1 ELSE 0
+                    END
+                ) AS coach_messages,
+                MAX(
+                    CASE
+                        WHEN m.role IN ('user', 'assistant')
+                             AND COALESCE(m.is_error, 0) = 0
+                        THEN m.created_at
+                    END
+                ) AS last_saved_activity
+            FROM users u
+            JOIN notebooks n ON n.user_id = u.id
+            LEFT JOIN messages m ON m.notebook_id = n.id
+                {_ACTIVE_BRANCH_JOIN}
+            WHERE 1=1 {_STUDENT_ROLE_FILTER}
+            GROUP BY u.id, u.display_name, u.email, u.role, u.identifier,
+                     u.cognito_sub, n.id, n.title, n.current_stage,
+                     n.settings_text, n.updated_at
+            ORDER BY n.id
+        """
+_STUDENT_CHAT_CATALOG_OWNER_SQL = _STUDENT_CHAT_CATALOG_SQL.replace(
+    "GROUP BY u.id",
+    "AND u.id = ?\n            GROUP BY u.id",
+    1,
+)
 
 
 class ProfessorAnalyticsUnavailable(RuntimeError):
@@ -452,6 +493,31 @@ class ProfessorAnalyticsRepository:
                 rows = connection.execute(
                     _STUDENT_NOTEBOOK_SUMMARIES_SQL, (student_id,)
                 ).fetchall()
+        except Exception as error:
+            raise ProfessorAnalyticsUnavailable(
+                "Professor analytics data is temporarily unavailable"
+            ) from error
+        return [self._row_dict(row) for row in rows]
+
+    def load_chat_catalog_rows(self, owner_id: str | None = None) -> list[dict[str, Any]]:
+        """Return compact saved-thread classification rows without message bodies.
+
+        One row per owned thread carries lecturer-safe owner identity, the
+        settings blob used only for server-side folder classification, the
+        active-branch learner/coach counts and the newest saved activity
+        timestamp. ``owner_id`` scopes the read to one already-resolved owner.
+        Roster exclusion, guest handling and internal idempotency predicates are
+        the same ones the roster uses, so catalog counts cannot drift from it.
+        """
+        query = (
+            _STUDENT_CHAT_CATALOG_OWNER_SQL
+            if owner_id
+            else _STUDENT_CHAT_CATALOG_SQL
+        )
+        params: tuple[Any, ...] = (owner_id,) if owner_id else ()
+        try:
+            with self._store._connect() as connection:  # noqa: SLF001
+                rows = connection.execute(query, params).fetchall()
         except Exception as error:
             raise ProfessorAnalyticsUnavailable(
                 "Professor analytics data is temporarily unavailable"

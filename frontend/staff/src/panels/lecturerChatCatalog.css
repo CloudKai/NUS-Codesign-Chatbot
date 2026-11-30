@@ -1,0 +1,465 @@
+/*
+ * Styles local to the Chats and notebooks catalog: the owner-scope chip, the
+ * plain row grid, the expandable notebook folder and its lazy chat bullets.
+ *
+ * Loaded by LecturerChatCatalog only; the shared panels.css and the staff
+ * shell stylesheet are untouched. Colours come from the existing staff tokens,
+ * and closely related controls use the 5px compact rhythm.
+ *
+ * Row geometry: every row is one grid of [click band] [notebook action]. The
+ * band is the only painted highlight, so its hover tile keeps the 5px inset
+ * from both separators and from the panel edge, and the notebook Review
+ * control keeps the same 5px from the band. The action column is reserved on
+ * every desktop row, so a notebook and a standalone chat share one x for the
+ * user, chats or stage, and last-active columns. Below 640px the row stacks
+ * and the action column is dropped instead of reserved.
+ */
+
+/* The one filter surface: who the list is scoped to, and how to undo it. */
+.lcc-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+}
+
+.lcc-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.lcc-chip-name {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lcc-chip-sep,
+.lcc-chip-type {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.lcc-chip-type {
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lcc-clear {
+  padding: 2px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lcc-clear:hover {
+  border-color: var(--ink-3);
+  color: var(--ink);
+}
+
+.lcc-clear:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.lcc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 5px 16px;
+}
+
+.lcc-search {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  max-width: 280px;
+}
+
+.lcc-toolbar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 12px;
+}
+
+.lcc-catalog-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+}
+
+.lcc-catalog-status .lcc-status {
+  padding: 0;
+}
+
+.lcc-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px 12px;
+}
+
+.lcc-list {
+  /* The highlight clearance from the separators and the panel edge, and the
+   * reserved width of the per-notebook Review control. */
+  --lcc-inset: 5px;
+  --lcc-action: 128px;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.lcc-item {
+  padding: var(--lcc-inset) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.lcc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--lcc-action);
+  align-items: stretch;
+  gap: var(--lcc-inset);
+  padding: 0 var(--lcc-inset);
+}
+
+.lcc-toggle {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 2.4fr) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 0.9fr);
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--lcc-inset);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lcc-toggle:hover {
+  background: var(--hover);
+}
+
+.lcc-toggle:hover .lcc-title {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.lcc-toggle:focus-visible,
+.lcc-review:focus-visible,
+.lcc-chat:focus-visible,
+.lcc-retry:focus-visible,
+.lcc-page-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.lcc-chev {
+  width: 0;
+  height: 0;
+  align-self: center;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid var(--ink-3);
+  transition: transform 120ms ease;
+}
+
+.lcc-chev--open {
+  transform: rotate(90deg);
+}
+
+.lcc-chev--none {
+  border: 0;
+}
+
+.lcc-title {
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.lcc-cell {
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.lcc-owner-name {
+  color: var(--ink);
+}
+
+.lcc-tag {
+  flex: none;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.lcc-count {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.lcc-stage {
+  color: var(--ink-2);
+}
+
+.lcc-muted {
+  color: var(--ink-3);
+}
+
+.lcc-date {
+  color: var(--ink-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lcc-status {
+  margin: 0;
+  padding: 10px 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.lcc-review {
+  align-self: center;
+  justify-self: stretch;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lcc-review:hover {
+  border-color: var(--ink-3);
+  color: var(--ink);
+}
+
+.lcc-folder {
+  /* Child titles stay one 11px step inside the notebook title: 26px folder
+   * inset + 5px chat inset + 18px marker gutter = 49px, against the title's
+   * 5px row + 5px tile + 16px chevron + 12px gutter = 38px. */
+  padding: 0 var(--lcc-inset) 5px 26px;
+}
+
+.lcc-folder-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+}
+
+.lcc-folder-status .lcc-status {
+  padding: 0;
+}
+
+.lcc-retry {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lcc-retry:hover {
+  border-color: var(--ink-3);
+  color: var(--ink);
+}
+
+.lcc-chats {
+  display: flex;
+  flex-direction: column;
+  list-style: disc outside;
+  gap: 5px;
+  margin: 0;
+  padding: 0 0 0 18px;
+}
+
+.lcc-chats li {
+  min-width: 0;
+}
+
+.lcc-chat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 5px 10px;
+  width: 100%;
+  padding: 3px var(--lcc-inset);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lcc-chat:hover {
+  background: var(--hover);
+}
+
+.lcc-chat:hover .lcc-chat-title {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.lcc-chat-title {
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lcc-chat-stage {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.lcc-child-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 12px;
+  padding: 5px 0 0 23px;
+}
+
+.lcc-page {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lcc-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.lcc-page-button {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lcc-page-button:hover:not(:disabled) {
+  border-color: var(--ink-3);
+  color: var(--ink);
+}
+
+.lcc-page-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .lcc-search {
+    max-width: none;
+  }
+
+  .lcc-pager {
+    justify-content: space-between;
+  }
+
+  /* The row stacks: one column, so the notebook action never reserves width
+   * the metadata could use, and the Review control keeps its own 44px band. */
+  .lcc-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lcc-review {
+    justify-self: start;
+    min-height: 44px;
+    height: auto;
+    padding: 0 14px;
+  }
+
+  .lcc-folder {
+    padding-left: 21px;
+  }
+
+  .lcc-child-pager {
+    padding-left: 18px;
+  }
+
+  .lcc-toggle {
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 3px 8px;
+    padding: 9px var(--lcc-inset);
+  }
+
+  .lcc-title {
+    grid-column: 2;
+    font-size: 12.5px;
+  }
+
+  .lcc-cell {
+    grid-column: 2;
+    font-size: 12px;
+  }
+
+  .lcc-cell::before {
+    content: attr(data-label) ": ";
+    color: var(--ink-3);
+    font-weight: 600;
+  }
+
+  .lcc-date {
+    white-space: normal;
+  }
+}

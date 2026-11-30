@@ -16,11 +16,11 @@ Definitions used here, and disclosed in the UI and API payload:
 * Follow-up names only previously active registered accounts whose last saved
   contribution is at least the configured inactivity threshold old. Silence
   with no saved work on record is unknown, not a follow-up reason.
-* A project is one notebook owned by a registered account with at least one
-  saved eligible student turn that is not stored as general lecture-help Q&A.
-  Notebook id is the canonical linkage: extra chat rows never duplicate a
-  project, and notebooks without stored intent metadata stay counted as
-  unknown rather than being reclassified from message text.
+* A project is one notebook owned by a registered account or an unclaimed
+  guest owner with at least one saved eligible student turn that is not stored
+  as general lecture-help Q&A. Notebook id is the canonical linkage: extra chat
+  rows never duplicate a project, and notebooks without stored intent metadata
+  stay counted as unknown rather than being reclassified from message text.
 """
 
 from __future__ import annotations
@@ -29,6 +29,8 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable
 from zoneinfo import ZoneInfo
+
+from .guest_identity import is_guest_identity, project_student_identity
 
 SG_TIMEZONE = ZoneInfo("Asia/Singapore")
 COMPLETE_WEEKS = 4
@@ -138,13 +140,27 @@ def _stored_intent(row: dict[str, Any]) -> str | None:
     return str(metadata.get("interaction_intent") or "").strip() or None
 
 
+def _is_project_owner(row: dict[str, Any]) -> bool:
+    """Return whether one row's owner may hold project work.
+
+    Registered student accounts and unclaimed guest owners both qualify, because
+    learners may use the pilot without an account. Staff roles and the local
+    demo owner stay excluded.
+    """
+    if str(row.get("role") or "student").strip().lower() in _INELIGIBLE_ROLES:
+        return False
+    return _is_registered(row) or is_guest_identity(
+        row.get("identifier"), row.get("cognito_sub")
+    )
+
+
 def _project_turn(row: dict[str, Any]) -> bool:
     """Return whether a row is saved project work rather than general Q&A.
 
     Only stored turn metadata is read. A row with no readable intent is
     unknown, not inferred from message text, so it stays project work.
     """
-    if not _eligible_turn(row) or not _is_registered(row):
+    if not _eligible_turn(row) or not _is_project_owner(row):
         return False
     return _stored_intent(row) != "lecture_help"
 
@@ -328,14 +344,13 @@ def follow_up_rows(
     }
 
 
-def project_page(
-    rows: Iterable[dict[str, Any]],
-    *,
-    search: str = "",
-    page: int = 1,
-    page_size: int = _PROJECT_PAGE_DEFAULT,
-) -> dict[str, Any]:
-    """Return one row per notebook with saved eligible project work, searchable and paged."""
+def _project_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return one public row per notebook with saved eligible project work.
+
+    Notebook id is the canonical unit, so extra chats never duplicate a row.
+    Each row carries the lecturer-safe owner projection: registered owners keep
+    their current id and display name, and guests keep their opaque pseudonym.
+    """
     projects: dict[str, dict[str, Any]] = {}
     for row in rows:
         if not _project_turn(row):
@@ -344,24 +359,55 @@ def project_page(
         notebook_id = str(row.get("notebook_id") or "")
         entry = projects.get(notebook_id)
         if entry is None:
+            identity = project_student_identity(
+                owner_id=str(row.get("user_id") or ""),
+                identifier=row.get("identifier"),
+                cognito_sub=row.get("cognito_sub"),
+                display_name=row.get("display_name"),
+                email=row.get("email"),
+            )
             projects[notebook_id] = {
                 "notebook_id": notebook_id,
                 "title": str(row.get("title") or "").strip() or "Untitled project",
                 "current_stage": _stage_label(row.get("current_stage")),
                 "last_saved_contribution": None,
-                "owner_student_id": str(row.get("user_id") or ""),
+                "owner_student_id": identity.id,
+                "owner_name": identity.name,
+                "owner_type": "guest" if identity.is_guest else "student",
                 "_last": occurred,
             }
             entry = projects[notebook_id]
-        entry["owner_student_id"] = entry["owner_student_id"] or str(row.get("user_id") or "")
         if occurred is not None and (entry["_last"] is None or occurred > entry["_last"]):
             entry["_last"] = occurred
     for entry in projects.values():
         last = entry.pop("_last")
         entry["last_saved_contribution"] = last.isoformat() if last else None
+    return list(projects.values())
+
+
+def project_page(
+    rows: Iterable[dict[str, Any]],
+    *,
+    search: str = "",
+    page: int = 1,
+    page_size: int = _PROJECT_PAGE_DEFAULT,
+    owner_id: str | None = None,
+) -> dict[str, Any]:
+    """Return one page of distinct projects, filterable by owner and searchable.
+
+    The owner filter is exact equality against the projected public owner id and
+    runs before ordering and slicing, so ``total`` is the whole filtered set.
+    An unknown or empty owner is an empty page, not an error.
+    """
+    selected = _project_rows(rows)
+    owner = str(owner_id or "").strip()
+    if owner:
+        selected = [
+            entry for entry in selected if entry["owner_student_id"] == owner
+        ]
     needle = str(search or "").strip().lower()
     selected = [
-        entry for entry in projects.values()
+        entry for entry in selected
         if not needle or needle in entry["title"].lower()
     ]
     selected.sort(key=lambda item: (
@@ -381,3 +427,17 @@ def project_page(
         "page_size": size,
         "page_count": max((len(selected) + size - 1) // size, 1),
     }
+
+
+def project_owner_counts(rows: Iterable[dict[str, Any]]) -> dict[str, int]:
+    """Count distinct qualifying notebooks per public owner identity.
+
+    Grouping the same projection :func:`project_page` uses guarantees each
+    owner's count equals the ``total`` of their filtered project page. Owners
+    with no qualifying notebook are absent; callers read them as zero.
+    """
+    counts: dict[str, int] = {}
+    for entry in _project_rows(rows):
+        owner = entry["owner_student_id"]
+        counts[owner] = counts.get(owner, 0) + 1
+    return counts

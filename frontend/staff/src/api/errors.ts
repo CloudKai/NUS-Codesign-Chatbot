@@ -57,5 +57,7 @@ export type StaffFetch = (
     credentials: 'include';
     cache: 'no-store';
     headers: Record<string, string>;
+    /** Present only for a read the caller may abandon. */
+    signal?: AbortSignal;
   },
 ) => Promise<StaffResponse>;

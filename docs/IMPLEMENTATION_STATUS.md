@@ -2,6 +2,26 @@
 
 ## Current status
 
+### Lecturer Chats & notebooks (local candidate)
+
+The lecturer roster counts chats with a saved learner prompt, including guests,
+lecture questions, and unanswered prompts; empty drafts do not count. The
+catalog shows expandable notebook folders (including Original chats where
+present), child stages, and standalone chats. Home's project total is separate.
+The read-only transcript keeps its position when Summary or Review opens; the
+notebook's own review is a separate action. Unsaved reviews display empty states
+rather than legacy placeholder copy. Attachments are metadata only. No migration.
+
+Verified locally: 224 staff Vitest tests and 86 focused Python tests, lecturer
+and student builds, generated reader API check, Ruff and `git diff --check`.
+Built Chromium/Caddy smoke at 1440 and 390 px passed the folder, guest, transcript
+and review flows and the `no-store`, staff-role and wrong-owner checks. The
+fixture does not run a real Streamlit upstream or use production sign-in/data.
+The five new allowlisted staff reads do not expose attachments, unpaged
+transcripts, workspaces or exports. See [pilot release](LECTURER_PILOT_RELEASE.md).
+This candidate is not deployed; before any release, review the added transcript
+and review access and keep the matching pilot overlay and image together.
+
 ### Lecturer landing default to `/lecturer/` (2026-11-30)
 
 A verified `lecturer`/`admin` session that opens `/` (or a recognized student

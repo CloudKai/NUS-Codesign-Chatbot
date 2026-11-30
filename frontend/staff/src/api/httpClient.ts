@@ -8,26 +8,67 @@
  */
 
 import {
+  adaptChatCatalog,
   adaptContributorActivity,
   adaptCriticalThinking,
   adaptEngagement,
   adaptFollowUp,
+  adaptMessagePage,
+  adaptNotebookChats,
   adaptOverviewResponse,
   adaptProjects,
   adaptResearchSummary,
+  adaptReviewProjection,
   adaptStudents,
 } from './adapters';
-import { createStaffTransport, STAFF_ROUTES, type StaffTransportOptions } from './transport';
+import {
+  chatCatalogPath,
+  conversationMessagesPath,
+  conversationReviewPath,
+  createStaffTransport,
+  notebookChatsPath,
+  notebookReviewPath,
+  projectsPath,
+  STAFF_ROUTES,
+  type StaffRequest,
+  type StaffTransportOptions,
+} from './transport';
 import { loadStaffSession, type SessionState } from './session';
-import type { StaffClient } from './types';
+import type {
+  ChatCatalogQuery,
+  ConversationMessagesQuery,
+  ConversationReviewQuery,
+  NotebookChatsQuery,
+  NotebookReviewQuery,
+  ProjectsQuery,
+  StaffClient,
+} from './types';
 
 /** Build the read-only staff client bound to one same-origin transport. */
-export function createHttpStaffClient(request: (path: string) => Promise<unknown>): StaffClient {
+export function createHttpStaffClient(request: StaffRequest): StaffClient {
   return {
     overview: async () => adaptOverviewResponse(await request(STAFF_ROUTES.overview)),
     contributors: async () => adaptContributorActivity(await request(STAFF_ROUTES.contributors)),
     followUp: async () => adaptFollowUp(await request(STAFF_ROUTES.followUp)),
-    projects: async () => adaptProjects(await request(STAFF_ROUTES.projects)),
+    // One audited read per distinct owner, search and page; the query is built
+    // here so the route allow-list stays explicit.
+    projects: async (query?: ProjectsQuery) => adaptProjects(await request(projectsPath(query))),
+    chatCatalog: async (query?: ChatCatalogQuery) =>
+      adaptChatCatalog(await request(chatCatalogPath(query))),
+    notebookChats: async (query: NotebookChatsQuery) =>
+      adaptNotebookChats(await request(notebookChatsPath(query))),
+    // Selected-chat reads forward the caller's signal, so switching person or
+    // chat abandons the previous read instead of letting it land late.
+    conversationMessages: async (query: ConversationMessagesQuery) =>
+      adaptMessagePage(
+        await request(conversationMessagesPath(query), { signal: query.signal }),
+      ),
+    conversationReview: async (query: ConversationReviewQuery) =>
+      adaptReviewProjection(
+        await request(conversationReviewPath(query), { signal: query.signal }),
+      ),
+    notebookReview: async (query: NotebookReviewQuery) =>
+      adaptReviewProjection(await request(notebookReviewPath(query), { signal: query.signal })),
     students: async () => adaptStudents(await request(STAFF_ROUTES.students)),
     criticalThinking: async () => adaptCriticalThinking(await request(STAFF_ROUTES.criticalThinking)),
     engagement: async () => adaptEngagement(await request(STAFF_ROUTES.engagement)),

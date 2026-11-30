@@ -1660,3 +1660,967 @@ def test_home_visit_baseline_is_scoped_to_the_staff_account(tmp_path, monkeypatc
     assert other_response.status_code == 200
     assert other_response.json()["visit_comparison"]["first_visit"] is True
     assert bootstrap.get_system_metadata(home_visit_key(other["id"])) is not None
+
+
+def _seed_project_notebook(
+    store: StudentStore,
+    *,
+    identifier: str,
+    name: str,
+    created_at: str,
+    intent: str | None = None,
+) -> str:
+    """Create one owned notebook with a single saved student turn."""
+    owner_store = StudentStore(Path(store.path), identifier=identifier)
+    thread = owner_store.create_thread(
+        name=name, model_id="mock", support_mode="critical-thinking"
+    )
+    owner_store.add_message(
+        thread,
+        "user",
+        f"Idea for {name}",
+        metadata=({"interaction_intent": intent} if intent else None),
+    )
+    with store._connect() as connection:  # noqa: SLF001 - deterministic fixture setup
+        connection.execute(
+            "UPDATE messages SET created_at=? WHERE notebook_id=?",
+            (created_at, thread),
+        )
+    return thread
+
+
+def test_student_project_counts_and_projects_owner_filter_agree(tmp_path, monkeypatch):
+    """Roster counts, owner identity and the filtered project page are one contract."""
+    store = StudentStore(tmp_path / "drilldown.sqlite3", identifier="local-student")
+    _seed_user(store, "drilldown-prof", "lecturer")
+    student_a = _seed_user(store, "project-student-a", "student")
+    student_b = _seed_user(store, "project-student-b", "student")
+    student_c = _seed_user(store, "project-student-c", "student")
+    owner_id, guest_secret = store.create_guest_session()
+    guest = store.get_user_by_id(owner_id) or {}
+    guest_identifier = str(guest["identifier"])
+    assert guest_identifier.startswith("guest:")
+
+    _seed_project_notebook(store, identifier=student_a["identifier"],
+                           name="A first project", created_at="2026-03-01T02:00:00+00:00")
+    second_project = _seed_project_notebook(
+        store, identifier=student_a["identifier"],
+        name="A second project", created_at="2026-03-05T02:00:00+00:00")
+    _seed_project_notebook(store, identifier=student_a["identifier"],
+                           name="A lecture question", created_at="2026-03-09T02:00:00+00:00",
+                           intent="lecture_help")
+    _seed_project_notebook(store, identifier=student_b["identifier"],
+                           name="B project", created_at="2026-03-07T02:00:00+00:00")
+    _seed_project_notebook(store, identifier=student_c["identifier"],
+                           name="C lecture question", created_at="2026-03-08T02:00:00+00:00",
+                           intent="lecture_help")
+    _seed_project_notebook(store, identifier=guest_identifier,
+                           name="Guest project", created_at="2026-03-03T02:00:00+00:00")
+
+    oidc = FakeOIDC(store)
+    monkeypatch.setattr(settings, "auth_cookie_secure", False)
+    client = TestClient(create_app(store, oidc_client=oidc))
+    cookies = {settings.cognito_id_token_cookie_name: oidc.add("drilldown-prof")}
+    guest_public = guest_public_id(owner_id)
+
+    roster_response = client.get("/api/v1/professor/students", cookies=cookies)
+    assert roster_response.status_code == 200
+    roster = {row["id"]: row for row in roster_response.json()["students"]}
+    assert roster[student_a["id"]]["owner_type"] == "student"
+    assert roster[student_a["id"]]["project_count"] == 2
+    assert roster[student_b["id"]]["project_count"] == 1
+    assert roster[student_c["id"]]["project_count"] == 0
+    assert roster[guest_public]["owner_type"] == "guest"
+    assert roster[guest_public]["project_count"] == 1
+    assert all("project_count" in row and "owner_type" in row for row in roster.values())
+
+    filtered = client.get(
+        "/api/v1/professor/projects",
+        params={"owner_id": student_a["id"], "page_size": 1},
+        cookies=cookies,
+    )
+    assert filtered.status_code == 200
+    body = filtered.json()
+    assert body["total"] == roster[student_a["id"]]["project_count"] == 2
+    assert body["page"] == 1
+    assert body["page_count"] == 2
+    assert len(body["rows"]) == 1
+    assert body["rows"][0]["notebook_id"] == second_project
+    assert body["rows"][0]["title"] == "A second project"
+    assert body["rows"][0]["owner_name"] == student_a["display_name"]
+    assert body["rows"][0]["owner_type"] == "student"
+    assert body["rows"][0]["owner_student_id"] == student_a["id"]
+
+    guest_page = client.get(
+        "/api/v1/professor/projects",
+        params={"owner_id": guest_public},
+        cookies=cookies,
+    )
+    assert guest_page.status_code == 200
+    guest_body = guest_page.json()
+    assert guest_body["total"] == 1
+    assert guest_body["rows"][0]["owner_type"] == "guest"
+    assert guest_body["rows"][0]["owner_name"].startswith("Guest ")
+    for text in (guest_page.text, filtered.text):
+        assert guest_identifier not in text
+        assert guest_secret not in text
+    assert owner_id not in guest_page.text
+
+    unknown = client.get(
+        "/api/v1/professor/projects",
+        params={"owner_id": "unknown-owner"},
+        cookies=cookies,
+    )
+    assert unknown.status_code == 200
+    assert unknown.json() == {
+        "rows": [],
+        "total": 0,
+        "page": 1,
+        "page_size": 25,
+        "page_count": 1,
+    }
+
+    unfiltered = client.get("/api/v1/professor/projects", cookies=cookies)
+    assert unfiltered.status_code == 200
+    assert unfiltered.json()["total"] == 4
+
+    with store._connect() as connection:  # noqa: SLF001 - audit assertion
+        audits = connection.execute(
+            "SELECT filters_text FROM research_access_events "
+            "WHERE action='professor.projects' ORDER BY created_at, id"
+        ).fetchall()
+    assert audits
+    assert any(guest_public in (row["filters_text"] or "") for row in audits)
+    for row in audits:
+        assert guest_identifier not in (row["filters_text"] or "")
+        assert guest_secret not in (row["filters_text"] or "")
+
+    student_cookies = {settings.cognito_id_token_cookie_name: oidc.add("project-student-a")}
+    for path in ("/api/v1/professor/projects", "/api/v1/professor/students"):
+        assert client.get(path).status_code == 401
+        assert client.get(path, cookies=student_cookies).status_code == 403
+
+
+def test_home_project_population_matches_projects_and_keeps_people_counts(tmp_path, monkeypatch):
+    """Home's saved project total is the Projects total; guests are not people."""
+    store = StudentStore(tmp_path / "home-populations.sqlite3", identifier="local-student")
+    _seed_user(store, "home-prof", "lecturer")
+    student = _seed_user(store, "home-student", "student")
+    _seed_user(store, "home-quiet-student", "student")
+    owner_id, _secret = store.create_guest_session()
+    guest = store.get_user_by_id(owner_id) or {}
+    _seed_project_notebook(store, identifier=student["identifier"],
+                           name="Home project", created_at="2026-03-05T02:00:00+00:00")
+    _seed_project_notebook(store, identifier=str(guest["identifier"]),
+                           name="Home guest project", created_at="2026-03-06T02:00:00+00:00")
+
+    oidc = FakeOIDC(store)
+    monkeypatch.setattr(settings, "auth_cookie_secure", False)
+    client = TestClient(create_app(store, oidc_client=oidc))
+    cookies = {settings.cognito_id_token_cookie_name: oidc.add("home-prof")}
+
+    overview = client.get("/api/v1/professor/overview", cookies=cookies)
+    assert overview.status_code == 200
+    populations = overview.json()["populations"]
+    projects_total = client.get("/api/v1/professor/projects", cookies=cookies).json()["total"]
+    assert projects_total == 2
+    assert populations["saved_project_notebooks"] == projects_total
+    assert populations["registered_accounts"] == 2
+    assert populations["guest_workspaces"] == 1
+    coverage = populations["coverage"].lower()
+    assert "guest" in coverage and "not a total" in coverage and "unknown" in coverage
+
+
+def test_raw_guest_owner_filter_never_reaches_the_audit_row(tmp_path, monkeypatch):
+    """A raw guest identifier, internal id, cookie secret or malformed id is dropped."""
+    store = StudentStore(tmp_path / "audit-filter.sqlite3", identifier="local-student")
+    _seed_user(store, "audit-prof", "lecturer")
+    registered = _seed_user(store, "audit-student", "student")
+    owner_id, secret = store.create_guest_session()
+    guest = store.get_user_by_id(owner_id) or {}
+    raw_identifier = str(guest["identifier"])
+    assert raw_identifier.startswith("guest:")
+
+    oidc = FakeOIDC(store)
+    monkeypatch.setattr(settings, "auth_cookie_secure", False)
+    client = TestClient(create_app(store, oidc_client=oidc))
+    cookies = {settings.cognito_id_token_cookie_name: oidc.add("audit-prof")}
+
+    for raw in (raw_identifier, owner_id, secret, "Guest ABCDEF123456", "not-an-identity"):
+        response = client.get(
+            "/api/v1/professor/projects", params={"owner_id": raw}, cookies=cookies
+        )
+        assert response.status_code == 200
+        assert response.json()["total"] == 0
+
+    # A public registered identity is still attributable in the audit.
+    assert client.get(
+        "/api/v1/professor/projects",
+        params={"owner_id": registered["id"]},
+        cookies=cookies,
+    ).status_code == 200
+
+    with store._connect() as connection:  # noqa: SLF001 - audit assertion
+        rows = connection.execute(
+            "SELECT filters_text FROM research_access_events "
+            "WHERE action='professor.projects' ORDER BY created_at, id"
+        ).fetchall()
+    assert len(rows) == 6
+    recorded = [json.loads(row["filters_text"] or "{}")["owner_id"] for row in rows]
+    assert recorded.count(None) == 5
+    assert registered["id"] in recorded
+    for row in rows:
+        filters_text = row["filters_text"] or ""
+        assert raw_identifier not in filters_text
+        assert owner_id not in filters_text
+        assert secret not in filters_text
+
+
+def _seed_catalog_thread(
+    store: StudentStore,
+    *,
+    identifier: str,
+    name: str,
+    kind: str = "chat",
+    parent: str | None = None,
+    learner_turns: int = 1,
+    coach_turns: int = 1,
+    learner_text: str = "Learner idea",
+    coach_text: str = "Coach reply",
+    intent: str | None = None,
+    stamp: str | None = "2026-03-10T02:00:00+00:00",
+    stage: str | None = None,
+) -> str:
+    """Create one owned reader notebook, chat or unmarked legacy conversation.
+
+    ``kind`` is ``notebook`` (reader folder), ``chat`` (quick chat, optionally
+    under ``parent``) or ``legacy`` (no stored marker at all). Only counts and
+    timestamps are deterministic; content strings are synthetic.
+    """
+    owner_store = StudentStore(Path(store.path), identifier=identifier)
+    if kind == "notebook":
+        thread = owner_store.create_thread(
+            name=name, model_id="mock", support_mode="critical-thinking",
+            reader_notebook=True,
+        )
+    elif kind == "legacy":
+        thread = owner_store.create_thread(
+            name=name, model_id="mock", support_mode="critical-thinking",
+        )
+    else:
+        thread = owner_store.create_thread(
+            name=name, model_id="mock", support_mode="critical-thinking",
+            quick_chat=True, parent_notebook_id=parent,
+        )
+    for index in range(learner_turns):
+        owner_store.add_message(
+            thread,
+            "user",
+            f"{learner_text} {index + 1}",
+            metadata=({"interaction_intent": intent} if intent else None),
+        )
+    for index in range(coach_turns):
+        owner_store.add_message(thread, "assistant", f"{coach_text} {index + 1}")
+    with store._connect() as connection:  # noqa: SLF001 - deterministic fixture setup
+        if stamp is not None:
+            connection.execute(
+                "UPDATE messages SET created_at=? WHERE notebook_id=?", (stamp, thread)
+            )
+        if stage is not None:
+            connection.execute(
+                "UPDATE notebooks SET current_stage=? WHERE id=?", (stage, thread)
+            )
+    return thread
+
+
+def _lecturer_client(store: StudentStore, monkeypatch, sub: str) -> tuple[TestClient, dict]:
+    """Return a staff test client and its cookie jar over the seeded store."""
+    oidc = FakeOIDC(store)
+    monkeypatch.setattr(settings, "auth_cookie_secure", False)
+    client = TestClient(create_app(store, oidc_client=oidc))
+    return client, {settings.cognito_id_token_cookie_name: oidc.add(sub)}
+
+
+def test_professor_chat_catalog_uses_active_rows_and_guest_identity(tmp_path, monkeypatch):
+    """Catalog rows classify persisted threads, not drafts, internals or text."""
+    store = StudentStore(tmp_path / "chat-catalog.sqlite3", identifier="local-student")
+    _seed_user(store, "catalog-prof", "lecturer")
+    student = _seed_user(store, "catalog-student", "student")
+    owner_id, guest_secret = store.create_guest_session()
+    guest = store.get_user_by_id(owner_id) or {}
+    guest_identifier = str(guest["identifier"])
+
+    notebook = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Field notes", kind="notebook",
+        stamp="2026-03-05T02:00:00+00:00", stage="concept_generation",
+    )
+    child = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Bus route", kind="chat",
+        parent=notebook, stamp="2026-03-08T02:00:00+00:00", stage="ideation",
+    )
+    # Coach-only linked draft: saved activity, but no learner prompt.
+    _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Coach only draft", kind="chat",
+        parent=notebook, learner_turns=0, coach_turns=2,
+        stamp="2026-03-09T02:00:00+00:00",
+    )
+    # Unmarked legacy conversation with no readable stage.
+    legacy = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Loose thought", kind="legacy",
+        stamp="2026-03-06T02:00:00+00:00", stage="",
+    )
+    # A general lecture question with a learner prompt and no reply is selectable.
+    lecture_help = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Lecture question", kind="chat",
+        coach_turns=0, intent="lecture_help", stamp="2026-03-04T02:00:00+00:00",
+    )
+    # Only learner prompt is superseded: not on the active branch any more.
+    superseded = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Revised away", kind="chat",
+        learner_turns=1, coach_turns=0, stamp="2026-03-07T02:00:00+00:00",
+    )
+    with store._connect() as connection:  # noqa: SLF001 - persisted revision state
+        connection.execute(
+            "UPDATE messages SET superseded_at_revision=1 WHERE notebook_id=?",
+            (superseded,),
+        )
+        connection.execute(
+            "UPDATE notebooks SET conversation_revision=1 WHERE id=?", (superseded,)
+        )
+    # Internal idempotency record is not a learner prompt.
+    internal = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Internal receipt", kind="chat",
+        learner_turns=0, coach_turns=0, stamp=None,
+    )
+    StudentStore(Path(store.path), identifier=student["identifier"]).add_message(
+        internal, "user", "Internal event", metadata={"_internal_type": "coach_idempotency"}
+    )
+    guest_chat = _seed_catalog_thread(
+        store, identifier=guest_identifier, name="Guest scratch", kind="chat",
+        stamp="2026-03-10T02:00:00+00:00",
+    )
+
+    client, cookies = _lecturer_client(store, monkeypatch, "catalog-prof")
+    response = client.get("/api/v1/professor/chat-catalog", cookies=cookies)
+    assert response.status_code == 200
+    body = response.json()
+    rows = {row["id"]: row for row in body["rows"]}
+    assert body["total"] == 4
+    assert body["page"] == 1 and body["page_size"] == 25 and body["page_count"] == 1
+    assert set(rows) == {notebook, legacy, lecture_help, guest_chat}
+    assert rows[notebook]["kind"] == "notebook"
+    assert rows[notebook]["chat_count"] == 2
+    assert rows[notebook]["title"] == "Field notes"
+    assert rows[notebook]["owner_id"] == student["id"]
+    assert rows[notebook]["owner_type"] == "student"
+    assert rows[notebook]["current_stage"] is None
+    assert rows[legacy]["kind"] == "standalone"
+    assert rows[legacy]["chat_count"] == 1
+    assert rows[legacy]["current_stage"] is None  # missing stage is not "Unknown"
+    assert rows[lecture_help]["kind"] == "standalone"
+    assert rows[lecture_help]["chat_count"] == 1
+    assert rows[guest_chat]["kind"] == "standalone"
+    assert rows[guest_chat]["owner_id"] == guest_public_id(owner_id)
+    assert rows[guest_chat]["owner_type"] == "guest"
+    assert rows[guest_chat]["owner_name"].startswith("Guest ")
+
+    children = client.get(
+        f"/api/v1/professor/students/{student['id']}/notebooks/{notebook}/chats",
+        cookies=cookies,
+    )
+    assert children.status_code == 200
+    child_rows = children.json()["rows"]
+    assert [row["id"] for row in child_rows] == [child, notebook]
+    assert [row["title"] for row in child_rows] == ["Bus route", "Original chat"]
+    assert [row["current_stage"] for row in child_rows] == ["Ideation", "Concept generation"]
+    assert [row["is_original"] for row in child_rows] == [False, True]
+
+    loader_rows = ProfessorAnalyticsRepository(store).load_chat_catalog_rows()
+    assert len(loader_rows) == 8
+    for row in loader_rows:
+        assert "message_content" not in row
+        assert "notebook_settings_text" in row  # classification input only
+
+    serialized = response.text + children.text
+    for forbidden in (
+        "Learner idea", "Coach reply", "Internal event", "reader_notebook",
+        "quick_chat", "reader_parent_notebook_id", "selected_model", "support_mode",
+        guest_identifier, guest_secret, owner_id, "Revised away", "Coach only draft",
+    ):
+        assert forbidden not in serialized, forbidden
+
+
+def test_professor_roster_chat_count_matches_catalog(tmp_path, monkeypatch):
+    """Roster chat_count equals that owner's catalog chats, with real zeros."""
+    store = StudentStore(tmp_path / "catalog-counts.sqlite3", identifier="local-student")
+    _seed_user(store, "counts-prof", "lecturer")
+    student_a = _seed_user(store, "counts-student-a", "student")
+    student_b = _seed_user(store, "counts-student-b", "student")
+    student_a2 = _seed_user(store, "counts-student-a2", "student")
+    owner_id, _secret = store.create_guest_session()
+    guest = store.get_user_by_id(owner_id) or {}
+    with store._connect() as connection:  # noqa: SLF001 - duplicate display names
+        connection.execute(
+            "UPDATE users SET display_name='Ada Lovelace' WHERE id IN (?, ?)",
+            (student_a["id"], student_a2["id"]),
+        )
+
+    notebook = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Counted notebook",
+        kind="notebook", stamp="2026-03-05T02:00:00+00:00",
+    )
+    child = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Counted child", kind="chat",
+        parent=notebook, stamp="2026-03-06T02:00:00+00:00",
+    )
+    # A real empty notebook is a visible folder with no selectable chat.
+    empty = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Empty notebook",
+        kind="notebook", learner_turns=0, coach_turns=0, stamp=None,
+    )
+    a2_chat = _seed_catalog_thread(
+        store, identifier=student_a2["identifier"], name="Same name other owner",
+        kind="chat", stamp="2026-03-07T02:00:00+00:00",
+    )
+    guest_chat = _seed_catalog_thread(
+        store, identifier=str(guest["identifier"]), name="Guest chat", kind="chat",
+        stamp="2026-03-08T02:00:00+00:00",
+    )
+
+    client, cookies = _lecturer_client(store, monkeypatch, "counts-prof")
+    roster_response = client.get("/api/v1/professor/students", cookies=cookies)
+    assert roster_response.status_code == 200
+    roster = {row["id"]: row for row in roster_response.json()["students"]}
+    guest_public = guest_public_id(owner_id)
+    assert roster[student_a["id"]]["chat_count"] == 2
+    assert roster[student_b["id"]]["chat_count"] == 0
+    assert roster[student_a2["id"]]["chat_count"] == 1
+    assert roster[guest_public]["chat_count"] == 1
+    assert all("chat_count" in row and "project_count" in row for row in roster.values())
+
+    def catalog_chats(owner_public_id: str) -> int:
+        page = client.get(
+            "/api/v1/professor/chat-catalog",
+            params={"owner_id": owner_public_id},
+            cookies=cookies,
+        )
+        assert page.status_code == 200
+        payload = page.json()
+        assert all(row["owner_id"] == owner_public_id for row in payload["rows"])
+        return sum(row["chat_count"] for row in payload["rows"])
+
+    assert catalog_chats(student_a["id"]) == roster[student_a["id"]]["chat_count"] == 2
+    assert catalog_chats(student_b["id"]) == roster[student_b["id"]]["chat_count"] == 0
+    assert catalog_chats(student_a2["id"]) == roster[student_a2["id"]]["chat_count"] == 1
+    assert catalog_chats(guest_public) == roster[guest_public]["chat_count"] == 1
+
+    # Duplicate display names are not identity matches.
+    filtered = client.get(
+        "/api/v1/professor/chat-catalog",
+        params={"owner_id": student_a["id"]},
+        cookies=cookies,
+    ).json()
+    assert [row["id"] for row in filtered["rows"]] == [notebook, empty]
+    assert a2_chat not in {row["id"] for row in filtered["rows"]}
+    assert all(row["owner_id"] == student_a["id"] for row in filtered["rows"])
+    by_name = client.get(
+        "/api/v1/professor/chat-catalog",
+        params={"owner_id": "Ada Lovelace"},
+        cookies=cookies,
+    )
+    assert by_name.status_code == 200
+    assert by_name.json()["total"] == 0
+
+    # The folder expansion is the same count and exposes the child once.
+    children = client.get(
+        f"/api/v1/professor/students/{student_a['id']}/notebooks/{notebook}/chats",
+        cookies=cookies,
+    ).json()
+    assert children["total"] == sum(
+        row["chat_count"] for row in filtered["rows"] if row["id"] == notebook
+    ) == 2
+    assert [row["id"] for row in children["rows"]] == [child, notebook]
+    empty_children = client.get(
+        f"/api/v1/professor/students/{student_a['id']}/notebooks/{empty}/chats",
+        cookies=cookies,
+    ).json()
+    assert empty_children["total"] == 0 and empty_children["rows"] == []
+    assert guest_chat not in {row["id"] for row in children["rows"]}
+
+
+def _seed_stage_review(
+    store: StudentStore, *, identifier: str, thread: str, summary: str
+) -> None:
+    """Persist one completed stage-review checkpoint with safe lecturer copy."""
+    owner_store = StudentStore(Path(store.path), identifier=identifier)
+    owner_store.update_thread(
+        thread,
+        metadata={
+            JOURNEY_STAGE_REVIEWS_KEY: {
+                "jobs": {"problem_identification": {"status": "complete"}},
+                "reviews": {
+                    "problem_identification": {
+                        "stage": "problem_identification",
+                        "summary": summary,
+                        "strengths": ["Saved strength"],
+                        "areas_to_revisit": ["Saved gap"],
+                        "reasoning_progress": "Saved progress",
+                        "facione_scores": {"analysis": 3},
+                        "conversation_revision": 1,
+                    }
+                },
+            }
+        },
+    )
+
+
+def test_professor_chat_catalog_filters_and_pages_groups(tmp_path, monkeypatch):
+    """Owner filter and child-title search run before paging; duplicates differ."""
+    store = StudentStore(tmp_path / "catalog-filters.sqlite3", identifier="local-student")
+    _seed_user(store, "filters-prof", "lecturer")
+    student_a = _seed_user(store, "filters-ada-a", "student")
+    student_a2 = _seed_user(store, "filters-ada-b", "student")
+    with store._connect() as connection:  # noqa: SLF001 - duplicate display names
+        connection.execute(
+            "UPDATE users SET display_name='Ada Lovelace' WHERE id IN (?, ?)",
+            (student_a["id"], student_a2["id"]),
+        )
+
+    bus_stop = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Bus stop", kind="notebook",
+        stamp="2026-03-05T02:00:00+00:00",
+    )
+    bus_route = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Bus route", kind="chat",
+        parent=bus_stop, stamp="2026-03-06T02:00:00+00:00",
+    )
+    clinic = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Clinic queue", kind="notebook",
+        stamp="2026-03-07T02:00:00+00:00",
+    )
+    empty = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Empty place", kind="notebook",
+        learner_turns=0, coach_turns=0, stamp=None,
+    )
+    other_chat = _seed_catalog_thread(
+        store, identifier=student_a2["identifier"], name="Bus lane", kind="chat",
+        stamp="2026-03-08T02:00:00+00:00",
+    )
+    owner_id, guest_secret = store.create_guest_session()
+    guest = store.get_user_by_id(owner_id) or {}
+    guest_chat = _seed_catalog_thread(
+        store, identifier=str(guest["identifier"]), name="Guest bus chat", kind="chat",
+        stamp="2026-03-09T02:00:00+00:00",
+    )
+
+    client, cookies = _lecturer_client(store, monkeypatch, "filters-prof")
+    base = "/api/v1/professor/chat-catalog"
+
+    def get(**params):
+        response = client.get(base, params=params, cookies=cookies)
+        assert response.status_code == 200, params
+        assert response.headers["cache-control"] == "no-store"
+        return response.json()
+
+    assert get()["total"] == 5
+    by_child_title = get(search="bus route")
+    assert by_child_title["total"] == 1
+    assert by_child_title["rows"][0]["id"] == bus_stop
+    # A matching folder keeps all of its children when expanded.
+    children = client.get(
+        f"/api/v1/professor/students/{student_a['id']}/notebooks/{bus_stop}/chats",
+        cookies=cookies,
+    ).json()
+    assert {row["id"] for row in children["rows"]} == {bus_stop, bus_route}
+    by_title = get(search="bus")
+    assert {row["id"] for row in by_title["rows"]} == {bus_stop, other_chat, guest_chat}
+    combined = get(search="bus", owner_id=student_a["id"])
+    assert [row["id"] for row in combined["rows"]] == [bus_stop]
+    assert combined["total"] == 1
+
+    first = get(owner_id=student_a["id"], page=1, page_size=1)
+    assert first["total"] == 3
+    assert first["page_count"] == 3
+    assert [row["id"] for row in first["rows"]] == [clinic]
+    assert get(owner_id=student_a["id"], page=2, page_size=1)["rows"][0]["id"] == bus_stop
+    assert get(owner_id=student_a["id"], page=3, page_size=1)["rows"][0]["id"] == empty
+    clamped = get(owner_id=student_a["id"], page=99, page_size=1)
+    assert clamped["page"] == 3 and clamped["page_count"] == 3
+    assert clamped["rows"][0]["id"] == empty
+    normalized = get(owner_id=student_a["id"], page=0, page_size=1000)
+    assert normalized["page"] == 1
+    assert normalized["page_size"] == 50
+    missing = get(owner_id="unknown-owner")
+    assert missing == {
+        "rows": [], "total": 0, "page": 1, "page_size": 25, "page_count": 1,
+    }
+    # Duplicate display names are not identity matches.
+    assert get(owner_id="Ada Lovelace")["total"] == 0
+    a2_page = get(owner_id=student_a2["id"])
+    assert [row["id"] for row in a2_page["rows"]] == [other_chat]
+
+    # A raw guest identifier or internal owner id never matches or gets audited.
+    raw_identifier = str(guest["identifier"])
+    for raw in (raw_identifier, owner_id, guest_secret):
+        response = client.get(base, params={"owner_id": raw}, cookies=cookies)
+        assert response.status_code == 200
+        assert response.json()["total"] == 0
+        assert raw not in response.text
+    guest_public = guest_public_id(owner_id)
+    guest_page = get(owner_id=guest_public)
+    assert [row["id"] for row in guest_page["rows"]] == [guest_chat]
+
+    with store._connect() as connection:  # noqa: SLF001 - audit assertion
+        audits = connection.execute(
+            "SELECT filters_text FROM research_access_events "
+            "WHERE action='professor.chat_catalog' ORDER BY created_at, id"
+        ).fetchall()
+    recorded = [json.loads(row["filters_text"] or "{}")["owner_id"] for row in audits]
+    assert None in recorded
+    assert student_a["id"] in recorded and student_a2["id"] in recorded
+    assert guest_public in recorded
+    for row in audits:
+        filters_text = row["filters_text"] or ""
+        assert raw_identifier not in filters_text
+        assert owner_id not in filters_text
+        assert guest_secret not in filters_text
+
+
+def test_professor_notebook_chats_checks_owner_and_pages_children(
+    tmp_path, monkeypatch
+):
+    """Children load lazily by immutable folder ID and fail closed otherwise."""
+    store = StudentStore(tmp_path / "catalog-children.sqlite3", identifier="local-student")
+    _seed_user(store, "children-prof", "lecturer")
+    student_a = _seed_user(store, "children-a", "student")
+    student_b = _seed_user(store, "children-b", "student")
+    notebook = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Bus stop", kind="notebook",
+        stamp="2026-03-01T02:00:00+00:00",
+    )
+    first = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Alpha seat", kind="chat",
+        parent=notebook, stamp="2026-03-02T02:00:00+00:00",
+    )
+    second = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Beta shelter", kind="chat",
+        parent=notebook, stamp="2026-03-03T02:00:00+00:00",
+    )
+    third = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Gamma timetable", kind="chat",
+        parent=notebook, stamp="2026-03-04T02:00:00+00:00",
+    )
+    standalone = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Loose chat", kind="chat",
+        stamp="2026-03-05T02:00:00+00:00",
+    )
+    foreign_notebook = _seed_catalog_thread(
+        store, identifier=student_b["identifier"], name="Foreign folder", kind="notebook",
+        stamp="2026-03-06T02:00:00+00:00",
+    )
+    other_folder = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Other folder", kind="notebook",
+        stamp="2026-03-07T02:00:00+00:00",
+    )
+    other_child = _seed_catalog_thread(
+        store, identifier=student_a["identifier"], name="Other child", kind="chat",
+        parent=other_folder, stamp="2026-03-08T02:00:00+00:00",
+    )
+
+    client, cookies = _lecturer_client(store, monkeypatch, "children-prof")
+
+    def children(student_id: str, folder_id: str, **params):
+        return client.get(
+            f"/api/v1/professor/students/{student_id}/notebooks/{folder_id}/chats",
+            params=params,
+            cookies=cookies,
+        )
+
+    page_one = children(student_a["id"], notebook, page_size=2)
+    assert page_one.status_code == 200
+    assert page_one.headers["cache-control"] == "no-store"
+    payload = page_one.json()
+    assert payload["total"] == 4  # three linked chats plus Original chat
+    assert payload["page_count"] == 2
+    assert [row["id"] for row in payload["rows"]] == [third, second]
+    page_two = children(student_a["id"], notebook, page=2, page_size=2).json()
+    assert [row["id"] for row in page_two["rows"]] == [first, notebook]
+    assert page_two["rows"][-1]["is_original"] is True
+    assert [row["is_original"] for row in page_two["rows"]] == [False, True]
+    assert children(student_a["id"], notebook, page=99, page_size=2).json()["page"] == 2
+    assert other_child not in {row["id"] for row in payload["rows"]}
+
+    for student_id, folder_id in (
+        (student_a["id"], standalone),        # a chat is not a folder
+        (student_a["id"], "missing-folder"),  # unknown ID
+        (student_a["id"], foreign_notebook),  # another owner's folder
+        (student_b["id"], notebook),          # another owner asking for A's folder
+        ("unknown-public-id", notebook),
+    ):
+        response = children(student_id, folder_id)
+        assert response.status_code == 404, (student_id, folder_id)
+        assert response.headers["cache-control"] == "no-store"
+        assert "detail" in response.json()
+    assert children(student_b["id"], foreign_notebook).status_code == 200
+    # Another folder of the same owner is a legitimate, separately scoped read.
+    other_page = children(student_a["id"], other_folder).json()
+    assert {row["id"] for row in other_page["rows"]} == {other_folder, other_child}
+
+    with store._connect() as connection:  # noqa: SLF001 - audit assertion
+        audits = connection.execute(
+            "SELECT action, target_user_id, notebook_id, metadata_text "
+            "FROM research_access_events WHERE action='professor.notebook_chats' "
+            "ORDER BY created_at, id"
+        ).fetchall()
+    assert [row["notebook_id"] for row in audits[:2]] == [notebook, notebook]
+    assert all(row["target_user_id"] == student_a["id"] for row in audits[:2])
+    assert all("Alpha seat" not in (row["metadata_text"] or "") for row in audits)
+
+
+def test_professor_chat_catalog_denies_nonstaff_and_fails_closed_on_audit_error(
+    tmp_path, monkeypatch
+):
+    """Only staff read the catalog, and an audit failure never returns data."""
+    store = StudentStore(tmp_path / "catalog-auth.sqlite3", identifier="local-student")
+    _seed_user(store, "catalog-lecturer", "lecturer")
+    _seed_user(store, "catalog-admin", "admin")
+    student = _seed_user(store, "catalog-caller-student", "student")
+    notebook = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Auth folder", kind="notebook",
+    )
+    owner_id, guest_secret = store.create_guest_session()
+
+    oidc = FakeOIDC(store)
+    monkeypatch.setattr(settings, "auth_cookie_secure", False)
+    client = TestClient(create_app(store, oidc_client=oidc))
+    student_cookies = {settings.cognito_id_token_cookie_name: oidc.add("catalog-caller-student")}
+    guest_cookies = {settings.guest_session_cookie_name: guest_secret}
+    base = "/api/v1/professor/chat-catalog"
+
+    anonymous = client.get(base)
+    assert anonymous.status_code == 401
+    assert anonymous.headers["cache-control"] == "no-store"
+    assert "Auth folder" not in anonymous.text
+    for cookies in (student_cookies, guest_cookies):
+        denied = client.get(base, cookies=cookies)
+        assert denied.status_code in {401, 403}
+        if denied.status_code == 403:
+            assert denied.json() == {"detail": "Professor access required"}
+        else:
+            assert denied.json() == {"detail": "Not authenticated"}
+        assert denied.headers["cache-control"] == "no-store"
+        assert "Auth folder" not in denied.text
+    for sub in ("catalog-lecturer", "catalog-admin"):
+        allowed = client.get(
+            base, cookies={settings.cognito_id_token_cookie_name: oidc.add(sub)}
+        )
+        assert allowed.status_code == 200
+        assert allowed.headers["cache-control"] == "no-store"
+
+    def fail_audit(_value):
+        raise RuntimeError("audit database unavailable")
+
+    def forbidden_read(*_args, **_kwargs):
+        raise AssertionError("catalog read occurred before its audit")
+
+    monkeypatch.setattr(StudentStore, "record_research_access_event", fail_audit)
+    monkeypatch.setattr(ProfessorAnalyticsRepository, "load_chat_catalog_rows", forbidden_read)
+    cookies = {settings.cognito_id_token_cookie_name: oidc.add("catalog-lecturer")}
+    for path in (
+        base,
+        f"/api/v1/professor/students/{student['id']}/notebooks/{notebook}/chats",
+        f"/api/v1/professor/students/{student['id']}/notebooks/{notebook}/review",
+    ):
+        response = client.get(path, cookies=cookies)
+        assert response.status_code == 503, path
+        assert response.headers["cache-control"] == "no-store", path
+        assert response.json() == {
+            "detail": "Professor analytics is temporarily unavailable"
+        }, path
+        assert "Auth folder" not in response.text
+    assert owner_id not in response.text
+
+
+def test_professor_notebook_review_is_scoped_to_the_notebook_folder(
+    tmp_path, monkeypatch
+):
+    """Folder Review reads only the folder's saved review, never a child's."""
+    store = StudentStore(tmp_path / "folder-review.sqlite3", identifier="local-student")
+    _seed_user(store, "folder-prof", "lecturer")
+    student = _seed_user(store, "folder-student", "student")
+    other = _seed_user(store, "folder-other", "student")
+    notebook = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Bus stop", kind="notebook",
+        stamp="2026-03-01T02:00:00+00:00",
+    )
+    child = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Bus route", kind="chat",
+        parent=notebook, stamp="2026-03-02T02:00:00+00:00",
+    )
+    empty_folder = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Empty place", kind="notebook",
+        learner_turns=0, coach_turns=0, stamp=None,
+    )
+    standalone = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Loose chat", kind="chat",
+        stamp="2026-03-03T02:00:00+00:00",
+    )
+    foreign_notebook = _seed_catalog_thread(
+        store, identifier=other["identifier"], name="Foreign folder", kind="notebook",
+        stamp="2026-03-04T02:00:00+00:00",
+    )
+    _seed_stage_review(
+        store, identifier=student["identifier"], thread=notebook, summary="Folder summary."
+    )
+    _seed_stage_review(
+        store, identifier=student["identifier"], thread=child, summary="Child summary."
+    )
+
+    client, cookies = _lecturer_client(store, monkeypatch, "folder-prof")
+
+    def folder_review(student_id: str, folder_id: str):
+        return client.get(
+            f"/api/v1/professor/students/{student_id}/notebooks/{folder_id}/review",
+            cookies=cookies,
+        )
+
+    response = folder_review(student["id"], notebook)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    payload = response.json()
+    assert payload["notebook"]["id"] == notebook
+    assert payload["notebook"]["title"] == "Bus stop"
+    assert payload["summary"] == "Folder summary."
+    assert payload["has_personalized_assessment"] is True
+    assert payload["stage_reviews"]["problem_identification"]["stage"] == (
+        "Problem identification"
+    )
+    assert "Child summary." not in response.text
+
+    # The linked chat keeps its own scoped review and never inherits the folder's.
+    child_review = client.get(
+        f"/api/v1/professor/students/{student['id']}/conversations/{child}/review",
+        cookies=cookies,
+    )
+    assert child_review.status_code == 200
+    assert child_review.json()["summary"] == "Child summary."
+    assert "Folder summary." not in child_review.text
+
+    # A folder with no saved review returns an honest empty projection.
+    empty = folder_review(student["id"], empty_folder)
+    assert empty.status_code == 200
+    assert empty.json()["summary"] == ""
+    assert empty.json()["has_personalized_assessment"] is False
+    assert empty.json()["stage_reviews"] == {}
+    empty_chat = client.get(
+        f"/api/v1/professor/students/{student['id']}/conversations/{standalone}/review",
+        cookies=cookies,
+    )
+    assert empty_chat.status_code == 200
+    assert empty_chat.json()["summary"] == ""
+
+    # A standalone chat, unknown folder, foreign owner and foreign folder fail closed.
+    for student_id, folder_id in (
+        (student["id"], standalone),
+        (student["id"], "missing-folder"),
+        (other["id"], notebook),
+        (student["id"], foreign_notebook),
+        ("unknown-public-id", notebook),
+    ):
+        denied = folder_review(student_id, folder_id)
+        assert denied.status_code == 404, (student_id, folder_id)
+        assert denied.headers["cache-control"] == "no-store"
+        assert "summary" not in denied.text
+
+    with store._connect() as connection:  # noqa: SLF001 - audit assertion
+        audits = connection.execute(
+            "SELECT action, target_user_id, notebook_id FROM research_access_events "
+            "WHERE action='professor.notebook_review' ORDER BY created_at, id"
+        ).fetchall()
+    assert audits
+    assert audits[0]["target_user_id"] == student["id"]
+    assert audits[0]["notebook_id"] == notebook
+
+
+def test_professor_original_chat_shares_the_folder_thread_without_sibling_fallback(
+    tmp_path, monkeypatch
+):
+    """The Original chat reuses its notebook thread; siblings never leak in."""
+    store = StudentStore(tmp_path / "original-chat.sqlite3", identifier="local-student")
+    _seed_user(store, "original-prof", "lecturer")
+    student = _seed_user(store, "original-student", "student")
+    other = _seed_user(store, "original-other", "student")
+    notebook = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Bus stop", kind="notebook",
+        learner_text="Original learner note", coach_turns=0,
+        stamp="2026-03-01T02:00:00+00:00",
+    )
+    child = _seed_catalog_thread(
+        store, identifier=student["identifier"], name="Bus route", kind="chat",
+        parent=notebook, learner_text="Child learner note", coach_turns=0,
+        stamp="2026-03-02T02:00:00+00:00",
+    )
+    _seed_stage_review(
+        store, identifier=student["identifier"], thread=notebook, summary="Folder summary."
+    )
+    _seed_stage_review(
+        store, identifier=student["identifier"], thread=child, summary="Child summary."
+    )
+
+    client, cookies = _lecturer_client(store, monkeypatch, "original-prof")
+
+    messages = client.get(
+        f"/api/v1/professor/students/{student['id']}/conversations/{notebook}/messages",
+        cookies=cookies,
+    )
+    assert messages.status_code == 200
+    assert messages.headers["cache-control"] == "no-store"
+    original_contents = [row["content"] for row in messages.json()["messages"]]
+    assert original_contents == ["Original learner note 1"]
+
+    child_messages = client.get(
+        f"/api/v1/professor/students/{student['id']}/conversations/{child}/messages",
+        cookies=cookies,
+    )
+    assert child_messages.status_code == 200
+    assert child_messages.headers["cache-control"] == "no-store"
+    assert [row["content"] for row in child_messages.json()["messages"]] == [
+        "Child learner note 1"
+    ]
+    # Same persisted source per selected thread: neither read falls back sideways.
+    assert child_messages.json()["notebook"]["id"] == child
+    assert messages.json()["notebook"]["id"] == notebook
+
+    original_review = client.get(
+        f"/api/v1/professor/students/{student['id']}/conversations/{notebook}/review",
+        cookies=cookies,
+    )
+    assert original_review.status_code == 200
+    assert original_review.json()["summary"] == "Folder summary."
+
+    for path in (
+        f"/api/v1/professor/students/{student['id']}/conversations/{child}/messages",
+        f"/api/v1/professor/students/{student['id']}/conversations/{child}/review",
+    ):
+        denied = client.get(
+            path.replace(student["id"], other["id"]), cookies=cookies
+        )
+        assert denied.status_code == 404
+        assert denied.headers["cache-control"] == "no-store"
+        assert "Child summary." not in denied.text and "Child coach reply" not in denied.text
+
+
+def test_chat_catalog_sql_is_dsql_portable_and_parameterized():
+    """Catalog SQL keeps portable predicates and a single owner placeholder."""
+    from backend.persistence.dsql_connection import adapt_sqlite_sql
+    from backend.professor_analytics.repository import (
+        _STUDENT_CHAT_CATALOG_OWNER_SQL,
+        _STUDENT_CHAT_CATALOG_SQL,
+    )
+
+    sql = _STUDENT_CHAT_CATALOG_SQL.lower()
+    assert "coalesce(m.is_error, 0) = 0" in sql
+    assert "not m.is_error" not in sql
+    assert "reader_parent_notebook_id" not in sql  # classification is in one pure module
+    assert adapt_sqlite_sql(_STUDENT_CHAT_CATALOG_SQL).count("%s") == 0
+    assert adapt_sqlite_sql(_STUDENT_CHAT_CATALOG_OWNER_SQL).count("%s") == 1

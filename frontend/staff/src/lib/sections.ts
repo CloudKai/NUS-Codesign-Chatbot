@@ -12,7 +12,10 @@ export const SECTION_META: Record<ViewId, SectionMeta> = {
     subtitle: 'What changed since you last opened this, and where the class sits now.',
   },
   students: { title: 'Students', subtitle: 'Roster, saved turns, and who may benefit from a check-in.' },
-  projects: { title: 'Projects', subtitle: 'Project units, the phase they are in, and when they last moved.' },
+  projects: {
+    title: 'Chats and notebooks',
+    subtitle: 'Saved chats by notebook, or on their own.',
+  },
   thinking: { title: 'Critical thinking', subtitle: 'Cohort reasoning from saved assessments, scored 0–4.' },
   participation: { title: 'Participation', subtitle: 'Saved activity, not a measure of learning.' },
   research: { title: 'Research review', subtitle: 'Aggregate status for the existing audited coding workflow.' },

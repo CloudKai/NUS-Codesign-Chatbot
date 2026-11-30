@@ -13,11 +13,57 @@ export interface StaffClient {
   overview(): Promise<OverviewResponse>;
   contributors(): Promise<ContributorActivityResponse>;
   followUp(): Promise<FollowUpResponse>;
-  projects(): Promise<ProjectsResponse>;
+  /**
+   * One bounded page of saved projects.
+   *
+   * The optional query narrows the read on the server before ordering and
+   * pagination, so `ownerId` is an exact public identity and the returned
+   * `total` is the full filtered count, not just the loaded page.
+   */
+  projects(query?: ProjectsQuery): Promise<ProjectsResponse>;
+  /**
+   * One bounded page of saved notebook folders and standalone chats.
+   *
+   * The exact public owner, title search and page are applied by the server
+   * before paging, so `total` counts the whole filtered group set.
+   */
+  chatCatalog(query?: ChatCatalogQuery): Promise<LecturerChatCatalogResponse>;
+  /** One bounded page of a real notebook folder's selectable chats. */
+  notebookChats(query: NotebookChatsQuery): Promise<LecturerChatsResponse>;
+  /**
+   * One bounded page of the selected chat's saved active-branch transcript.
+   *
+   * `signal` cancels a superseded read. Attachments arrive as metadata only.
+   */
+  conversationMessages(query: ConversationMessagesQuery): Promise<ProfessorMessagePage>;
+  /** The selected chat's persisted Review projection; never regenerated. */
+  conversationReview(query: ConversationReviewQuery): Promise<ProfessorReviewProjection>;
+  /**
+   * The notebook folder's **own** persisted review.
+   *
+   * A different route from `conversationReview`, so a folder review can never
+   * silently show a child chat's saved review.
+   */
+  notebookReview(query: NotebookReviewQuery): Promise<ProfessorReviewProjection>;
   students(): Promise<StudentsResponse>;
   criticalThinking(): Promise<CriticalThinkingResponse>;
   engagement(): Promise<EngagementResponse>;
   researchSummary(): Promise<ResearchSummaryResponse>;
+}
+
+/** Whether a project owner is a signed-up student or an unclaimed guest. */
+export type ProjectOwnerType = 'student' | 'guest';
+
+/** The optional narrowing of one Projects read; all parts are server-side. */
+export interface ProjectsQuery {
+  /** Exact public owner identity (`id` from the roster); null means the class. */
+  ownerId?: string | null;
+  /** Title search applied by the server before pagination. */
+  search?: string;
+  /** 1-based page of the filtered set. */
+  page?: number;
+  /** Rows per page; the server still caps it. */
+  pageSize?: number;
 }
 
 
@@ -110,6 +156,23 @@ export interface StudentListItem {
   needs_attention: AttentionSignal[];
 }
 
+/**
+ * A roster row as the professor students route returns it.
+ *
+ * `project_count` and `chat_count` are required verified integers: zero means
+ * "no qualifying project notebooks" or "no selectable saved chats", and an
+ * absent field is a contract error rather than a fabricated zero. `chat_count`
+ * is the sum of the owner's chat-catalog `chat_count` values, so folder shells
+ * are not chats. `owner_type` is explicit so a drill-down never has to infer
+ * whether the person is a student or a guest. Only the roster carries these
+ * fields; the Home and engagement student lists do not.
+ */
+export type StaffRosterRow = StudentListItem & {
+  project_count: number;
+  chat_count: number;
+  owner_type: ProjectOwnerType;
+};
+
 export interface OverviewResponse {
   generated_at: string;
   students: number;
@@ -136,7 +199,7 @@ export interface OverviewResponse {
 }
 
 export interface StudentsResponse {
-  students: StudentListItem[];
+  students: StaffRosterRow[];
   total: number;
 }
 
@@ -220,15 +283,219 @@ export interface ProjectRow {
   title: string;
   current_stage: string;
   last_saved_contribution?: string | null;
+  /** Lecturer-safe public owner identity; the key the roster drill-down uses. */
   owner_student_id: string;
+  /**
+   * Staff-safe display name and owner kind.
+   *
+   * Optional on the shared row type only so a preview or direct panel fixture
+   * written before the additive contract still renders; the live adapter
+   * requires both fields and refuses a row that omits either.
+   */
+  owner_name?: string | null;
+  owner_type?: ProjectOwnerType | null;
 }
 
+/** A project row as the live read parses it: the owner is always explicit. */
+export type StaffProjectRow = ProjectRow & {
+  owner_name: string;
+  owner_type: ProjectOwnerType;
+};
+
 export interface ProjectsResponse {
-  rows: ProjectRow[];
+  rows: StaffProjectRow[];
   total: number;
   page: number;
   page_size: number;
   page_count: number;
+}
+
+/** A top-level catalog row is a real notebook folder or a standalone chat. */
+export type LecturerCatalogKind = 'notebook' | 'standalone';
+
+/**
+ * The optional narrowing of one chat-catalog read; all parts are server-side.
+ *
+ * `ownerId` is the exact public owner identity the roster returns, `search` is
+ * a title search applied before paging (a folder matches on its own title or
+ * any child title), and `page` is 1-based.
+ */
+export interface ChatCatalogQuery {
+  ownerId?: string | null;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/**
+ * One compact top-level catalog row.
+ *
+ * `chat_count` counts selectable saved chats, so a real notebook with no chats
+ * is still listed with zero. `current_stage` belongs to a standalone chat only;
+ * a folder has no single stage.
+ */
+export interface LecturerChatCatalogRow {
+  id: string;
+  kind: LecturerCatalogKind;
+  title: string;
+  owner_id: string;
+  owner_name: string;
+  owner_type: ProjectOwnerType;
+  last_active: string | null;
+  chat_count: number;
+  current_stage: string | null;
+}
+
+export interface LecturerChatCatalogResponse {
+  rows: LecturerChatCatalogRow[];
+  total: number;
+  page: number;
+  page_size: number;
+  page_count: number;
+}
+
+/** The exact scope of one lazy notebook-folder read. */
+export interface NotebookChatsQuery {
+  ownerId: string;
+  notebookId: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/** One selectable chat inside a notebook folder, including its Original chat. */
+export interface LecturerChatRow {
+  id: string;
+  title: string;
+  current_stage: string | null;
+  last_active: string | null;
+  is_original: boolean;
+}
+
+export interface LecturerChatsResponse {
+  rows: LecturerChatRow[];
+  total: number;
+  page: number;
+  page_size: number;
+  page_count: number;
+}
+
+/** Notebook header metadata carried by a transcript or review projection. */
+export interface ProfessorNotebookSummary {
+  id: string;
+  title: string;
+  current_stage: string | null;
+  last_active: string | null;
+  student_messages: number;
+  coach_messages: number;
+  assistant_messages: number;
+  completed_stage_count: number;
+}
+
+/** One allow-listed attachment descriptor; metadata only, never a URL. */
+export interface ProfessorMessageAttachment {
+  id: string;
+  title: string;
+  mime: string;
+  kind: string;
+  size: number;
+}
+
+/** One allow-listed citation descriptor. */
+export interface ProfessorMessageCitation {
+  id: string;
+  label: string | null;
+  title: string | null;
+}
+
+/** One active-branch transcript row for a lecturer. */
+export interface ProfessorTranscriptMessage {
+  id: string;
+  role: string;
+  content: string;
+  created_at: string | null;
+  attachments: ProfessorMessageAttachment[];
+  citations: ProfessorMessageCitation[];
+}
+
+/** One paginated transcript page; messages are oldest first within the page. */
+export interface ProfessorMessagePage {
+  notebook: ProfessorNotebookSummary;
+  messages: ProfessorTranscriptMessage[];
+  next_cursor: string | null;
+}
+
+/**
+ * The exact owner/chat scope of one transcript read.
+ *
+ * `cursor` is the opaque keyset cursor from the previous page, never parsed by
+ * the client. `signal` cancels a superseded read so an abandoned chat cannot
+ * populate a newly opened one.
+ */
+export interface ConversationMessagesQuery {
+  ownerId: string;
+  chatId: string;
+  limit?: number;
+  cursor?: string | null;
+  signal?: AbortSignal;
+}
+
+/** The exact owner/chat scope of one selected-chat review read. */
+export interface ConversationReviewQuery {
+  ownerId: string;
+  chatId: string;
+  signal?: AbortSignal;
+}
+
+/**
+ * The exact owner/folder scope of a notebook-scoped review read.
+ *
+ * This reads the folder's own saved review only: it never falls back to a
+ * child chat's review.
+ */
+export interface NotebookReviewQuery {
+  ownerId: string;
+  notebookId: string;
+  signal?: AbortSignal;
+}
+
+/**
+ * One persisted Review section.
+ *
+ * The backend types these lists as free-form mappings; `stage_id`/`stage` and
+ * `items` are the keys it writes today.
+ */
+export interface ProfessorReviewSection {
+  stage_id?: string | null;
+  stage?: string | null;
+  items: string[];
+}
+
+/** One persisted Thinking Path checkpoint in the lecturer Review projection. */
+export interface ProfessorReviewStage {
+  stage_id: string;
+  stage: string;
+  summary: string;
+  strengths: string[];
+  areas_to_revisit: string[];
+  reasoning_progress: string;
+  facione_scores: Record<string, number>;
+}
+
+/**
+ * The persisted Review projection for one notebook or chat.
+ *
+ * The API returns this projection even when nothing is saved; the reader then
+ * shows an explicit empty state rather than inventing copy or a score.
+ */
+export interface ProfessorReviewProjection {
+  notebook: ProfessorNotebookSummary;
+  summary: string;
+  facione_scores: Record<string, number>;
+  strength_sections: ProfessorReviewSection[];
+  improvement_sections: ProfessorReviewSection[];
+  conclusion: string;
+  stage_reviews: Record<string, ProfessorReviewStage>;
+  has_personalized_assessment: boolean;
 }
 
 export interface CriticalThinkingResponse {

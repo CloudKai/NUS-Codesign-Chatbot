@@ -7,7 +7,7 @@ only from the authorised student-detail endpoint.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -66,7 +66,7 @@ class HomePopulations(BaseModel):
 
     The counts answer different questions and are never summed: registered
     accounts may have no saved work, guest workspaces are not people, and saved
-    project work counts registered notebooks only.
+    project work counts registered and guest-owned notebooks with saved work.
     """
 
     registered_accounts: int = 0
@@ -96,15 +96,30 @@ class HomeSinceLastVisit(BaseModel):
 
 
 class StudentListItem(BaseModel):
-    """Privacy-minimised class roster row for a professor."""
+    """Privacy-minimised class roster row for a professor.
+
+    ``owner_type`` names the public identity kind explicitly so callers filter by
+    it instead of inferring from a display name. ``project_count`` is the number
+    of distinct qualifying project notebooks this row owns, exactly the ``total``
+    of ``GET /api/v1/professor/projects?owner_id=<this row's id>``; zero is a
+    verified answer on the roster. ``chat_count`` is the number of selectable
+    saved chats this row owns, exactly the sum of ``chat_count`` over
+    ``GET /api/v1/professor/chat-catalog?owner_id=<this row's id>``: folder
+    shells are not chats, so a real empty notebook still counts zero. Other
+    projections that reuse this row model, such as the Overview attention list,
+    do not claim either count.
+    """
 
     id: str
     name: str
     email: str | None = None
+    owner_type: Literal["student", "guest"]
     current_stage: str | None = None
     stage_progress: int = 0
     facione_overall: float | None = None
     student_messages: int = 0
+    project_count: int = 0
+    chat_count: int = 0
     active_days: int = 0
     last_active: str | None = None
     needs_attention: list[AttentionSignal] = Field(default_factory=list)
@@ -220,12 +235,63 @@ class ProjectRow(BaseModel):
     current_stage: str
     last_saved_contribution: str | None = None
     owner_student_id: str
+    owner_name: str
+    owner_type: Literal["student", "guest"]
 
 
 class ProjectsResponse(BaseModel):
     """Bounded, searchable staff browse of distinct projects."""
 
     rows: list[ProjectRow] = Field(default_factory=list)
+    total: int = 0
+    page: int = 1
+    page_size: int = 25
+    page_count: int = 1
+
+
+class LecturerChatCatalogRow(BaseModel):
+    """One compact catalog row: a real notebook folder or a standalone chat.
+
+    ``chat_count`` is the number of selectable saved chats this row expands to;
+    a folder with only empty drafts is visible with zero. ``current_stage`` is
+    the selected chat's stage on a standalone row and ``None`` on a folder.
+    """
+
+    id: str
+    kind: Literal["notebook", "standalone"]
+    title: str
+    owner_id: str
+    owner_name: str
+    owner_type: Literal["student", "guest"]
+    last_active: str | None = None
+    chat_count: int = 0
+    current_stage: str | None = None
+
+
+class LecturerChatCatalogResponse(BaseModel):
+    """One audited page of saved notebook folders and standalone chats."""
+
+    rows: list[LecturerChatCatalogRow] = Field(default_factory=list)
+    total: int = 0
+    page: int = 1
+    page_size: int = 25
+    page_count: int = 1
+
+
+class LecturerChatRow(BaseModel):
+    """One selectable chat inside a notebook folder, including its Original chat."""
+
+    id: str
+    title: str
+    current_stage: str | None = None
+    last_active: str | None = None
+    is_original: bool = False
+
+
+class LecturerChatsResponse(BaseModel):
+    """One audited page of a notebook folder's selectable chats."""
+
+    rows: list[LecturerChatRow] = Field(default_factory=list)
     total: int = 0
     page: int = 1
     page_size: int = 25

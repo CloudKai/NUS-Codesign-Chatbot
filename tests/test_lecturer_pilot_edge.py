@@ -108,6 +108,21 @@ def test_pilot_edge_allows_exactly_the_reads_the_built_client_calls() -> None:
     for path in sorted(reads):
         assert re.fullmatch(pattern, path), f"edge would 404 a read the pilot needs: {path}"
 
+    source = TRANSPORT.read_text(encoding="utf-8")
+    private_block = re.search(r"export const PRIVATE_STAFF_ROUTE_TEMPLATES = \{(.*?)\} as const;", source, re.S)
+    assert private_block is not None
+    chat_routes = set(re.findall(r"'(/api/v1/professor/[^']+)'", private_block.group(1)))
+    assert chat_routes == {
+        "/api/v1/professor/chat-catalog",
+        "/api/v1/professor/students/{student_id}/notebooks/{notebook_id}/chats",
+        "/api/v1/professor/students/{student_id}/notebooks/{notebook_id}/review",
+        "/api/v1/professor/students/{student_id}/conversations/{notebook_id}/messages",
+        "/api/v1/professor/students/{student_id}/conversations/{notebook_id}/review",
+    }
+    for path in sorted(chat_routes):
+        sample = path.replace("{student_id}", "guest_ab12").replace("{notebook_id}", "thread-1")
+        assert re.fullmatch(pattern, sample), f"edge would 404 a selected chat read: {sample}"
+
     # Everything the pilot does not read stays private, even for staff.
     private = [
         "/api/v1/professor/research/export.csv",
@@ -117,6 +132,12 @@ def test_pilot_edge_allows_exactly_the_reads_the_built_client_calls() -> None:
         "/api/v1/professor/research/notebooks/notebook-1",
         "/api/v1/professor/students/student-1",
         "/api/v1/professor/students/student-1/conversations/notebook-1",
+        "/api/v1/professor/students/student-1/conversations/notebook-1/workspace",
+        "/api/v1/professor/students/student-1/conversations/notebook-1/sources",
+        "/api/v1/professor/students/student-1/conversations/notebook-1/journey",
+        "/api/v1/professor/students/student-1/notebooks/notebook-1/chats/extra",
+        "/api/v1/professor/students/student-1/notebooks/notebook-1",
+        "/api/v1/professor/chat-catalog/extra",
         "/api/v1/professor/students/student-1/conversations/notebook-1/sources/source-1",
         "/api/v1/professor/students/student-1/conversations/notebook-1/attachments/attachment-1",
     ]
@@ -125,7 +146,7 @@ def test_pilot_edge_allows_exactly_the_reads_the_built_client_calls() -> None:
 
     # The whole allowlist is a subset of the routes the app actually registers.
     registered = {path for path, _methods in _app_staff_paths()}
-    for path in reads:
+    for path in reads | chat_routes:
         assert path in registered, (
             f"{path} is not registered in the deployed app; the pilot would 404 in the browser"
         )

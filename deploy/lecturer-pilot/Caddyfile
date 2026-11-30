@@ -137,8 +137,8 @@
 		}
 		reverse_proxy app:8000
 	}
-	# Exactly the reads the built staff client calls: no drill-down, no research
-	# queue or notebook, and no identifiable CSV export. Both research writes are
+	# Allowlisted staff reads, including selected-chat messages and reviews.
+	# No full workspace, attachment bytes, research queue or identifiable CSV. Research writes are
 	# POSTs, so they never match this GET allowlist and fall through to 404.
 	# The surface header is trusted edge state, not a browser hint: `header_up`
 	# overwrites any viewer-supplied value, so only this proxied staff read can
@@ -146,7 +146,7 @@
 	# never sends it, so its overview read writes no visit.
 	@staff_reads {
 		method GET
-		path_regexp staff ^/api/v1/professor/(overview|contributors|learning-funnel|students|follow-up|projects|engagement|critical-thinking|research/summary)$
+		path_regexp staff ^/api/v1/professor/(overview|contributors|learning-funnel|students|follow-up|projects|engagement|critical-thinking|research/summary|chat-catalog|students/[^/]+/notebooks/[^/]+/(chats|review)|students/[^/]+/conversations/[^/]+/(messages|review))$
 	}
 	handle @staff_reads {
 		header >Cache-Control "no-store"
