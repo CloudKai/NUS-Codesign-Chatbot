@@ -179,6 +179,11 @@ jobs:
       - name: Build static notebook reader
         run: npm run build --prefix frontend
 
+      # The staff smoke serves frontend/staff/dist-lecturer through the real API;
+      # build it from the same lock before the browser job starts.
+      - name: Build lecturer dashboard for browser smoke
+        run: npm run build:lecturer --prefix frontend
+
       - name: Install Playwright Chromium
         run: frontend/node_modules/.bin/playwright install --with-deps chromium
 
@@ -189,6 +194,31 @@ jobs:
         env:
           PW_PYTHON: python3
         run: npm run test:browser --prefix frontend
+
+      # Real edge, real API, built bundle: the same Caddy image lineage as the
+      # compose/Caddy validation above, the deployed lecturer overlay with only
+      # the site address and app upstream retargeted, FastAPI from the existing
+      # requirements-dev install, and the Chromium already installed for the
+      # student slice. Deterministic mock provider; all state, screenshots and
+      # the extracted binary live in a per-run temp directory and are deleted on
+      # exit, so no staff-shaped data or artifact leaves the runner.
+      - name: Lecturer API and browser smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/lecturer-smoke.XXXXXX")"
+          caddy_container="$(docker create caddy:2-alpine)"
+          trap 'docker rm "$caddy_container" >/dev/null 2>&1 || true; rm -rf -- "$work"' EXIT
+          docker cp "$caddy_container:/usr/bin/caddy" "$work/caddy"
+          chmod +x "$work/caddy"
+          "$work/caddy" version
+          export STAFF_CADDY="$work/caddy"
+          STAFF_PYTHON="$(command -v python3)"
+          export STAFF_PYTHON
+          export STAFF_API_PORT=8443 STAFF_EDGE_PORT=8444
+          export CO_DESIGN_STACK_DIR="$work/db" STAFF_SHOTS_DIR="$work/shots"
+          cd frontend
+          node staff/scripts/pilot-browser.mjs
 
       - name: Upload Playwright report on failure
         if: failure()
