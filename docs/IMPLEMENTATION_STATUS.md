@@ -2,6 +2,42 @@
 
 ## Current status
 
+### Concurrency harness boundedness verdict corrected (2026-11-30)
+
+Mock CI run `46446014140` (push, `feature/lecturer-pilot-release` at `4ea0f20`)
+failed only `tests/scripts/test_benchmark_concurrency.py::test_main_writes_a_concurrency_report`
+at `assert report["admission"]["queue_bounded"] is True` — `assert False is True`.
+The same SHA had passed in run `46442547596`, so the verdict was flaky, not a
+regression in the lecturer delta.
+
+Root cause was the harness's own definition, not disk load. The old verdict was
+`admitted + rejected == requesters and (rejected > 0 or admitted <= max_running)`.
+`admitted` counts every admission over the whole run, so an overload that
+drains one admission after another inside the 2 s policy wait bound — six
+requesters against `max_running=2`, `max_queued=3`, where nothing has to be
+rejected — was reported as an unbounded queue. Whether a rejection occurs at all
+depends on how the requester threads interleave with `hold_seconds`, which is
+why the same SHA flipped between green and red.
+
+`measure_admission_under_overload` now judges boundedness on structure: every
+demand must resolve, and the number of slots held simultaneously must never
+exceed `max_running`. It also reports `rejection_categories`, `peak_concurrent`
+and `wait_bound_seconds`, so "no rejection" is visible as bounded draining
+rather than inferred. `tests/scripts/test_benchmark_concurrency.py` pins the
+corrected contract for both configurations (overload with rejections, and
+`max_running + max_queued` requesters inside the wait bound) and constrains any
+rejection to the admission's own `generation_capacity`/`generation_wait`
+categories. No production runtime code changed; this is the measurement
+harness only.
+
+Evidence: the pre-fix harness reproduced `queue_bounded: False` on 1 of 6
+identical `requesters=6` runs; the corrected harness reports
+`queue_bounded: True` with `peak_concurrent: 2` (never above `max_running`) for
+`requesters` 5, 6, 8 and 16. `pytest tests/scripts/test_benchmark_concurrency.py`
+passes 6 tests; Ruff clean. The earlier rows in this file that attributed the
+ticket-39 admission failure to full-suite disk load were describing this wrong
+verdict and are superseded by this entry.
+
 ### Lecturer Chats & notebooks (local candidate)
 
 The lecturer roster counts chats with a saved learner prompt, including guests,

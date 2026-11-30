@@ -196,6 +196,13 @@ def measure_admission_under_overload(
     rejections, never unbounded queuing, and settled tokens must release
     capacity exactly.
 
+    Boundedness is judged on structure, not on whether a rejection happened to
+    occur: every demand must resolve, and the number of slots held at the same
+    time must never exceed ``max_running``. Demand that drains one admission
+    after another inside the policy wait bound is bounded even though nothing
+    was rejected, and whether a rejection occurs at all depends on how the
+    requester threads interleave with ``hold_seconds``.
+
     Args:
         max_running: Concurrent capacity granted by the policy.
         max_queued: Bounded queue depth in the policy.
@@ -204,7 +211,9 @@ def measure_admission_under_overload(
         workspace: Directory for the disposable ledger.
 
     Returns:
-        Admission/rejection/wait statistics and the bounded-queue verdict.
+        Admission/rejection/wait statistics, the rejection categories, the
+        observed peak concurrent slots, the policy wait bound and the
+        bounded-queue verdict.
     """
     import threading
     from concurrent.futures import ThreadPoolExecutor
@@ -232,6 +241,8 @@ def measure_admission_under_overload(
     barrier = threading.Barrier(requesters)
     waits: list[float] = []
     outcomes = {"admitted": 0, "rejected": 0}
+    rejections: dict[str, int] = {}
+    slots = {"held": 0, "peak": 0}
     lock = threading.Lock()
 
     def requester() -> None:
@@ -239,15 +250,23 @@ def measure_admission_under_overload(
         begin = time.perf_counter()
         try:
             token = admission.acquire()
-        except RateLimitExceeded:
+        except RateLimitExceeded as rejection:
             with lock:
                 outcomes["rejected"] += 1
                 waits.append((time.perf_counter() - begin) * 1000.0)
+                rejections[rejection.category] = rejections.get(rejection.category, 0) + 1
             return
         with lock:
             outcomes["admitted"] += 1
             waits.append((time.perf_counter() - begin) * 1000.0)
+            slots["held"] += 1
+            slots["peak"] = max(slots["peak"], slots["held"])
         time.sleep(hold_seconds)
+        # Drop the measured slot before settling: the ledger keeps the slot until
+        # ``settle`` commits, so the sampled occupancy never overstates it and a
+        # capacity violation here is a real one.
+        with lock:
+            slots["held"] -= 1
         admission.settle(token, _fake_meter())
 
     started_at = time.perf_counter()
@@ -261,10 +280,13 @@ def measure_admission_under_overload(
         "max_queued": max_queued,
         "admitted": outcomes["admitted"],
         "rejected": outcomes["rejected"],
+        "rejection_categories": dict(sorted(rejections.items())),
+        "peak_concurrent": slots["peak"],
+        "wait_bound_seconds": policy.max_wait_seconds,
         "wait_ms": _percentiles(waits),
         "wall_seconds": round(wall, 3),
         "queue_bounded": outcomes["admitted"] + outcomes["rejected"] == requesters
-        and (outcomes["rejected"] > 0 or outcomes["admitted"] <= max_running),
+        and slots["peak"] <= max_running,
     }
 
 

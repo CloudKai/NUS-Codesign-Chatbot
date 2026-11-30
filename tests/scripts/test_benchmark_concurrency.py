@@ -92,9 +92,40 @@ def test_generation_admission_stays_bounded_under_overload(tmp_path: Path) -> No
     assert outcome["requesters"] == 8
     assert outcome["admitted"] >= 1
     assert outcome["admitted"] + outcome["rejected"] == 8
+    # Capacity is concurrent slots, not the count admitted over the run.
+    assert outcome["peak_concurrent"] <= 2
+    # Any refusal is a bounded admission rejection, never a generic failure.
+    assert set(outcome["rejection_categories"]) <= {
+        "generation_capacity",
+        "generation_wait",
+    }
     # Every demand ends in a bounded wait or an honest rejection, never an
     # unbounded queue: waits stay far under the 2 s policy wait bound.
     assert outcome["wait_ms"]["max"] < 5_000
+    assert outcome["queue_bounded"] is True
+
+
+def test_sequential_admission_inside_the_wait_bound_is_bounded(tmp_path: Path) -> None:
+    """Demand that drains inside the policy bound is bounded, not unbounded.
+
+    With exactly ``max_running + max_queued`` requesters the queue can never
+    overflow, so no requester is rejected however the threads are scheduled.
+    The measured ``wait_ms``/``wait_bound_seconds`` stay far inside the policy
+    bound and the harness never holds more than ``max_running`` slots at once,
+    which is bounded behaviour: "no rejection" here is correct, not an
+    unbounded queue.
+    """
+    outcome = bench.measure_admission_under_overload(
+        max_running=2,
+        max_queued=3,
+        requesters=5,
+        hold_seconds=0.0,
+        workspace=tmp_path,
+    )
+    assert outcome["admitted"] == 5
+    assert outcome["rejected"] == 0
+    # Capacity is about concurrent slots, not the count admitted over the run.
+    assert outcome["peak_concurrent"] <= 2
     assert outcome["queue_bounded"] is True
 
 
