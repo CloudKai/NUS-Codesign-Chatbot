@@ -216,6 +216,9 @@ jobs:
           STAFF_PYTHON="$(command -v python3)"
           export STAFF_PYTHON
           export STAFF_API_PORT=8443 STAFF_EDGE_PORT=8444
+          # The mock API requires its SQLite workspace to be inside Python's
+          # temp root; RUNNER_TEMP is not necessarily under /tmp on Linux.
+          export TMPDIR="$work"
           export CO_DESIGN_STACK_DIR="$work/db" STAFF_SHOTS_DIR="$work/shots"
           cd frontend
           node staff/scripts/pilot-browser.mjs
