@@ -8,7 +8,7 @@ import { HomeView } from './HomeView';
 import { browserClient } from './api/client';
 import type { ChatSummary, Notebook, Project } from './api';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); });
 
 const notebook: Notebook = {
   id: 'nb1', name: 'Design project', kind: 'notebook',
@@ -91,8 +91,8 @@ it('states truthfully when there is no saved work yet', async () => {
   stubBackend({ project: { ...project, review: { project_brief: { status: 'missing', version: '', brief: null },
     summary: '', strengths: [], improvements: [], facione_scores: [] } } });
   renderHome();
-  expect(await screen.findByText(/No documents yet/)).toBeTruthy();
-  expect(await screen.findByText(/No documents yet/)).toBeTruthy();
+  expect(await screen.findByText('No documents yet.')).toBeTruthy();
+  expect(screen.queryByText(/Create one from your notebook/)).toBeNull();
   expect(screen.queryByText(/Name who is affected/)).toBeNull();
 });
 

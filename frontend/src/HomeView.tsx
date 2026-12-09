@@ -27,6 +27,20 @@ export function relativeTime(iso: string | undefined, now = Date.now()) {
   return 'just now';
 }
 
+/** Increment and return the new visit count for this owner, persisted in localStorage. */
+function recordNoticeVisit(owner: string): number {
+  const key = `codesign-noticed:${owner}`;
+  try {
+    const stored = localStorage.getItem(key);
+    const count = (typeof stored === 'string' ? parseInt(stored, 10) : 0) || 0;
+    const next = count + 1;
+    localStorage.setItem(key, String(next));
+    return next;
+  } catch {
+    return 1;
+  }
+}
+
 export function HomeView({ owner, name, entries, summaries, locked, openChat, startChat,
   openArtifact }: {
   owner: string; name: string; entries: Notebook[]; summaries: Record<string, ChatSummary>; locked: boolean;
@@ -88,13 +102,21 @@ export function HomeView({ owner, name, entries, summaries, locked, openChat, st
   })();
   const when = useMemo(() => greeting(new Date()), []);
 
+  // Track how many times the full notice has been shown; increment once per mount.
+  // Uses localStorage so the count persists across sessions (not just the current tab).
+  const [visitCount] = useState(() => recordNoticeVisit(owner));
+  const showFullNotice = visitCount <= 3;
+
   // The not-graded notice is a pane-level reassurance, not part of the reading
   // column: it sits at the top-right of Home, above the greeting.
   return <section className="home" aria-labelledby="home-title">
-    <p className="home-notice">
-      <strong>Not graded.</strong> This space is for developing your idea — the coach
-      asks questions and helps you think; it never marks your work.
-    </p>
+    {showFullNotice
+      ? <p className="home-notice">
+          <strong>Not graded.</strong> This space is for developing your idea — the coach
+          asks questions and helps you think; it never marks your work.
+        </p>
+      : <p className="home-notice-quiet">Not graded — this space is for developing your idea.</p>
+    }
     <div className="home-column">
     <div className="home-head">
       <span className="welcome-mark"><Icon name="spark"/></span>
@@ -143,7 +165,7 @@ export function HomeView({ owner, name, entries, summaries, locked, openChat, st
                   <time>{relativeTime(entry.updated_at)}</time>
                 </button>
               </li>)}</ul>
-            : <p className="supporting">No documents yet. Create one from your notebook.</p>}
+            : <p className="supporting">No documents yet.</p>}
         </section> : null}
       </article>
       {others.length ? <section className="recent-chats" aria-label="Other recent chats">

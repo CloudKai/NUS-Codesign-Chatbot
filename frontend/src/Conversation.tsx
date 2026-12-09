@@ -129,7 +129,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const [milestone, setMilestone] = useState<Milestone | null>(null);
   const [transition, setTransition] = useState<{ from: string; to: string } | null>(null);
   const allDone = useRef(project.stages.every(stage => stage.completed));
-  const checkInKey = `codesign-checkin:${owner}:${page.notebook.id}`;
+  const checkInKey = `codesign-checkin:${owner}:${page.notebook.id}:${project.current_stage}`;
   const startersKey = `codesign-starters:${owner}:${page.notebook.id}`;
   const [dismissedRules, setDismissedRules] = useState<string[]>(() => {
     try { const value = JSON.parse(sessionStorage.getItem(checkInKey) || '[]'); return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []; }
