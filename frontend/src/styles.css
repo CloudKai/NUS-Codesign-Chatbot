@@ -228,7 +228,7 @@ label { font-weight: 600; }
 .chat-heading { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 3px 16px; border-bottom: 1px solid var(--line); }
 .chat-heading h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
 .decision-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
-.transcript { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px; overflow-anchor: none; }
+.transcript { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px; overflow-anchor: none; contain: layout style; }
 .transcript-empty { display: flex; flex-direction: column; }
 .transcript-empty > .chat-column, .choose-notebook { margin: auto; }
 .chat-column { margin-inline: auto; width: 100%; max-width: 740px; }
@@ -607,6 +607,8 @@ div.stepper { padding: 0; min-height: 0; }
 .check-in-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 
 .stage-starters { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
+.hmw-evaluation { flex-wrap: wrap; }
+.hmw-evaluation .supporting { margin: 0; }
 .stage-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
 .stage-chips button { min-height: 36px; border-radius: 18px; padding: 4px 12px; font-size: 13px; color: var(--secondary); }
 .chips-more { display: none; }
@@ -621,7 +623,15 @@ div.stepper { padding: 0; min-height: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .typing-dots i { opacity: .7; }
+  .thinking-dots i { opacity: .6; }
 }
+
+.thinking-indicator { padding-block: 2px; }
+.thinking-dots { display: inline-flex; gap: 5px; }
+.thinking-dots i { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: thinking-pulse 1.4s infinite ease-in-out; }
+.thinking-dots i:nth-child(2) { animation-delay: .2s; }
+.thinking-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes thinking-pulse { 0%, 70%, 100% { opacity: .25; } 35% { opacity: .75; } }
 
 .message-actions .use-in-project { gap: 6px; padding-inline: 8px; font-size: 13px; }
 .message-actions .use-in-project .icon { width: 15px; height: 15px; }
@@ -765,6 +775,11 @@ div.stepper { padding: 0; min-height: 0; }
 .hero-summary[data-clamped] { max-height: 6.6em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
 .review-hero .card-link { margin-top: 4px; }
 .skill-tile-tip { margin-top: 4px; color: var(--foreground); font-size: 13px; line-height: 1.4; }
+.skill-practice-source { display: grid; gap: 5px; margin-top: 8px; padding: 10px 11px; border-left: 3px solid var(--accent); border-radius: 8px; background: var(--surface); }
+.skill-practice-source blockquote { margin: 0; color: var(--foreground); font-size: 13px; line-height: 1.4; font-style: italic; }
+.skill-practice-source .card-link { justify-self: start; }
+.skill-general-tip strong { font-size: 12px; }
+
 .review-card .skill-highlights { align-items: start; }
 @media (max-width: 767px) { .review-card { padding: 14px; } .fb-act, .card-link { min-height: 44px; } }
 
@@ -983,6 +998,7 @@ button.brief-submit:hover:enabled {
 .brief-action:not([data-tooltip-dismissed]):has(button:enabled):is(:hover, :focus-within) .brief-action-hint { visibility: visible; }
 
 .summary-feedback-list > h3 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+.review-next blockquote { margin: 6px 0; padding-inline-start: 12px; border-inline-start: 1px solid var(--line-strong); overflow-wrap: anywhere; }
 .summary-feedback-list .stage-feedback { border-top: 1px solid var(--line); }
 .stage-feedback > h4 .feedback-toggle { padding-block: 12px; }
 .feedback-stage-label { display: grid; gap: 3px; font-size: 14px; font-weight: 600; }

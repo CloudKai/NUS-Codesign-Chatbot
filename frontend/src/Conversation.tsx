@@ -14,13 +14,14 @@ import { ThinkingPath, type ReviewTab } from './ThinkingPath';
 import { REVIEW_LIMITS, ResizeHandle, useWorkspaceLayoutContext, applyLayoutStyle } from './workspaceLayout';
 import { Icon } from './Icon';
 import { CoachText } from './CoachText';
+import { ThinkingIndicator } from './ThinkingIndicator';
 import { ReasoningPrompts } from './ReasoningPrompts';
 import { hasProjectWork } from './StageStepper';
 import { ModeSwitch } from './ModeSwitch';
 import { StageRecommendation, MilestoneBanner, type Milestone } from './StageRecommendation';
 import { StageStarters } from './StageStarters';
 import { CoachCheckIn } from './CoachCheckIn';
-import { chooseCheckIn, hintScaffold, feedbackToProjectScaffold, reflectionScaffold, type CheckIn } from './coachingContent';
+import { applyScaffoldDraft, chooseCheckIn, hintScaffold, feedbackToProjectScaffold, reflectionScaffold, type CheckIn, type ScaffoldDraftState } from './coachingContent';
 import { citationText, type Citation } from './stream';
 
 interface Draft { text: string; pending: Receipt | null; intent?: Intent; attachments?: Attachment[] }
@@ -48,6 +49,7 @@ function restore(key: string, legacyKey: string): Draft {
       pending: validPending ? {
         key: pending.key, text: pending.text,
         message: typeof pending.message === 'string' ? pending.message : undefined,
+        preserveDraft: pending.preserveDraft === true,
         intent: pending.message ? intent : pending.intent === 'project' ? 'project' : 'improve',
         legacyLectureRoute: pending.legacyLectureRoute === true ||
           (!current && !pending.message && pending.intent !== 'project' && pending.intent !== 'improve'),
@@ -60,7 +62,7 @@ function restoreReview(key: string): { open: boolean; tab?: ReviewTab } {
   try {
     const value = JSON.parse(sessionStorage.getItem(key) || 'null');
     return { open: value?.open === true,
-      tab: ['Progression', 'Summary', 'My work'].includes(value?.tab) ? value.tab : undefined };
+      tab: typeof value?.tab === 'string' && ['Progression', 'Summary', 'My work'].includes(value.tab) ? value.tab as ReviewTab : undefined };
   } catch { return { open: false }; }
 }
 
@@ -76,7 +78,7 @@ function savedIntent(page: Page, project: Project): Intent {
     const reply = page.messages[last + 1];
     if (projectIds.has(page.messages[last].id) || (reply && projectIds.has(reply.id))) return 'project';
     // Older unclassified turns fall back to the saved project projection.
-    if (work && reply) return 'improve';
+    if (work) return 'project';
   }
   return work ? 'project' : 'improve';
 }
@@ -225,7 +227,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const [evidence, setEvidence] = useState<{ citation: Citation; message: string } | null>(null);
   const [downloadError, setDownloadError] = useState('');
   const composer = useRef<HTMLTextAreaElement>(null);
-  const lastScaffold = useRef('');
+  const lastScaffold = useRef<ScaffoldDraftState | null>(null);
   const evidenceHeading = useRef<HTMLHeadingElement>(null);
   const citationButton = useRef<HTMLButtonElement | null>(null);
   const returnScroll = useRef(0);
@@ -326,7 +328,9 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
       if (active.current) {
         setProjectUncertain(false);
         if (resolving) setTransition(resolving);
-        setReviewStatus('Saved project updated.');
+        const stayed = route.startsWith('resolve/') && (body as { accepted?: boolean }).accepted === false;
+        setReviewStatus(stayed ? 'You stayed in the current stage.' : 'Saved project updated.');
+        if (stayed) setStatus('You stayed in the current stage.');
       }
     } catch (error) {
       if (error instanceof ApiError && [401, 403].includes(error.status)) { expired(); return; }
@@ -512,11 +516,11 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   /** Single path for every scaffold button: keep the draft, optionally switch mode, focus the composer. No send. */
   function insertScaffold(prompt: string, switchTo?: Intent) {
     if (switchTo && !(watching || checking || moving || pendingRef.current)) { intentRef.current = switchTo; setIntent(switchTo); }
-    // Replace an empty draft or an untouched earlier scaffold. Never delete words the student typed: add below them.
+    // Replace only an untouched earlier scaffold. Never delete words the student typed.
     const current = textRef.current;
-    const next = !current.trim() || current === lastScaffold.current ? prompt : `${current}\n\n${prompt}`;
-    lastScaffold.current = next;
-    remember(next, pendingRef.current);
+    const applied = applyScaffoldDraft(current, prompt, lastScaffold.current);
+    lastScaffold.current = applied.state;
+    remember(applied.text, pendingRef.current);
     if (pathOpen && !reviewDocked) {
       setReviewStatus('Prompt added to your draft. Close Review to edit it.');
       return;
@@ -525,7 +529,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
       const field = composer.current;
       if (!field) return;
       field.focus({ preventScroll: true });
-      field.setSelectionRange(next.length, next.length);
+      field.setSelectionRange(applied.text.length, applied.text.length);
       field.scrollTop = field.scrollHeight;
     });
   }
@@ -534,9 +538,14 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const projectMode = intent === 'project';
   const projectWork = projectMode && hasProjectWork(project);
   const pendingDecision = projectMode && project.pending;
+  const canEvaluateHmw = projectMode && project.current_stage === 'problem_identification'
+    && (project.hmw_evaluation_available ?? (
+      project.pending?.from_stage === project.current_stage
+      && project.pending.to_stage === 'concept_generation'
+    ));
   const stageNumber = Math.max(0, project.stages.findIndex(stage => stage.id === project.current_stage)) + 1;
   const turnBusy = watching || checking || moving || uploading || !!pending;
-  const checkIn = projectMode && !checkInHidden && !milestone && !isEmpty && !turnBusy && !text.trim() && !projectUncertain && !(pathOpen && !reviewDocked)
+  const checkIn = projectMode && !canEvaluateHmw && !checkInHidden && !milestone && !isEmpty && !turnBusy && !text.trim() && !projectUncertain && !(pathOpen && !reviewDocked)
     ? chooseCheckIn(project, summary, intent, dismissedRules) : null;
   function dismissCheckIn(item: CheckIn) {
     const next = [...dismissedRules, item.rule];
@@ -544,7 +553,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     setDismissedRules(next);
     try { sessionStorage.setItem(checkInKey, JSON.stringify(next)); } catch { /* Optional tab preference. */ }
   }
-  const showChips = projectMode && showStarters && !isEmpty && !checkIn && !milestone && !text.trim() && !turnBusy;
+  const showChips = projectMode && !canEvaluateHmw && showStarters && !isEmpty && !checkIn && !milestone && !text.trim() && !turnBusy;
   // The composer dock changes height when a check-in or the suggestions appear. Keep the latest message in view.
   useEffect(() => {
     if (stickToLatest.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
@@ -585,12 +594,13 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
         <span className="crumb-title">{displayTitle}</span>
       </h2>
       <button ref={pathToggle} className="path-toggle" aria-haspopup="dialog" aria-expanded={pathOpen}
+        aria-label={projectWork ? `Review ${stageNumber}/${project.stages.length}, ${stageLabel}` : 'Review'}
         aria-description={pendingDecision ? 'Stage decision pending' : undefined}
         aria-controls={pathOpen ? 'project-review' : undefined}
         onClick={() => pathOpen ? closePath() : openReview(pendingDecision ? 'Progression' : undefined)}>
         <Icon name="path"/> Review
         {projectWork ? <span className="path-progress"><span aria-hidden="true"> · </span>
-          <span className="path-count">{stageNumber}/{project.stages.length}<span className="sr-only"> stages, current: {stageLabel}</span></span>
+          <span className="path-count">{stageNumber}/{project.stages.length}</span>
           <span className="path-stage" aria-hidden="true"> · {stageLabel}</span></span> : null}
         {pendingDecision ? <span className="decision-dot" aria-hidden="true"/> : null}
       </button>
@@ -683,6 +693,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
       {downloadError ? <p role="alert">{downloadError}</p> : null}
     </aside> : null}
     {preview ? <article className="message preview"><h3>Coach · unsaved preview</h3><CoachText text={preview}/></article> : null}
+    {watching && !preview ? <article className="message coach"><h3>Coach</h3><ThinkingIndicator /></article> : null}
     {pending && !watching ? <div className="recovery-actions" role="status" aria-label="Checking your answer">
       {checking ? <span className="typing-dots" aria-hidden="true"><i/><i/><i/></span> : <>
         <span>{status}</span>
@@ -710,6 +721,14 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     </div> : null}
     {checkIn ? <CoachCheckIn checkIn={checkIn} onAct={item => insertScaffold(item.scaffold, 'project')} onDismiss={dismissCheckIn}/> : null}
     {showChips ? <StageStarters stageId={project.current_stage} disabled={externalBlocked} collapsed={startersCollapsed} setCollapsed={setStartersCollapsed} onChoose={choosePrompt}/> : null}
+    {canEvaluateHmw ? <div className="stage-starters hmw-evaluation">
+      <p className="supporting">Check the trade-offs before you decide whether to move on.</p>
+      <div className="stage-chips">
+      <button type="button" disabled={turnBusy || busy || projectUncertain || externalBlocked || feedbackBusy}
+        onClick={() => void send(false, { key: newRequestKey(), text: 'Evaluate my HMW.', intent: 'project', preserveDraft: true })}>
+        Evaluate my HMW
+      </button>
+    </div></div> : null}
     <form className="composer" onSubmit={event => { event.preventDefault(); void send(); }}>
       <input ref={attachmentInput} hidden type="file" multiple aria-label="Attach files to your message" onChange={event => {
         const files = Array.from(event.target.files ?? []);
