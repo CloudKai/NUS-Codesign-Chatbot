@@ -5,14 +5,14 @@ import { ProjectBriefCard } from './ProjectBrief';
 import { CoachText } from './CoachText';
 import { Icon } from './Icon';
 import { downloadProject } from './projectExport';
-import { isStudentWork, practiceScaffold, courseTools, skillExplanation, skillLevel, skillSummary, skillTip } from './coachingContent';
+import { isStudentWork, practiceContribution, practiceExercise, practiceQuestion, practiceScaffold, courseTools, skillExplanation, skillLevel, skillSummary, skillTip } from './coachingContent';
 
 const reviewTabs = ['Progression', 'Summary', 'My work'] as const;
 export type ReviewTab = (typeof reviewTabs)[number];
 const tabSlug = (tab: ReviewTab) => tab.toLowerCase().replace(/\s+/g, '-');
 
 /** Show saved feedback and the explicit Thinking Path actions for this chat. */
-export function ThinkingPath({ projectMode = true, project, title, disabled, act, startInChat: _startInChat, onClose, status, children, insertScaffold, initialTab, onTabChange, bookmarks, bookmarkError, bookmarksReady, refreshBookmarks, removeStar, jumpToMessage }: {
+export function ThinkingPath({ projectMode = true, project, title, disabled, act, startInChat, onClose, status, children, insertScaffold, initialTab, onTabChange, bookmarks, bookmarkError, bookmarksReady, refreshBookmarks, removeStar, jumpToMessage }: {
   jumpToMessage: (id: string) => void; bookmarks: Bookmark[]; bookmarkError: string; bookmarksReady: boolean; refreshBookmarks: () => void; removeStar: (id: string) => void;
   projectMode?: boolean;
   project: Project; title: string; disabled: boolean; insertScaffold: (text: string, switchTo?: 'project') => void; initialTab?: ReviewTab; onTabChange: (tab: ReviewTab) => void; act: (route: string, body: object) => Promise<void>;
@@ -29,12 +29,28 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
   const [showTips, setShowTips] = useState(false);
   const current = project.stages.find(stage => stage.id === project.current_stage)!;
   const pending = project.pending;
+  const REVIEW_UNLOCK_TURNS = 3;
+  const totalCoachingTurns = project.stages.reduce(
+    (sum, stage) => sum + stage.student_work.filter(item => isStudentWork(item.text)).length, 0,
+  );
+  const reviewUnlocked = totalCoachingTurns >= REVIEW_UNLOCK_TURNS;
+  const destination = project.stages.find(stage => stage.id === pending?.to_stage)?.label ?? 'the next stage';
   const review = project.review;
+  const recentWork = [...current.student_work].reverse().find(item =>
+    isStudentWork(item.text) && !/^evaluate my hmw[.!?]*$/i.test(item.text.trim()));
+  const openQuestion = review?.improvements.find(group => group.stage_id === current.id)?.items[0];
+  const nextAction = project.hmw_evaluation_available
+    ? 'Evaluate your HMW in chat or share which trade-off matters to you and why.'
+    : current.next_action;
+  const feedbackStages = project.stages.filter(stage => stage.id === current.id
+    || review?.strengths.some(group => group.stage_id === stage.id && group.items.length)
+    || review?.improvements.some(group => group.stage_id === stage.id && group.items.length));
   const [generatedBrief, setGeneratedBrief] = useState<ProjectBriefResult | null>(null);
   const downloadView = generatedBrief && review && generatedBrief.version === review.project_brief?.version
     ? { ...project, review: { ...review, project_brief: generatedBrief } } : project;
   const scores = review?.facione_scores ?? [];
   const skills = skillSummary(scores);
+  const growPractice = skills ? practiceContribution(project) : null;
   async function decide(route: string, body: object) {
     await act(route, body);
     document.getElementById('review-heading')?.focus({ preventScroll: true });
@@ -62,10 +78,11 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
           const id = tabSlug(tab);
           const selected = activeTab === tab;
           const pendingDecision = tab === 'Progression' && pending;
+          const showUnlockHint = tab === 'Summary' && !reviewUnlocked;
           return <button key={tab} ref={button => { tabButtons.current[index] = button; }}
             type="button" role="tab" id={`review-tab-${id}`} aria-controls={`review-panel-${id}`}
             aria-selected={selected} tabIndex={selected ? 0 : -1}
-            aria-description={pendingDecision ? 'Stage decision pending' : undefined}
+            aria-description={pendingDecision ? 'Stage decision pending' : showUnlockHint ? `${totalCoachingTurns} of ${REVIEW_UNLOCK_TURNS} turns to unlock` : undefined}
             onClick={event => selectTab(tab, event.currentTarget)}
             onKeyDown={event => {
               if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -76,6 +93,7 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
               if (button) selectTab(reviewTabs[next], button);
             }}>
             {tab}{pendingDecision ? <span className="decision-dot" aria-hidden="true"/> : null}
+            {showUnlockHint ? <small className="review-turn-hint" aria-hidden="true">{totalCoachingTurns} of {REVIEW_UNLOCK_TURNS} turns to unlock</small> : null}
           </button>;
         })}
       </div> : null}
@@ -87,11 +105,11 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
       hidden={activeTab !== 'Progression'} tabIndex={0}>
       {pending ? <section className="review-card recommendation-card" aria-labelledby="recommendation-title">
         <p className="hero-eyebrow">Decision needed</p>
-        <h3 id="recommendation-title" className="hero-title">Ready for {project.stages.find(stage => stage.id === pending.to_stage)?.label}?</h3>
+        <h3 id="recommendation-title" className="hero-title">Ready for {destination}?</h3>
         <p className="next-text">{pending.rationale}</p>
         <p className="supporting">You stay in {current.label} until you confirm.</p>
         <div className="stage-actions">
-          <button className="primary" disabled={disabled} onClick={() => void decide(`resolve/${encodeURIComponent(pending.id)}`, { accepted: true })}>Confirm next stage</button>
+          <button className="primary" disabled={disabled} onClick={() => void decide(`resolve/${encodeURIComponent(pending.id)}`, { accepted: true })}>Move to {destination}</button>
           <button disabled={disabled} onClick={() => void decide(`resolve/${encodeURIComponent(pending.id)}`, { accepted: false })}>Stay here</button>
         </div>
       </section> : null}
@@ -125,15 +143,27 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
     </section>
     <section id="review-panel-summary" role="tabpanel" aria-labelledby="review-tab-summary"
       hidden={activeTab !== 'Summary'} tabIndex={0}>
+      <section className="review-card review-next" aria-labelledby="review-next-step">
+        <h3 id="review-next-step">Your next step</h3>
+        {recentWork ? <div className="stage-block">
+          <h4>From your chat</h4>
+          <blockquote>{recentWork.text.length > 240 ? `${recentWork.text.slice(0, 240).trimEnd()}…` : recentWork.text}</blockquote>
+          <button type="button" className="card-link" disabled={disabled}
+            onClick={() => jumpToMessage(recentWork.message_id)}>Find this message</button>
+        </div> : null}
+        {openQuestion ? <div className="stage-block"><h4>Still to check</h4><p>{openQuestion}</p></div> : null}
+        <p>{nextAction}</p>
+        <button type="button" className="card-link" disabled={disabled} onClick={startInChat}>Continue in chat</button>
+      </section>
       <ProjectBriefCard project={project} disabled={disabled} onSaved={setGeneratedBrief}/>
       <section className="review-card summary-feedback-list" aria-labelledby="summary-feedback-title">
         <h3 id="summary-feedback-title">Stage feedback</h3>
-        {project.stages.map(stage => <StageFeedback key={stage.id} stage={stage} review={review}/>)}
+        {feedbackStages.map(stage => <StageFeedback key={stage.id} stage={stage} review={review}/>)}
       </section>
       <section className="review-card" aria-labelledby="review-facione">
         <header className="card-head">
           <span className="card-icon" aria-hidden="true"><Icon name="spark"/></span>
-          <h3 id="review-facione">How your idea scores</h3>
+          <h3 id="review-facione">Your critical-thinking skills</h3>
         </header>
         <p className="supporting">Feedback on your critical thinking, not a grade.{skills ? ' Tips are a general guide for each score.' : ''}</p>
         {skills ? <div className="skill-highlights">
@@ -147,9 +177,19 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
               <span className="skill-tile-label">{skills.strongest !== skills.grow ? 'Grow next' : 'Keep building'}</span>
               <strong>{skills.grow}</strong>
               <span className="skill-tile-score">{skillLevel(skills.growScore)} · {skills.growScore}/4</span>
-              <span className="skill-tile-tip">{skillTip(skills.grow, skills.growScore)}</span>
+              {growPractice
+                ? <span className="skill-tile-tip"><strong>Your practice question:</strong> {practiceQuestion(skills.grow)}</span>
+                : <span className="skill-tile-tip"><strong>General tip:</strong> {skillTip(skills.grow, skills.growScore)}</span>}
             </div>
-            <button disabled={disabled} onClick={() => insertScaffold(practiceScaffold(skills.grow), 'project')}>Practice this</button>
+            {growPractice ? <div className="skill-practice-source" aria-label="Saved work for practice">
+              <span className="skill-tile-label">From {growPractice.stageLabel}</span>
+              <blockquote>{growPractice.quote}</blockquote>
+              <button type="button" className="card-link" onClick={() => jumpToMessage(growPractice.messageId)}>Find this message</button>
+            </div> : null}
+            <button disabled={disabled} onClick={() => insertScaffold(
+              growPractice ? practiceExercise(skills.grow, growPractice.quote) : practiceScaffold(skills.grow),
+              'project',
+            )}>Practice this</button>
           </div>
         </div> : <p className="skill-empty">Your skill scores will appear here as you share your thinking with the coach.</p>}
         {scores.length ? skills ? <details className="review-disclosure skill-detail-disclosure">

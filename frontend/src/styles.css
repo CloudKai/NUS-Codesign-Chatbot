@@ -331,6 +331,8 @@ label { font-weight: 600; }
 .review-tabs button:hover { background: var(--hover); }
 .review-tabs button[aria-selected=true] { border-bottom-color: var(--accent); background: var(--soft); color: var(--accent); }
 .review-tabs button:focus-visible { outline-offset: -3px; }
+.review-tabs button:has(.review-turn-hint) { display: flex; flex-direction: column; align-items: center; justify-content: center; padding-block: 4px; }
+.review-turn-hint { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.2; }
 .thinking-path [role=tabpanel] { scroll-margin-block-start: 108px; }
 .review-section { padding-block: 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .thinking-path h3 { margin-bottom: 5px; font-size: 15px; font-weight: 650; }
