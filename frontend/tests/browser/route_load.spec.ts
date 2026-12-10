@@ -52,7 +52,7 @@ async function jsLoads(page: import('@playwright/test').Page): Promise<JsLoad> {
   });
 }
 
-test('the chat-first home view loads less JavaScript than the editor routes, which still mount by deep link', async ({
+test('the chat-first home view loads less JavaScript than the editor route, which still mounts by deep link', async ({
   page,
 }) => {
   const unexpectedErrors: string[] = [];
@@ -64,7 +64,9 @@ test('the chat-first home view loads less JavaScript than the editor routes, whi
     }
   });
 
-  // Sign in a synthetic guest and create a notebook holding one canvas and one artifact.
+  // Sign in a synthetic guest and create a notebook holding one saved document. Canvas
+  // creation is retired from the reader API, so the editor comparison uses the route
+  // that still exists.
   await page.goto(stack.url);
   const guest = page.getByRole('button', { name: 'Continue as Guest' });
   const nav = page.getByRole('complementary', { name: 'Your notebooks' });
@@ -83,14 +85,8 @@ test('the chat-first home view loads less JavaScript than the editor routes, whi
       body: JSON.stringify({ title: 'Route load artifact', kind: 'notes', document: { type: 'doc', content: [] } }),
     });
     if (!artifact.ok) throw new Error(`Synthetic artifact creation failed: ${artifact.status}`);
-    const canvas = await fetch(`/api/v1/reader/threads/${notebook.id}/canvases`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'Route load canvas', graph: { nodes: [], edges: [] } }),
-    });
-    if (!canvas.ok) throw new Error(`Synthetic canvas creation failed: ${canvas.status}`);
     const artifactBody = await artifact.json();
-    const canvasBody = await canvas.json();
-    return { folderId: notebook.id, artifactId: artifactBody.id, canvasId: canvasBody.id };
+    return { folderId: notebook.id, artifactId: artifactBody.id };
   });
 
   // 1. Chat-first home startup.
@@ -108,32 +104,21 @@ test('the chat-first home view loads less JavaScript than the editor routes, whi
   const artifactMs = Date.now() - artifactStart;
   const artifact = await jsLoads(page);
 
-  // 3. Routed design canvas deep link.
-  const canvasStart = Date.now();
-  await page.goto(`${stack.url}/pilot/notebooks/${ids.folderId}/canvases/${ids.canvasId}`);
-  await page.getByRole('region', { name: 'Design canvas' }).waitFor();
-  const canvasMs = Date.now() - canvasStart;
-  const canvas = await jsLoads(page);
-
-  // The heavy editors must not ride in the startup bundle: the home view
-  // downloads strictly fewer JS resources than either editor route.
+  // The heavy editor must not ride in the startup bundle: the home view downloads
+  // strictly fewer JS resources than the editor route.
   expect(artifact.urls.length).toBeGreaterThan(home.urls.length);
-  expect(canvas.urls.length).toBeGreaterThan(home.urls.length);
   expect(artifact.transferBytes).toBeGreaterThan(home.transferBytes);
-  expect(canvas.transferBytes).toBeGreaterThan(home.transferBytes);
 
   // Hashed asset caching: the entry chunk seen on the home view is reused
   // unchanged by the editor routes, so the browser cache stays effective.
   const entryChunk = home.urls.find((url) => url.includes('/assets/index-'));
   expect(entryChunk).toBeTruthy();
-  expect(canvas.urls).toContain(entryChunk!);
   expect(artifact.urls).toContain(entryChunk!);
 
   // One JSON evidence line for the implementation ledger (no wall-clock assertions).
   console.log(`route-load-measurement ${JSON.stringify({
     home: { js_urls: home.urls.length, transfer_bytes: home.transferBytes, decoded_bytes: home.decodedBytes, ready_ms: homeMs },
     artifact_route: { js_urls: artifact.urls.length, transfer_bytes: artifact.transferBytes, decoded_bytes: artifact.decodedBytes, editor_ready_ms: artifactMs },
-    canvas_route: { js_urls: canvas.urls.length, transfer_bytes: canvas.transferBytes, decoded_bytes: canvas.decodedBytes, editor_ready_ms: canvasMs },
   })}`);
 
   expect(unexpectedErrors).toEqual([]);

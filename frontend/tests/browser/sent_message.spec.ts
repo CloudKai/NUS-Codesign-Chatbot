@@ -520,9 +520,14 @@ for (const combo of COMBOS) {
       await page.waitForTimeout(2_000);
       await page.reload();
 
+      // A restored receipt keeps the message on screen: either the pending copy or —
+      // when the reloaded transcript already holds the saved text — the saved message
+      // itself. The restored receipt never duplicates the same turn.
       const outgoing = page.getByRole('article', { name: 'You, sending' });
-      await expect(outgoing).toBeVisible({ timeout: 20_000 });
-      await expect(outgoing.locator('.message-content')).toHaveText(QUESTION);
+      await expect
+        .poll(async () => (await page.locator('.message.student', { hasText: QUESTION }).count()), { timeout: 20_000 })
+        .toBe(1);
+      if (await outgoing.count()) await expect(outgoing.locator('.message-content')).toHaveText(QUESTION);
       await expect(draft).toHaveValue('');
       await page.screenshot({ path: `${SHOTS}/${prefix}-6-reloaded.png` });
 

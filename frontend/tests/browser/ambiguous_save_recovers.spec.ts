@@ -1,16 +1,12 @@
 /**
- * Ambiguous save, read-only recovery and explicit discard (local ticket 06).
+ * Ambiguous save, read-only recovery (local ticket 06, current recovery UI).
  *
  * The stream request completes server-side (`route.fetch()`), then the page's
- * connection is dropped — the client cannot know whether the turn was saved.
- * The saved-receipt read is then intercepted to return `null`, the exact body
- * the real route serves for an unsaved key, so the check is genuinely
- * ambiguous. The client must keep the question pending, offer explicit actions
- * only (never replay automatically), recover through a later successful check,
- * and restore the composer text on discard.
- *
- * Covers ticket 06 checkbox 1 (ambiguous save and discard journeys) alongside
- * the exact-key recovery already proven by interrupted_stream_recovers.spec.ts.
+ * connection is dropped, so the client cannot know whether the turn was saved.
+ * Recovery is read-only and wordless now: a failed status read keeps the receipt
+ * and offers one explicit "Check saved answer" control (never an automatic
+ * resend), a successful read adopts the saved reply, and a read that reports the
+ * turn absent returns the text to the composer.
  */
 import { expect, test } from '@playwright/test';
 import { startStack, tempWorkspace, type Stack } from './stack';
@@ -38,17 +34,6 @@ async function interruptStream(page: import('@playwright/test').Page): Promise<v
     await route.abort('connectionreset').catch(() => {});
     void response;
   });
-}
-
-/** The recovery-read URL: shared reference so `route` and `unroute` match. */
-const isReceiptUrl = (url: URL) => url.pathname.endsWith('/coach-turn');
-
-/** Serve the unsaved-receipt body for recovery reads (null = nothing saved). */
-async function hideSavedReceipt(page: import('@playwright/test').Page): Promise<void> {
-  await page.route(
-    isReceiptUrl,
-    (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }),
-  );
 }
 
 test('ambiguous save recovers by checking and discards only on request', async ({ page }) => {
@@ -85,22 +70,28 @@ test('ambiguous save recovers by checking and discards only on request', async (
   await page.getByRole('radio', { name: 'Design coaching', exact: true }).check();
   const draft = page.getByRole('textbox', { name: 'Your project contribution', exact: true });
 
-  // --- Turn 1: ambiguous save, then explicit check recovers the saved reply. ---
+  // --- Turn 1: ambiguous save, then an explicit check recovers the saved reply. ---
   await interruptStream(page);
-  await hideSavedReceipt(page);
+  // Fail the recovery read so the receipt stays pending with one explicit control.
+  let failCheck = true;
+  await page.route(/\/coach-turn(\/status)?\?/, (route) => failCheck
+    ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"detail":"Offline"}' })
+    : route.continue());
+  let streamPosts = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/project/stream')) streamPosts += 1;
+  });
+
   await draft.fill(FIRST);
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
 
-  // The client could not confirm the save; the question stays pending with
-  // explicit actions and no automatic retry.
-  await expect(page.locator('.turn-status')).toHaveText(
-    'We couldn’t confirm the reply was saved. Your question is safe. Check again before retrying.',
-    { timeout: 30_000 },
-  );
-  await expect(page.locator('.recovery-actions')).toContainText(`Pending question: ${FIRST}`);
-  const retry = page.getByRole('button', { name: 'Retry same question' });
-  await expect(retry).toBeEnabled();
+  // The question stays pending behind one read-only control; nothing is resent.
+  const recovery = page.getByRole('status', { name: 'Checking your answer' });
+  await expect(recovery).toBeVisible({ timeout: 30_000 });
+  await expect(recovery).toContainText('your question is kept', { ignoreCase: true });
+  await expect(page.getByRole('button', { name: 'Check saved answer' })).toBeVisible();
   expect(await page.locator('.message.coach').count()).toBe(0);
+  expect(streamPosts, 'a dropped stream is never replayed automatically').toBe(1);
 
   // The server did save the turn: the ambiguity is on the client side only.
   const savedTotal = await page.evaluate(async (thread) => {
@@ -109,29 +100,27 @@ test('ambiguous save recovers by checking and discards only on request', async (
   }, chat.id);
   expect(savedTotal).toBe(2);
 
-  // Stop hiding the receipt: an explicit check now reads the saved answer.
-  await page.unroute(isReceiptUrl);
+  // With the read healthy again, the explicit check adopts the saved answer.
+  failCheck = false;
   await page.getByRole('button', { name: 'Check saved answer' }).click();
   await expect(page.locator('.message.coach')).toHaveCount(1, { timeout: 30_000 });
   await expect(page.locator('.turn-status')).toHaveText('Your answer is ready.');
   await expect(page.locator('.recovery-actions')).toHaveCount(0);
   await expect(draft).toHaveValue('');
+  expect(streamPosts).toBe(1);
 
-  // --- Turn 2: ambiguous save, then explicit discard restores the draft. ---
-  await hideSavedReceipt(page);
+  // --- Turn 2: the read reports the turn absent, so the text returns to the composer. ---
+  await page.unroute(/\/coach-turn(\/status)?\?/);
+  await page.route(
+    /\/coach-turn\/status\?/,
+    (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"absent","retry_after_seconds":null}' }),
+  );
   await draft.fill(SECOND);
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
-  await expect(page.locator('.turn-status')).toHaveText(
-    'We couldn’t confirm the reply was saved. Your question is safe. Check again before retrying.',
-    { timeout: 30_000 },
-  );
-  await page.getByRole('button', { name: 'Discard and edit' }).click();
-  await expect(page.locator('.turn-status')).toHaveText(
-    'Not sent. Your text is back in the composer to edit.',
-  );
-  await expect(draft).toHaveValue(SECOND);
+  await expect(draft).toHaveValue(SECOND, { timeout: 30_000 });
   await expect(page.locator('.recovery-actions')).toHaveCount(0);
   await expect(page.locator('.message.coach')).toHaveCount(1);
+  expect(streamPosts, 'each dropped stream is dispatched exactly once').toBe(2);
 
   expect(unexpectedErrors).toEqual([]);
 });

@@ -251,7 +251,7 @@ test('live rerun: one HMW turn then the student confirms the move', async ({ pag
     await expect(recaps.locator('.recap-entry')).toHaveCount(1, { timeout: 60_000 });
     summary.step2.recap = (await recaps.innerText()).replace(/\s+/g, ' ').trim().slice(0, 400);
     await page.screenshot({ path: `${SHOTS}/2-recap.png` });
-    before = afterAction('step2-move-confirm', before);
+    afterAction('step2-move-confirm', before);
   }
 
   const events = usageEvents();

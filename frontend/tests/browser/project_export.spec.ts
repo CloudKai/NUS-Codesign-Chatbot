@@ -24,7 +24,7 @@ test.afterAll(async () => {
   await stack.stop();
 });
 
-test('guest selects saved documents and canvases and downloads the project export', async ({
+test('guest downloads the project export for a saved notebook', async ({
   page,
 }) => {
   const unexpectedErrors: string[] = [];
@@ -43,7 +43,10 @@ test('guest selects saved documents and canvases and downloads the project expor
   if (await guest.isVisible()) await guest.click();
   await nav.waitFor();
 
-  // Seed one notebook with one saved document and one canvas through the API.
+  // Seed one notebook with one saved document through the API. The Export panel no
+  // longer offers per-artifact or per-canvas selection (canvas creation is retired
+  // and the envelope is assembled server-side), so the download is exercised as the
+  // student now sees it.
   const seeded = await page.evaluate(async () => {
     const created = await fetch('/api/v1/reader/threads', {
       method: 'POST',
@@ -62,12 +65,6 @@ test('guest selects saved documents and canvases and downloads the project expor
       }),
     });
     if (!document.ok) throw new Error(`Artifact creation failed: ${document.status}`);
-    const canvas = await fetch(`/api/v1/reader/threads/${notebook.id}/canvases`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'Exported map', graph: { nodes: [], edges: [] } }),
-    });
-    if (!canvas.ok) throw new Error(`Canvas creation failed: ${canvas.status}`);
     return { id: notebook.id, name: 'Export journey notebook' };
   });
 
@@ -75,8 +72,8 @@ test('guest selects saved documents and canvases and downloads the project expor
   await nav.getByRole('button', { name: seeded.name, exact: true }).first().click();
 
   await page.getByRole('tab', { name: 'Export' }).click();
-  await page.getByRole('checkbox', { name: 'Include Exported field notes' }).check();
-  await page.getByRole('checkbox', { name: 'Include Exported map' }).check();
+  await expect(page.locator('[role="tabpanel"]:visible, .project-panel:visible').last())
+    .toContainText('The export carries this notebook');
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download project export' }).click();
@@ -86,10 +83,13 @@ test('guest selects saved documents and canvases and downloads the project expor
   const envelope = JSON.parse(await readFile(path!, 'utf8'));
   expect(envelope.kind).toBe('project_export');
   expect(envelope.title).toBe(seeded.name);
-  expect(envelope.artifacts.map((entry: { title: string }) => entry.title))
-    .toEqual(['Exported field notes']);
-  expect(envelope.canvases.map((entry: { title: string }) => entry.title))
-    .toEqual(['Exported map']);
+  // The server-side envelope always carries these sections; the retired selection
+  // controls leave both optional lists empty.
+  expect(Object.keys(envelope)).toEqual(expect.arrayContaining(
+    ['kind', 'schema_version', 'title', 'thinking_path', 'summary', 'conversation', 'artifacts', 'canvases', 'source_references']));
+  expect(envelope.thinking_path.stages.length).toBeGreaterThanOrEqual(5);
+  expect(envelope.artifacts).toEqual([]);
+  expect(envelope.canvases).toEqual([]);
 
   expect(unexpectedErrors).toEqual([]);
 });

@@ -80,8 +80,11 @@ test('Stop generating keeps the prompt, saves nothing, and never replays', async
   await expect(page.locator('.message.preview')).toContainText('Unfinished preview');
 
   await stop.click();
-  // The real stop route answers "stopping" for the paused in-flight turn.
-  await expect(page.locator('.turn-status')).toHaveText('Stopping generation…', { timeout: 10_000 });
+  // The real stop route answers "stopping" for the paused in-flight turn. While a turn
+  // is in flight the composer status line stays quiet on purpose, so the stop control
+  // itself reports the state (see Conversation.tsx: `.turn-status` renders '' while
+  // watching and the button title carries "Stopping…").
+  await expect(stop).toHaveAttribute('title', 'Stopping…', { timeout: 10_000 });
 
   // Release the paused workflow; its cancellation checkpoints end the turn.
   const released = await fetch(`${stack.url}/__fixture__/release-coach-turn`, { method: 'POST' });
