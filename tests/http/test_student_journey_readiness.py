@@ -291,3 +291,46 @@ def test_an_attached_draft_alone_does_not_create_a_stage_decision(tmp_path: Path
         assert client.get(path + "/project").json()["pending"] is None
         assert client.get(path + "/project").json()["current_stage"] == "problem_identification"
     assert composed and "DRAFT FEEDBACK FOR THIS TURN" in composed[-1]
+
+
+def _advance_client_with_upload(tmp_path: Path, monkeypatch: MonkeyPatch, name: str):
+    """A guest chat whose coach always recommends advance, plus one attached HMW file."""
+    import backend.owner_context as owners
+    from backend.domain import StageDecision
+    from backend.mock_provider import DeterministicCoachProvider
+
+    monkeypatch.setattr(owners, "configured_coach_provider", lambda: DeterministicCoachProvider(StageDecision.ADVANCE))
+    root = StudentStore(tmp_path / name)
+    client = _guest_client(root, monkeypatch, auto_advance_stages=False)
+    client.__enter__()
+    thread = client.post("/api/v1/reader/threads", json={"kind": "chat"}, headers=ORIGIN).json()["notebook"]["id"]
+    path = f"/api/v1/reader/threads/{thread}"
+    attachment = client.post(path + "/attachments", files={
+        "files": ("hmw.txt", b"How might we help older residents cross the market road safely so they reach shops?", "text/plain"),
+    }, headers=ORIGIN)
+    assert attachment.status_code == 200, attachment.text
+    return client, path, attachment.json()[0]["id"]
+
+
+def test_an_hmw_only_in_an_upload_cannot_open_a_stage_move(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    """The server, not only the prompt, requires the HMW to be written in chat."""
+    client, path, attached = _advance_client_with_upload(tmp_path, monkeypatch, "upload-only.sqlite3")
+    with client:  # closes the lifespan the helper opened
+        turn = _done(client.post(path + "/project/stream", json={
+            "student_message": "Here is my problem statement file. Next?",
+            "idempotency_key": "upload-only", "attachment_source_ids": [attached],
+        }, headers=ORIGIN))
+        assert turn["pending_transition"] is None
+        assert turn["assessment"]["recommendation"] == "stay"
+        assert client.get(path + "/project").json()["pending"] is None
+
+
+def test_an_hmw_written_in_chat_with_an_upload_can_open_a_stage_move(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    """The guard leaves a student-written chat HMW alone, even with a file attached."""
+    client, path, attached = _advance_client_with_upload(tmp_path, monkeypatch, "chat-hmw.sqlite3")
+    with client:
+        turn = _done(client.post(path + "/project/stream", json={
+            "student_message": "How might we help older residents cross the market road safely so they reach the shops without rushing? Notes attached.",
+            "idempotency_key": "chat-hmw", "attachment_source_ids": [attached],
+        }, headers=ORIGIN))
+        assert turn["pending_transition"] is not None

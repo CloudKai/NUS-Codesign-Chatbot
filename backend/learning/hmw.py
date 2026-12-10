@@ -43,14 +43,18 @@ _HMW_EVALUATION_ASK_RE = re.compile(
     r"|\b(?:i'?d|i would) like\b|\b(?:give|tell|show) me\b",
     re.IGNORECASE,
 )
-# Only a reply about the draft continues an open critique. New evidence or
-# framing after a critique is assessed on its own.
+# Only a reply about the draft continues an open critique: it names the HMW or
+# its wording, or states a keep/revise choice in the first person. New evidence
+# that merely contains "change" or "keep" is assessed on its own.
 _HMW_CRITIQUE_REPLY_RE = re.compile(
-    r"\b(?:keep|kept|revise\w*|revising|change|reword\w*|rephras\w*|wording"
-    r"|clause|hmw|how might we|problem statement|draft|trade-?offs?"
-    r"|i (?:agree|disagree|prefer))\b",
+    r"\b(?:hmw|how might we|problem statement|wording|clause|so[- ]that|trade-?offs?)\b"
+    r"|\b(?:i'?d|i would|i will|i'?ll|let'?s|we'?ll|we would)\s+"
+    r"(?:keep|revise|change|reword|rephrase)\b"
+    r"|\bi (?:agree|disagree|prefer)\b",
     re.IGNORECASE,
 )
+# The HMW sentence itself: its own question mark is not an ask for critique.
+_HMW_SENTENCE_RE = re.compile(r"how might we[^?]*\?", re.IGNORECASE)
 _MIN_HMW_CONTENT_WORDS = 6
 _HMW_META_RE = re.compile(
     r"|".join(
@@ -276,7 +280,10 @@ def is_hmw_evaluation_request(text: str) -> bool:
         True when the message names HMW critique and is phrased as a request
         (a question, a leading command or a polite ask).
     """
-    return bool(_HMW_EVALUATION_RE.search(text) and _HMW_EVALUATION_ASK_RE.search(text))
+    if not _HMW_EVALUATION_RE.search(text):
+        return False
+    # Ignore the HMW sentence's own "?" so a draft written as a question is a draft.
+    return bool(_HMW_EVALUATION_ASK_RE.search(_HMW_SENTENCE_RE.sub(" ", text)))
 
 
 def hmw_evaluation_discussion(

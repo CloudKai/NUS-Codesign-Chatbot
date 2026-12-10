@@ -634,19 +634,24 @@ class BedrockCoachProvider:
                 # preview ``response_text`` as it arrives. Validation is unchanged.
                 stream_usage: dict[str, Any] = {}
                 streamed: list[str] = []
+                reached_model = False
 
                 def on_reply_text(piece: str) -> None:
                     streamed.append(piece)
                     emit_coach_reply_delta(piece)
 
                 try:
+                    response = client.converse_stream(**kwargs)
+                    # Throttling, access and connection errors raise above; a
+                    # returned stream means the model accepted the call.
+                    reached_model = True
                     payload = _payload_from_stream(
-                        client.converse_stream(**kwargs),
+                        response,
                         on_reply_text=on_reply_text,
                         usage=stream_usage,
                     )
                 except BaseException:
-                    if not stream_usage:
+                    if reached_model and not stream_usage:
                         # The call was billed but ended before usage arrived:
                         # keep a labelled estimate so cost reviews can see it.
                         from .context_planner import estimate_tokens

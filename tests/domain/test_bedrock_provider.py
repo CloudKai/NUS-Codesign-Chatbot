@@ -647,3 +647,18 @@ def test_guidance_that_is_not_a_question_is_dropped_not_fatal() -> None:
     ]
     result = _validated_result(payload, _request(current_stage="problem_identification"))
     assert result.assessment.guidance_questions == ["Who has the hardest time crossing?"]
+
+
+def test_a_call_rejected_before_streaming_records_no_estimate(caplog: pytest.LogCaptureFixture) -> None:
+    """Throttled or denied calls never reached the model, so nothing is estimated."""
+    import logging
+
+    from backend.coaching.progress import coach_progress
+
+    client = FakeBedrockRuntime(stream_error=FakeClientError("ThrottlingException"))
+    with caplog.at_level(logging.INFO), coach_progress(None, None, lambda text: None):
+        with pytest.raises(ProviderUnavailableError):
+            _provider(client).assess(_request())
+    event = [json.loads(r.getMessage()) for r in caplog.records if '"generation_usage"' in r.getMessage()][-1]
+    assert event["estimated_input_tokens"] is None
+    assert event["estimated_output_tokens"] is None

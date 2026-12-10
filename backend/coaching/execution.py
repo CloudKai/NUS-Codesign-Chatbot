@@ -87,6 +87,7 @@ from backend.learning.hmw import (
     hmw_scaffold_available,
     is_hmw_draft_submission,
     is_hmw_evaluation_request,
+    student_hmw_candidate_present,
 )
 from backend.learning.journey import selection_pending_move_footer
 from backend.models import DEFAULT_CHAT_MODEL_ID, get_model, validate_reasoning
@@ -2312,6 +2313,22 @@ class CoachApplicationService:
                 "assessment": turn.assessment.model_copy(update={
                     "recommendation": StageDecision.STAY,
                     "recommendation_rationale": "The student is discussing the HMW.",
+                }),
+            })
+        if (
+            hmw_coaching
+            and prepared_request.attachment_source_ids
+            and existing_pending is None
+            and turn.pending_transition is not None
+            and not student_hmw_candidate_present(prepared_request.student_message)
+        ):
+            # The working HMW must be the student's own words in chat; an HMW
+            # that is only inside an attached file cannot open a stage move.
+            turn = turn.model_copy(update={
+                "pending_transition": None,
+                "assessment": turn.assessment.model_copy(update={
+                    "recommendation": StageDecision.STAY,
+                    "recommendation_rationale": "The HMW needs to be written in chat.",
                 }),
             })
         if (

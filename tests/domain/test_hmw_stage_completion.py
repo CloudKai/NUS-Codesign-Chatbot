@@ -581,3 +581,28 @@ def test_new_evidence_after_critique_keeps_its_own_readiness(tmp_path: Path) -> 
     assert reply.pending_transition is not None
     assert reply.assessment.recommendation is StageDecision.ADVANCE
     assert "discussing the HMW" not in str(reply.assessment.recommendation_rationale)
+
+
+@pytest.mark.parametrize("message", (
+    "Based on user feedback, my HMW is: how might we help older residents cross "
+    "the market road safely so that they reach the shops without rushing?",
+    "After reviewing my problem statement: how might we help night-shift nurses "
+    "eat a proper meal so that they stay alert?",
+))
+def test_an_hmw_written_as_a_question_is_a_draft_not_a_critique_request(message: str) -> None:
+    """The HMW's own question mark is not a request for critique."""
+    from backend.learning.hmw import is_hmw_evaluation_request
+
+    assert is_hmw_evaluation_request(message) is False
+
+
+@pytest.mark.parametrize("message", (
+    "I interviewed six nurses; most change shifts at 7am and skip lunch.",
+    "We should keep in mind that the canteen closes at 2pm.",
+    "The draft timetable from the council shows the signal is 18 seconds.",
+))
+def test_evidence_with_common_words_after_a_critique_is_assessed_normally(message: str) -> None:
+    """Words like change or keep in new evidence do not continue a critique."""
+    from backend.learning.hmw import hmw_evaluation_discussion
+
+    assert hmw_evaluation_discussion(message, _CRITIQUE_HISTORY) is False

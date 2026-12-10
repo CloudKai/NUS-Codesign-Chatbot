@@ -317,12 +317,15 @@ export function useChatLifecycle({
           setTurn({ phase: 'idle' });
           if (receipt.preserveDraft) {
             draft.remember(draft.text.current, null);
-          } else if (!receipt.message && !draft.text.current.trim()) {
-            // The message left the composer at send time; put it back with its attachments.
-            draft.remember(receipt.text, null, receipt.attachments ?? []);
-          } else if (receipt.message || draft.text.current !== receipt.text) {
+          } else if (!receipt.message) {
+            // A new message left the composer at send time. A draft typed while it streamed
+            // keeps its place above it, and the attachments come back — as reconcile does.
+            const recovered = draft.text.current.trim() ? `${draft.text.current}\n\n${receipt.text}` : receipt.text;
+            draft.remember(recovered, null, receipt.attachments ?? []);
+          } else if (draft.text.current !== receipt.text) {
+            // An edit keeps its receipt: the saved message may already hold the revision.
             setCheckedKey(receipt.key);
-            if (receipt.message) await refresh();
+            await refresh();
           } else {
             draft.remember(receipt.text, null);
           }

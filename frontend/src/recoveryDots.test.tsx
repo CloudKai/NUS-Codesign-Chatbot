@@ -106,7 +106,8 @@ it('a pending receipt shows only bouncing dots — no words, no buttons — then
   // The check finds nothing saved: the composer is freed without any control.
   release();
   await waitFor(() => expect(document.querySelector('.recovery-actions')).toBeNull(), { timeout: 8000 });
-  expect((screen.getByPlaceholderText(/Share an idea or ask a question/) as HTMLTextAreaElement).value).toBe('Queued question');
+  // The receipt was sent on the lecture route, so the composer stays in Lecture help.
+  expect((screen.getByPlaceholderText(/Ask about a lecture/) as HTMLTextAreaElement).value).toBe('Queued question');
 });
 
 it('a failed recovery read is visible and can be retried without resending', async () => {
@@ -154,7 +155,9 @@ it('migrates an older mode draft and restores the pending receipt before sending
   }, { timeout: 8000 });
   expect(sessionStorage.getItem('codesign-lecture:a:t1')).toBeNull();
   release();
-  await waitFor(() => expect(screen.getByPlaceholderText(/Share an idea or ask a question/)).toBeTruthy(), { timeout: 8000 });
+  // A lecture receipt reloads in Lecture help, not Design coaching.
+  await waitFor(() => expect(screen.getByPlaceholderText(/Ask about a lecture/)).toBeTruthy(), { timeout: 8000 });
+  expect(screen.getByRole('radio', { name: 'Lecture help', checked: true })).toBeTruthy();
 });
 
 it('sends a workable HMW evaluation in project mode while preserving the draft and its attachments', async () => {

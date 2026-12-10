@@ -213,6 +213,34 @@ it('sends a Lecture help message to the lecture stream route', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 });
 
+it('restores a Lecture help receipt in Lecture help', () => {
+  sessionStorage.setItem('codesign-mode:a:ch1', JSON.stringify({
+    text: '', pending: { key: 'k1', text: 'What is a How Might We statement?', legacyLectureRoute: true }, attachments: [],
+  }));
+  mountLecture(startedProject(), true);
+  // Sending the restored question again must stay on the lecture route.
+  expect(screen.getByRole('radio', { name: 'Lecture help', checked: true })).toBeTruthy();
+  expect(document.getElementById('lecture-question')?.getAttribute('placeholder'))
+    .toBe('Ask about a lecture, reading or course idea…');
+});
+
+it('does not duplicate a saved message under a restored receipt after a reload', () => {
+  const savedText = 'Who crosses here most often?';
+  const reloaded: Page = { ...page, messages: [
+    { id: 'm1', role: 'user', content: savedText, interaction_intent: 'project_coaching',
+      citations: [], starred: false, feedback_available: false, rating: null, artifact_feedback: [] },
+    { id: 'm2', role: 'assistant', content: 'Who else is affected?', interaction_intent: 'project_coaching',
+      citations: [], starred: false, feedback_available: false, rating: null, artifact_feedback: [] },
+  ], total_count: 2 };
+  sessionStorage.setItem('codesign-mode:a:ch1', JSON.stringify({
+    text: '', pending: { key: 'k1', text: savedText, intent: 'project' }, attachments: [],
+  }));
+  mountLecture(startedProject(), true, { page: reloaded });
+  // The server saved this turn before the reload, so the transcript already shows it once.
+  expect(screen.queryByRole('article', { name: 'You, sending' })).toBeNull();
+  expect(screen.getAllByText(savedText)).toHaveLength(1);
+});
+
 it('sends a Design coaching message to the project stream route', async () => {
   const session = { owner_id: 'a', kind: 'registered', display_name: 'Student' };
   const fetchMock = vi.fn((input: RequestInfo | URL) => {

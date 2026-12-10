@@ -191,6 +191,49 @@ it('stopping a send returns its text and attachments to an empty composer', asyn
   expect(hook.result.current.pending).toBeNull();
 });
 
+it('stopping a send keeps the message when the student typed a new draft during the stream', async () => {
+  browserClient.setConfig({ baseUrl: 'https://app.test' });
+  let release: () => void = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+    if (url.includes('/reader/session')) return jsonResponse(session);
+    if (init?.method === 'POST' && url.includes('/stream')) {
+      const body = JSON.parse(String(init.body)) as { idempotency_key: string };
+      const bytes = new TextEncoder();
+      return Promise.resolve(new Response(new ReadableStream({
+        async start(controller) {
+          controller.enqueue(bytes.encode(`${JSON.stringify({ ...started, idempotency_key: body.idempotency_key })}\n`));
+          await gate;
+          controller.enqueue(bytes.encode(`${JSON.stringify({ event: 'error', status: 499, detail: 'Stopped', category: 'cancelled' })}\n`));
+          controller.close();
+        },
+      }), { headers: { 'Content-Type': 'application/x-ndjson' } }));
+    }
+    return jsonResponse({ detail: 'unexpected request' }, 500);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const file = { id: 'f1', title: 'sketch.png' };
+  const text = { current: 'Who is affected?' };
+  const intent = { current: 'project' as const };
+  const remember = vi.fn((nextText: string) => { text.current = nextText; });
+  const hook = renderHook(() => useChatLifecycle({
+    threadId: 't1', owner: 'a', expired: () => {}, refresh: async () => {},
+    composer: { current: null }, busy: false, moving: false, externalBlocked: false,
+    feedbackBusy: false, projectUncertain: false, stickToLatest: { current: true },
+    draft: { text, intent, attachments: [file] as never, remember }, initialPending: null,
+  }));
+  const sending = hook.result.current.send();
+  await waitFor(() => expect(remember).toHaveBeenCalledWith('', expect.anything(), []));
+  // The student types a new draft while the reply streams, then presses Stop.
+  text.current = 'A different question';
+  release();
+  await sending;
+  // The stopped message returns with its attachments, merged above the draft typed meanwhile.
+  expect(remember).toHaveBeenLastCalledWith('A different question\n\nWho is affected?', null, [file]);
+  expect(hook.result.current.pending).toBeNull();
+});
+
 it('a completed stream keeps the reply on screen and adopts it without a recovery check', async () => {
   browserClient.setConfig({ baseUrl: 'https://app.test' });
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {

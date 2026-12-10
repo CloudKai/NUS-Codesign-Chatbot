@@ -163,7 +163,10 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const canvasSelectionRef = useRef<CanvasSelection | null>(null);
   const artifactSelectionRef = useRef<ArtifactSelection | null>(artifactSelection ?? null);
   artifactSelectionRef.current = artifactSelection ?? null;
-  const [mode, setMode] = useState<ComposerMode | undefined>(composerMode(
+  // A receipt restored on mount keeps the mode it was sent in: a Lecture help receipt has no
+  // design intent, only its lecture route flag, so it must not reopen as Design coaching.
+  const restoredLectured = initial.current.pending?.legacyLectureRoute === true;
+  const [mode, setMode] = useState<ComposerMode | undefined>(restoredLectured ? 'lecture' : composerMode(
     initial.current.pending?.intent ?? initial.current.intent ?? startIntent)
     ?? (page.total_count ? savedIntent(page, project) : undefined));
   const intent: ComposerMode = mode ?? composerMode(preferredIntent) ?? 'project';
@@ -559,15 +562,21 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   // A new message shows in the transcript from send until the saved copy arrives.
   // The receipt is the source, so it also survives a reload during recovery.
   const outgoing = pending && !pending.message && !pending.preserveDraft ? pending : null;
-  const latestUserId = [...page.messages].reverse().find(message => message.role === 'user')?.id ?? '';
+  const latestUser = [...page.messages].reverse().find(message => message.role === 'user');
+  const latestUserId = latestUser?.id ?? '';
   const latestCoachId = [...page.messages].reverse().find(message => message.role === 'assistant')?.id ?? '';
   // Transcript state when this send began, so the in-flight copies can step
   // aside in the same render that shows their saved versions.
   const [turnBase, setTurnBase] = useState<{ key: string; user: string; coach: string } | null>(null);
   if (pending && turnBase?.key !== pending.key) setTurnBase({ key: pending.key, user: latestUserId, coach: latestCoachId });
   const sameTurn = Boolean(pending) && turnBase?.key === pending?.key;
+  // A receipt restored on mount may already be saved: the snapshot above was taken after that
+  // save, so the same text would appear twice. Compare the saved message instead.
+  const restoredKey = initial.current.pending?.key;
+  const savedWhileRestored = Boolean(outgoing) && pending?.key === restoredKey
+    && (latestUser?.content ?? '').trim() === (outgoing?.text ?? '').trim();
   // Once a newer student message is saved, the transcript already shows this one.
-  const showOutgoing = Boolean(outgoing) && (!sameTurn || turnBase?.user === latestUserId);
+  const showOutgoing = Boolean(outgoing) && !savedWhileRestored && (!sameTurn || turnBase?.user === latestUserId);
   // Once a newer coach reply is saved, the streamed copy has been replaced.
   const showPreview = Boolean(preview) && (!sameTurn || turnBase?.coach === latestCoachId);
 
