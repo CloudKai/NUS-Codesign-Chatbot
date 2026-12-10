@@ -21,7 +21,7 @@ async page => {
   await nav.getByRole('button', { name, exact: true }).click();
   await page.getByRole('radio', { name: 'Design coaching', exact: true }).check();
   const draft = page.getByRole('textbox', { name: 'Your project contribution', exact: true });
-  const preview = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Coach · unsaved preview', exact: true }) });
+  const preview = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Coach writing, not saved yet', exact: true }) });
   async function observeGrowingReply() {
     await preview.waitFor();
     const first = await preview.locator('.message-content').innerText();

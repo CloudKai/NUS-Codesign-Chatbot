@@ -36,6 +36,7 @@ def test_reader_contract_excludes_internal_routes_and_schemas(tmp_path: Path) ->
         "ReaderReview", "ReaderReviewFeedback", "ReaderFacioneScore", "ReaderBookmark",
         "ReaderBookmarks", "ProjectBriefResult", "ProjectBrief", "ProjectBriefPoint",
         "SavedContribution",
+        "ReaderCoachTurnStatus",
         "ReaderSources", "ReaderSource", "ReaderSourceSelection", "ReaderLibraryDelete",
         "ReaderSourceDetail", "ReaderUploads", "ReaderUpload",
         "ReaderBookmarks", "ReaderBookmark", "ReaderStar",
@@ -49,13 +50,29 @@ def test_reader_contract_excludes_internal_routes_and_schemas(tmp_path: Path) ->
         "ReaderReviewJob", "DeepReviewJobStatus",
                         "ReaderThinkingMap", "ReaderThinkingLane",
         "ReaderThinkingColumn", "ReaderThinkingCard", "ReaderThinkingLink",
-        "ReaderExampleChats",
         "CanvasSuggestion", "ArtifactFeedback", "CanvasDraftProposal",
         "MilestoneRecap", "RecapWork",
         "HTTPValidationError", "ValidationError",
     }
     assert app.openapi_url is None
     assert app.docs_url is None
+
+
+def test_development_only_seed_route_stays_out_of_the_browser_contract(tmp_path: Path) -> None:
+    """The local demo seed is a server route, never part of the shipped browser surface.
+
+    The route stays registered so a developer can seed an empty notebook locally,
+    while the generated contract (and therefore the production student bundle)
+    cannot offer it. Caddy blocks it at every edge.
+    """
+    app = create_app(StudentStore(tmp_path / "contract.sqlite3"))
+    seed = ("/api/v1/reader/threads/{thread_id}/example-chats", "POST")
+    assert any(isinstance(route, APIRoute) and route.path == seed[0] and seed[1] in route.methods
+               for route in app.routes)
+    assert seed not in APPROVED_OPERATIONS
+    schema = reader_schema(app)
+    assert seed[0] not in schema["paths"]
+    assert "ReaderExampleChats" not in schema["components"]["schemas"]
 
 
 def test_reader_contract_refuses_missing_or_untyped_operations(tmp_path: Path) -> None:

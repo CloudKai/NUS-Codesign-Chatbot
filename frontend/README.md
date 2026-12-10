@@ -144,12 +144,11 @@ in that notebook's Documents tab. Retries keep the stable `draft:<id>` request
 key, so a replayed confirmation returns the same document; confirmation remains
 the only writer.
 
-**Durable Deep Review.** Open **Review → Summary** in a chat to see saved
-Deep Review eligibility and job status. The completed Thinking Path unlocks
-the start action. Queued and running jobs can receive an explicit cancellation
-request. A review already past invocation may still finish. If the previous
-outcome is unknown, the student can check its status and choose whether to
-start a new review.
+**Student Review.** In Design coaching, **Review → Summary** starts with
+**Your next step**, the latest useful saved contribution and any current area
+to check. The project brief, stage feedback, and critical-thinking skills are
+available below. The standalone Deep Review job card is hidden in this React
+surface. The durable API remains available to its existing callers.
 
 **Canvas exports (ticket 24).** The editor's export group downloads the saved
 canvas as structured graph JSON, a human-readable outline or a legible SVG.
@@ -338,9 +337,9 @@ npm run build --prefix frontend
 The exporter uses disposable SQLite/mock storage, blocks network connections,
 and includes only explicitly reviewed operations (bootstrap, session,
 notebook-list, message-page, aggregated workspace-open, preferences/settings,
-source-metadata, bookmark, project, brief, artifact and canvas reads plus their
-confirmed preference, settings, create, move, delete, source-selection, star,
-Thinking Path decision, explicit-brief, artifact and canvas writes) and
+source-metadata, bookmark, project, brief, artifact and Thinking map reads plus
+their confirmed preference, settings, create, move, delete, source-selection,
+star, Thinking Path decision, explicit-brief and artifact writes) and
 reachable public
 schemas. Production `/openapi.json`, `/docs` and `/redoc` stay disabled. Adding
 an operation requires updating the export allowlist, stable operation ID,
@@ -348,6 +347,9 @@ response/error models and its contract/security tests together. Generated files
 and `openapi/reader.json` are checked in so ordinary production builds need no
 Python or running backend. Checks regenerate into a temporary directory and
 compare every file without rewriting source. CI checks both schema and SDK drift.
+The development-only demo seed (`POST /api/v1/reader/threads/{id}/example-chats`)
+is deliberately **not** exported: it stays a FastAPI route for local seeding and
+is blocked at every Caddy edge, so the shipped bundle never offers it.
 
 If SDK drift reports extra numbered copies in `client/` or `core/`, inspect the
 temporary generated inventory and the installed generator bundle first. The
@@ -411,7 +413,7 @@ revision-bound pagination lifecycle.
   including earlier pages and lecture questions, rather than displaying recent
   prompts or stage-progress prose. Unknown facts stay explicitly unestablished;
   tentative ideas remain tentative. The course materials guide the categories.
-  The compact **Summarise chat** button in the card header requests a missing whole-chat brief. Unchanged results are
+  The compact **Summarise chat** button in the card header requests a missing whole-chat brief. The brief reads the saved journey stage, including an earlier revisit, and does not change stage progress. Unchanged results are
   reused from owner-scoped server metadata; edits/new turns invalidate the brief.
   Failures are retained and require explicit retry. Mock mode honestly states
   that a whole-chat summary is unavailable, instead of inventing demo facts.
@@ -422,7 +424,7 @@ revision-bound pagination lifecycle.
   detailed scores and tips are available under All six skill scores. Assessment
   and stage progression never change merely from opening or navigating Review.
   Downloads include a newly generated brief immediately, then existing saved work.
-  Review's open/closed choice and selected view survive visibility resets,
+  The **Grow next** practice tile links one substantive saved contribution, shows the exact exercise question, and inserts that question with a verbatim excerpt into the composer without sending or replacing typed text. With no suitable contribution it shows a labelled general tip. Review's open/closed choice and selected view survive visibility resets,
   navigation and reload in this browser tab, scoped to verified owner/chat.
   Only display choices enter session storage; private summaries are fetched again.
   Close, the header toggle, Escape and the drawer backdrop dismiss it. Jump to

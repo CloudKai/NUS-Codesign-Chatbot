@@ -511,3 +511,47 @@ def test_learning_review_projects_only_student_safe_research_facione_fields():
     }
     assert "dominant_clear" not in review
     assert "ethics_concepts" not in review
+
+
+@pytest.mark.parametrize("body", [
+    "**Problem identification**\n\n**Concept generation**\nYour problem is workable.",
+    "**Concept generation is Ready**\nYour problem is workable.",
+    "**Concept generation – Ready**\n\nYour problem is workable.",
+    "**[Problem identification] -> [Concept generation] is Ready.**\n\n**Concept generation**\n\nYour problem is workable.",
+])
+def test_pending_ready_reply_states_readiness_once(body: str) -> None:
+    """A pending move-on reply keeps one readiness line and no stale stage heading."""
+    display = selection_pending_ready_response(
+        from_stage_id="problem_identification",
+        to_stage_id="concept_generation",
+        response_text=body,
+    )
+    assert display.count("Ready") == 1
+    assert display.startswith("**[Problem identification] -> [Concept generation] is Ready.**")
+    assert "**Concept generation**\n" not in display
+    assert "**Problem identification**\n" not in display
+    assert "Your problem is workable." in display
+
+
+def test_pending_ready_reply_keeps_a_plain_body_unchanged() -> None:
+    """A body without leading headings is kept word for word."""
+    display = selection_pending_ready_response(
+        from_stage_id="problem_identification",
+        to_stage_id="concept_generation",
+        response_text="Your framing names who, what and why.",
+    )
+    assert "Your framing names who, what and why." in display
+
+
+def test_automatic_move_reply_drops_stacked_stage_headings() -> None:
+    """The auto-advance reply also strips every leading stage heading."""
+    display = advanced_stage_response(
+        "**Problem identification**\n\n**Concept generation**\nStart with two ideas.",
+        "problem_identification",
+        "concept_generation",
+        [],
+    )
+    assert display.count("Ready") == 1
+    assert "**Problem identification**" not in display
+    assert "**Concept generation**\n" not in display
+    assert "Start with two ideas." in display

@@ -2,6 +2,751 @@
 
 ## Current status
 
+### Round 3: readiness and Review features, draft feedback, openings (2026-12-10 SGT)
+
+Changed behavior, each built test-first:
+
+- **B05 duplicate readiness** (`backend/learning/journey.py`). A shared
+  helper strips every leading stage, "is Ready" or transition heading before
+  the application adds its single readiness line, in both the pending and
+  automatic move replies.
+- **F06 one decision control** (`StageRecommendation.tsx`, `Conversation.tsx`).
+  With Review docked and open, the chat card says "Your coach suggests moving
+  to X." with **Decide in Review**, which opens Progression and focuses its
+  decision card. Closed Review and the 390 px modal keep both buttons.
+- **Clearer confirmation** (`stageWork.ts`, both decision cards). The cards
+  show "Your work:" (the HMW draft first, about 200 characters) and "What
+  you're confirming" with the stage criteria. **Stay here** is a full button
+  beside **Move to**.
+- **Decisions you confirmed** (Review Summary). Saved recaps, newest first,
+  with the next action, the date and **Find this message**.
+- **Latest work link** (Review stage detail). "Your latest work for this
+  stage" quotes the newest saved student work and links to it.
+- **Reflection quotes the student** (`stage_briefing.py`). Entering
+  Reflection quotes their newest HMW draft, or newest substantive Problem
+  Identification message, labelled "You wrote earlier", and asks what changed.
+  Lecture help, Improve my design and bare evaluation requests are excluded.
+- **Coach my draft** (`backend/prompts/composer.py`). A trusted rule for
+  Design coaching turns with a current attachment ties feedback to the stage
+  criteria and states that an attachment alone is not readiness evidence.
+- **Openings round 3.** See
+  [round 3](PROMPT_ARCHITECTURE.md#round-3-and-draft-feedback-2026-12-10-sgt).
+
+Evidence: B05 had five failing cases first; the Reflection quote three; the
+draft rule one; t48's frontend tasks one red assertion each (reported in its
+handoff and reviewed). Focused Python suites passed 49, 45 and 223 tests.
+Frontend unit 215 passed, 2 skipped; `tsc --noEmit` and ESLint passed.
+Browser (Pi `t47`): new `review_features.spec.ts` 10/10 at 1280 docked, 1440
+and 390 in light and dark, and `improve_review.spec.ts` 6/6. The first run
+found that **Decide in Review** left focus on the chat; it now focuses the
+decision heading. Its stale recovery test, which relied on the read-only
+check a completed stream no longer makes, now fails the stream itself.
+Earlier specs 33/33. Paid runs: openings 32 of 32 requests, US$0.039547;
+draft feedback 16 of 16, US$0.018458; both within their US$0.10 caps.
+
+No API, schema or data change. Rollback is per feature: `journey.py` and its
+tests; the four frontend files with `stageWork.ts` and their tests;
+`stage_briefing.py` and its tests; the composer block and its tests; the
+prompt pairs with their baseline hashes.
+
+Risks: an uploaded file that contains a workable HMW counts as the student's
+framing, which needs a product decision. The guard test for an attachment
+with a STAY assessment passes on the old code, so it guards rather than
+proves the new rule. Openings still use "You've" in 3 of 15 replies.
+
+**Live check (Task 9, 2026-12-10).** Pi `t47` drove the real React app and
+FastAPI against Bedrock Converse with Haiku 4.5 (`MODEL_PROVIDER=bedrock`),
+using a disposable workspace and synthetic text under the approved cap of 6
+calls and US$0.10. It made 4 calls and metered US$0.05201, with a worst-case
+bound of US$0.0885. The coaching turn and a vague "next" behaved as intended:
+a natural reply, then a stay that named the missing part without writing an
+HMW. First visible text came at 2.9 to 3.9 s and the saved reply at about
+10.8 s. The "You, sending" and "writing" states appeared, with no console
+errors or overflow. Stop mid-stream returned the text. Lecture Help with no
+course excerpt gave the evidence-gap reply without a model call.
+
+Defects found:
+
+- **D1, high, fixed.** The HMW turn was billed (10,354 input and 1,714 output
+  tokens, about US$0.019), then rejected by `ProviderCoachOutput` validation
+  and lost, so the student saw the generic failure. The log did not say which
+  field failed. `backend/bedrock_provider.py` now trims optional bounded
+  assessment fields (list item limits, string lengths, `confidence` in 0 to 1)
+  before validation, never touching the reply text, recommendation or stage
+  fields, and logs only the failing field names and error types. Three tests
+  cover the repair, fail-closed on missing text or an invalid decision, and
+  the log not carrying student text. The exact live field is unconfirmed; the
+  next live turn will log it.
+- **D2, medium, open.** A stopped turn's `generation_usage` line records null
+  tokens although text streamed, so stopped turns are missing from cost
+  accounting.
+- **D3, low, open.** Each structured log line is written twice (two
+  handlers), so summing log content double-counts; reconcile by `event_id`.
+- **D4, open, product decision.** The composer offers Improve my design and
+  Design coaching only; Lecture Help is reachable from Home's "Ask a lecture
+  question" but not from an open chat.
+
+Step 3 (confirming the move after the HMW) did not run within the cap, so
+live stage confirmation and the stage-checkpoint call remain unverified.
+Artifacts: `/private/tmp/codesign-live/` and the excluded
+`frontend/tests/browser/live_journey.live.ts`.
+
+Next exact action: rerun live step 3 under a new small cap to confirm D1 and
+live confirmation; then D2 in the Bedrock stream usage path.
+
+### Round 4: open issues from the live check (2026-12-10 SGT)
+
+- **Lost replies, live-confirmed fixed.** A capped rerun (2 of 3 calls,
+  US$0.03946 of US$0.10) saved the HMW turn and confirmed the move to Concept
+  Generation, with the new confirmation card and recap shown. The background
+  stage-feedback call then failed on
+  `assessment.guidance_questions:value_error`: a guidance item that was not a
+  question. `bedrock_provider.py` now drops non-question guidance items before
+  validation, as it already trims over-long optional fields; reply text,
+  recommendation and stage fields stay untouched. A new test failed first.
+- **Stopped turns are costed (D2).** A Bedrock stream that ends before the
+  provider reports usage now records `estimated_input_tokens` and
+  `estimated_output_tokens` (`backend/usage.py`), while the real token meters
+  stay null so cost accounting never prices an estimate as a bill. Tests
+  cover an interrupted stream (estimate set) and a completed one (meters set,
+  no estimate).
+- **Logs printed once (D3).** `configure_operational_loggers` no longer adds
+  its own handler when the host already set up root logging. A test
+  reproduced the doubled line first. The live2 server likely started before
+  this change, so live confirmation is pending.
+- **Uploaded HMW must be restated.** In Problem Identification, an HMW found
+  only in an attached file gets feedback, and the coach asks the student to
+  state their HMW in chat before readiness applies (`composer.py`). Gemma 4
+  31B check, 8 of 8 approved requests, US$0.012020 of US$0.10: the candidate
+  stayed and asked for the student's own words in both uploaded-only cases,
+  where the control advanced, and still advanced a workable HMW typed in chat.
+  The Concept Generation case ran only for the control (the cap ran out after
+  one retried timeout); the rule is code-limited to Problem Identification and
+  a test covers that.
+- **Lecture help in an open chat** (Pi `t48`, `Conversation.tsx`). The composer
+  mode switch has a third option, Lecture help, on the existing lecture route,
+  with its own placeholder and without stage starters, check-ins or stage
+  controls. An empty question cannot be sent. Three tests failed first.
+
+Evidence: full Python mock suite 3,539 passed, 8 skipped; frontend unit 219
+passed, 2 skipped; `tsc --noEmit` and ESLint passed. Browser (Pi `t47`):
+new `lecture_mode.spec.ts` 8/8 at 1440 and 390 in light and dark (three
+radios fit, 44 px phone targets, arrow keys, one post to the lecture route,
+no stage affordances, and they return in Design coaching); review_features,
+sent_message and reply_loading 39/39.
+
+Open: the stage-feedback call re-sends about 10.5k input tokens, chat-sized
+context for a few feedback items, which is a cost target. The AWS session is
+still the account root.
+
+### Round 5: calmer composer and phone fixes (2026-12-10 SGT)
+
+From a Pi `t47` mobile audit (360x740, 360x400 keyboard proxy and 390x844,
+light and dark, 113 screenshots). With the keyboard open, the composer
+stack took 57 to 82% of the viewport, the decision card ran taller than the
+visible transcript, and a milestone plus a new check-in took half the screen.
+
+- **One prompt above the composer** (`composerPrompt.ts`, Pi `t48`). A pure
+  function picks milestone, then Evaluate my HMW, then check-in, then
+  starters. Nothing shows while a turn is busy, the student is typing or a
+  decision card is in the transcript. On phones nothing shows while the
+  composer has focus, and the disclaimer hides too. A stage just moved into
+  shows no "no work yet" check-in until the student posts in it. Phone
+  starters start collapsed.
+- **Taps are never lost.** Hiding prompts on focus made the layout jump on
+  blur and swallowed the first tap on Send, then on any transcript control.
+  A capture-phase pointerdown on the conversation now holds the focused
+  layout until the tap lands; afterwards the strip returns only if focus left
+  the field, and a send keeps it hidden while the field keeps focus.
+- **Decision cards** (Pi `t49`). Move and Stay come right after the target
+  and rationale; the criteria sit in a closed "What you're confirming (N)"
+  disclosure. Review Summary shows the newest confirmed decision, with older
+  ones under "Earlier decisions (N)".
+- **Mode descriptions.** One line under the mode switch on desktop says what
+  the selected mode does and whether it moves stages. On phones it is screen
+  reader only, because the per-mode placeholder already says it and a visible
+  line grew the composer from 148 to 220 px and covered the mode labels.
+- **"finishing" marker.** After 1.2 s without new reply text the streaming
+  heading reads "finishing", so the wait for the save reads as progress.
+- **Phone floor.** 44 px entry and dismiss buttons; 12 px helper and section
+  text under 767 px.
+
+Evidence: each change had a failing test first. Frontend unit 242 passed, 2
+skipped; `tsc --noEmit` and ESLint passed. Browser: new
+`mobile_fixes.spec.ts` 9/9 and all eight earlier specs 59/59. The composer
+stack with the keyboard open is 41.5% of a 400 px viewport before a send
+(was 82%) and 47.5% after it, against an accepted 48% limit (the status
+line and padding, no prompts). After a confirmed move it is 38.4% at
+360x740 (was 50.4%). Move and Stay are fully visible at 360x740. Two
+regressions found and fixed on the way: the swallowed first tap and the
+mode description covering the mode switch.
+
+Not changed: the disabled "Use in my project" button measures 2.15:1 in light
+mode; disabled controls are exempt, but it reads faint. Real-device keyboard
+behaviour was emulated by viewport height, not tested on a phone.
+
+Next exact action: test on a real phone (iOS Safari and Android Chrome) for
+keyboard and tap behaviour; then reduce the stage-feedback context.
+
+### Two composer modes (2026-12-10 SGT)
+
+User-approved option A. The open-chat composer offers **Design coaching**
+("Work through your project. The coach may suggest moving on.") and **Lecture
+help** ("Answers from your course materials. Never moves your stages.").
+Improve my design is removed from the composer, from Home (now "Ask a lecture
+question") and from Settings (the Default mode control). Design coaching
+already gives criteria-tied feedback on an attached draft. Frontend only
+(Pi `t48`): chats, drafts and preferences that resolve to Improve open in
+Design coaching; an already-sent Improve receipt still recovers on its
+original route; old Improve messages render unchanged. The backend route and
+the stored `default_mode` field remain for existing data and Streamlit.
+
+Evidence: failing unit tests first (three radios, old description, legacy
+Improve chat and draft opening in Improve). Frontend unit 248 passed, 2
+skipped; `tsc --noEmit` and ESLint passed. Browser (Pi `t47`): 77 passed
+across 15 spec files, including mobile_fixes 9/9, improve_review 6/6 (now on
+Design coaching) and lecture_mode 8/8. Five unrelated failures are stale
+specs: two copy assertions (`ambiguous_save_recovers`, `student_stop_cancels`,
+already recorded as baseline failures), two that create retired canvases
+(`project_export`, `route_load`) and one that expects a removed Documents tab
+(`workspace_journey`). `editor_components.spec.ts` does not load (no imports).
+
+Rollback: revert the six frontend files and their tests. Risk: students who
+used Improve now get stage-aware coaching; any move still needs their
+confirmation.
+
+### Documentation refresh (2026-12-10 SGT)
+
+New docs, linked from a "Use the app" section in the [index](README.md):
+[student guide](guides/STUDENT_GUIDE.md) with six mock-app screenshots in
+`docs/guides/img/` (Pi `t47`), [lecturer guide](guides/LECTURER_GUIDE.md),
+[How reviews work](REVIEWS.md) with one diagram, [API overview](API.md) and
+the [AI agent reference](AI_REFERENCE.md), linked from the root `AGENTS.md`
+and `docs/AGENTS.md`. Updated: the index, `GLOSSARY.md` (two modes; Improve
+recorded as removed), a superseded banner on `specs/IMPROVE_MY_DESIGN.md`,
+and an interface note on `learning/README.md`.
+
+Checks: a link and anchor checker over 15 docs found 0 problems;
+`scripts/export_reader_openapi.py --check` and `docs/learning/build_reference.py`
+ran cleanly; 10 routes named in `API.md` matched `reader.json`. Pi `t49`
+reviewed the five new docs against the code and found 3 wrong claims (a
+locked stage returns 409, not 400; the Improve route is legacy-receipt only;
+the artifact restore path), 5 misleading (mode switching while busy, the
+docked decision card, the conditional Reflection quote, 401 versus 403 for
+lecturer routes, the project brief's five fields), 5 omissions and one
+unverifiable figure. All were corrected; the stage-feedback token figure now
+cites the single live measurement.
+
+Not verified: the lecturer guide has no screenshots, because the mock stack
+cannot seed a staff account; its page contents come from `ui/professor.py`
+and the analytics routes. Docs only; no app code changed.
+
+### Discovery bug fixes: HMW critique scope, saved-reply status, stage check-ins (2026-12-06 SGT)
+
+A Pi `x-test-2` read-only pass found five defects outside the audit's F01-F16
+(report: `/private/tmp/codesign-discovery.md`, probes in
+`/private/tmp/codesign-probe/`). Three are fixed here, each test-first.
+
+- **B01 HMW critique scope** (`backend/learning/hmw.py`). Two triggers made
+  the server discard a valid ADVANCE and save the rationale "The student is
+  discussing the HMW.": a message counted as a critique request whenever
+  "trade-offs" or "feedback" appeared near "problem statement", and any
+  message after a critique request counted as the critique follow-up. A
+  critique request must now be phrased as a request (question, leading
+  command or polite ask), and the follow-up must talk about keeping or
+  revising the draft. New evidence after a critique keeps its own readiness.
+  The composer's optional critique block reads the same predicate, so the
+  prompt and progression gate still agree. Existing critique, decline and
+  mixed-readiness API tests pass unchanged.
+- **B02 saved reply after a dropped stream** (`frontend/src/chatLifecycle.ts`).
+  When a stream failed after the turn was saved, the saved reply appeared and
+  then the status told the student to try again, inviting a duplicate turn.
+  The failure copy now shows only when reconciliation finds neither a saved
+  nor a pending reply.
+- **B04 stage check-ins** (`frontend/src/Conversation.tsx`, by Pi `t48`).
+  Dismissing one stage's check-in hid every later stage's check-in until
+  remount. Dismissal state is now keyed on the per-stage `codesign-checkin:*`
+  key; the storage format is unchanged. `frontend/DESIGN.md` now says the
+  dismissal is per chat and stage.
+
+Evidence: B01 had four failing tests first (two statement cases, the
+follow-up predicate, and a service-level ADVANCE after critique), then passed.
+B02's unit test failed first on the "back in the composer" status. B04's two
+tests failed first on the missing check-in. Full Python mock suite: 3,511
+passed, 8 skipped, excluding `tests/scripts/test_release_rehearsal.py`
+(loopback). Frontend unit 190 passed, 2 skipped; `tsc --noEmit` and ESLint on
+the touched files passed. Playwright (Pi `t47`): new `saved_after_drop.spec.ts`
+3/3 at 1440x900 and 390x844 with a no-save control, no horizontal overflow and
+no console errors; `stream_status_recovery.spec.ts` 2/2;
+`interrupted_stream_recovers.spec.ts` 1/1 after updating its stale request
+matcher to accept the `/coach-turn/status` route. Compile and `git diff
+--check` passed. Also fixed an unused-argument lint error in an existing
+`chatLifecycle.test.tsx` case.
+
+No API, schema or data change, and no paid model call. Each fix reverts
+independently: B01 is `hmw.py` plus its tests, B02 is `chatLifecycle.ts` plus
+its unit and browser specs, and B04 is `Conversation.tsx` plus its test.
+Risk: the B01 request and reply patterns are English wording cues, the same
+kind as the existing patterns. A critique typed as a bare statement with no question or ask ("Some feedback
+on my HMW would help.") no longer opens a critique, and the
+**Evaluate my HMW** button is unaffected. B03 was resolved by removing the
+hint (next entry).
+
+### Writing marker and a more natural coach prompt (2026-12-06 SGT)
+
+The streaming reply's "Coach · unsaved preview" heading is now "Coach" with a
+small breathing "writing" marker (`StreamingReply.tsx`). Its accessible name
+is "Coach writing, not saved yet". The prompt revision is described in
+[natural coaching](PROMPT_ARCHITECTURE.md#natural-coaching-direct-qa-and-hmw-readiness-2026-12-06-sgt):
+a direct silent thinking order and fewer forced compliments in shared
+coaching, answer-first source Q&A with one optional thinking prompt, and a
+Problem Identification rule that a skip or next-stage request never stands in
+for a workable HMW. Reviewed hashes for `shared_coaching.md` and
+`problem_identification.md` are updated.
+
+Evidence: the writing-marker tests failed first on a missing component, then
+passed. Frontend unit 197 passed, 2 skipped; `tsc --noEmit` passed. Focused
+prompt and progression suites passed 142 tests, including the new prompt
+contract tests in `tests/domain/test_coaching_prompt_baseline.py`. Full
+Python mock suite: 3,513 passed, 8 skipped, excluding the loopback release
+rehearsal. Browser QA (Pi `t47`, new `frontend/tests/browser/reply_loading.spec.ts`):
+5/5 at 1440x900 and 390x844 in light and dark, covering the step label, the
+long-wait note, the heading name "Coach writing, not saved yet", one saved
+reply with no preview left behind, no frame without either the streaming or
+saved reply, 0 px content shift at the swap, the plain Summary tab, no
+horizontal overflow and no console errors. The first run caught an extra
+space in the accessible name and the breathing animation dropping the label
+to 2.15:1; the heading now uses `aria-label` and only a decorative dot
+animates. Label, note and marker contrast is 4.89:1 light and 6.74:1 dark.
+`saved_after_drop.spec.ts` and `interrupted_stream_recovers.spec.ts` 4/4.
+
+The capped Gemma replay ran on 2026-12-10: 16 of 16 requests, US$0.018356
+of the US$0.10 cap. The candidate passed 8 of 8 hard checks against the
+control's 7 of 8 (the control wrote the missing HMW outcome into a template
+for a "skip" request) and scored 2.90 against 2.65 on the 1 to 3 rubric, with
+3.2% more input tokens. Details in
+[the replay](PROMPT_ARCHITECTURE.md#gemma-paired-replay-2026-12-10-sgt).
+
+Open UX gap: the sent message stays in the composer and appears in the
+transcript only with the saved reply, so the reply block moves 138 to 176 px
+down at the swap. Showing it in the transcript at send time changes the
+draft-recovery contract and needs its own decision.
+
+No API, schema or data change. Rollback reverts the prompt files, the
+baseline hashes, `RUNTIME_HINT_QA` and the frontend component together.
+
+### Sent message in the transcript and prompt round 2 (2026-12-10 SGT)
+
+A new message now leaves the composer at Send and shows in the transcript as
+"You" with a static "sending" marker until the saved copy replaces it
+(`chatLifecycle.ts`, `Conversation.tsx`). The persisted receipt is the source,
+so the message also shows after a reload during recovery. The receipt is
+cleared only after the saved transcript renders, so the message is never
+missing or shown twice. A stopped send or a check that finds nothing saved
+returns the text and attachments to the composer. Edits and **Evaluate my
+HMW** keep the composer as before.
+
+Evidence: lifecycle tests for clearing at Send and restoring on Stop failed
+first, then passed; the transcript test failed on the missing "You, sending"
+article, then passed. Frontend unit 200 passed, 2 skipped; `tsc --noEmit` and
+ESLint passed. Full Python mock suite 3,513 passed, 8 skipped. Browser QA (Pi
+`t47`, new `frontend/tests/browser/sent_message.spec.ts`, 24/24 at 1440x900
+and 390x844 in light and dark): empty composer at Send, the "You, sending"
+article above the coach placeholder and streamed reply, the student text in
+every sample and never twice, Stop and an unsaved error returning text and an
+uploaded attachment, reload during a held send resolving to one saved message
+with one stream POST, and edits using the inline form. Two defects were found
+and fixed on the way. The saved message's action row made the reply jump 39
+px (desktop) and 51 px (390 px); the sending message now reserves that row,
+and the shift is 0 px. A frame-level check found the streamed reply and the
+saved reply on screen together for one frame in 8 of 8 runs; they now hide
+once a newer saved reply exists, with 0 duplicate states. Contrast: outgoing
+text 7.61:1 light and 6.29:1 dark, "sending" marker 5.28:1 and 5.74:1.
+`reply_loading`, `saved_after_drop` and `interrupted_stream_recovers` 9/9.
+
+Prompt round 2 (openings and non-gate readiness wording) is recorded in
+[round 2](PROMPT_ARCHITECTURE.md#round-2-openings-and-readiness-wording-2026-12-10-sgt):
+32 of 32 capped requests, US$0.037503, hard checks 16 of 16 in both arms,
+restatement openers down from 4 to 1 of 16, rubric mean 2.60 to 2.78. Focused
+prompt and progression suites passed.
+
+Rollback: the sent-message change reverts with `chatLifecycle.ts`,
+`Conversation.tsx`, `styles.css` and their tests; round 2 reverts with the
+two prompt pairs and baseline hashes. Next exact action: live AgentCore
+streaming has not been checked with these changes (browser QA used the mock
+stack, and the replays called Gemma directly); confirm one guarded live turn
+under a separate cap before any release. B05 (duplicated "is Ready." heading)
+remains open in `backend/learning/journey.py::selection_pending_ready_response`.
+
+### Coach reply loading and an open Summary tab (2026-12-06 SGT)
+
+Three changes to what a student sees between Send and the saved reply.
+
+- **No blink after a finished reply** (`frontend/src/chatLifecycle.ts`). Every
+  completed stream used to clear the streamed text, run the read-only recovery
+  check (a 1.2 s settle delay plus a status read), and only then load the
+  saved transcript. The reply vanished and dots returned for over a second.
+  The server sends `done` only after saving, so a completed stream now keeps
+  the reply on screen and loads the transcript straight away. If that load
+  fails it falls back to the read-only check. Failed, cancelled and
+  interrupted streams are unchanged.
+- **Waiting placeholder names the real step** (`ThinkingIndicator.tsx`,
+  `styles.css`). The Coach placeholder showed only dots. It now shows the
+  step the server reported (for example "Looking through your sources") and,
+  after 10 s on one step, "Still working on it. Thoughtful replies can take a
+  little longer." No estimate is shown. Pending-recovery dots stay wordless.
+- **Summary is open from the first turn** (`ThinkingPath.tsx`). The "0 of 3
+  turns to unlock" hint is removed (B03). The tab was never locked.
+
+Evidence: each change had a failing test first (completed stream never loaded
+the transcript within 600 ms; placeholder had no text; the Summary tab read
+"Summary0 of 3 turns to unlock"), then passed. Frontend unit 195 passed,
+2 skipped; `tsc --noEmit` and ESLint on touched files passed. Not run: browser
+QA at 1440 and 390 px in light and dark, because the session sandbox blocked
+the Playwright mock stack (`spawn EPERM`).
+
+No API, schema or data change. Each change reverts independently. Next exact
+action: run the browser loading check (delay `**/stream` by about 6 s, capture
+the placeholder, streamed text and saved swap at both widths and themes, and
+confirm no layout jump and no console errors), then B05 in
+`backend/learning/journey.py::selection_pending_ready_response`.
+
+### Review usability, whole-chat brief, and coaching tone (2026-12-06 SGT)
+
+The whole-chat brief now reads the saved learning-journey stage through the
+same metadata normalization as Review, including the legacy `thinking_stage`
+fallback. It keeps the existing grounded-quote check, cache and retry behavior.
+Tests cover a saved Reflection project with a stage-sensitive fake, an
+earlier-stage revisit, cached reuse, retry after failure and unchanged stage
+progress. The regression asserts the actual request stage because
+`_overlay_review_fields` can retain a brief even when the review stage is wrong.
+
+Review's **Grow next** now links one substantive saved contribution and shows
+the exact skill-specific practice question beside it. **Practice this** inserts
+that question with a verbatim excerpt into the composer without sending.
+Repeated practice replaces only the untouched scaffold and preserves typed text.
+The fallback is a labelled general tip. `Evaluate my HMW` controls and bare
+practice starters are excluded from saved-work selection.
+
+Both shared prompt copies now require friendly, specific acknowledgement, plain
+language and contractions, observation-versus-inference wording with one
+optional concrete check, and no em or en dashes as sentence punctuation. The
+school mobility baseline adds cases for unmeasured signal timing, an issue the
+student has already prioritized, plain HMW critique and ready-to-advance
+behavior.
+
+Evidence: targeted Python 60 passed. Local full JUnit run reported 3,509 tests
+with 10 skipped; the coordinator's broad run passed 3,498 with 9 skipped,
+excluding the independent release rehearsal. Frontend passed 187 with 2 skipped;
+the production build passed. Browser QA at 1440x810 and 390x844 checked the
+saved-work link, exact question, draft preservation and horizontal fit, with
+screenshots under `/private/tmp/co-design-plan-qa`. The coordinator's isolated
+390x844 Chromium check focused the saved work after **Find this message**,
+repeated **Practice this** preserved the editable draft and transcript
+comparison confirmed nothing was sent, with no unexpected console errors.
+
+No schema or data migration, paid model call or deployment. Live Gemma tone and
+quality remain unverified pending a separate approved cap.
+
+### Phase 1 wire correction and evaluation baseline (2026-12-06 SGT)
+
+Fast Chat now assembles its final wire turn from the memory-free seed and
+attaches only the planner-approved memory projection. A budget-evicted
+matching-revision projection remains in durable state; a wrong-revision or
+schema-invalid projection is not promoted back onto the wire or into durable
+state. Planning reserves the shared memory-specific runtime-rule tokens for both
+existing and newly compressed memory without another full compose. Prompt text
+is unchanged. See the [F01 finding](operations/CO_DESIGN_CHATBOT_AUDIT.md#f01--fast-chat-can-restore-memory-the-planner-excluded).
+
+The evaluation groundwork adds a versioned
+[student rubric and frozen holdout manifest](../tests/fixtures/fast_chat_review_manifest.json),
+an offline arm-blinded packet builder in
+[evaluate_fast_chat_regression.py](../scripts/evals/evaluate_fast_chat_regression.py),
+and the [manual review workflow](operations/FAST_CHAT_EVAL_REVIEW.md). Packets
+contain synthetic fixture input and expected context with opaque review ids; the
+private run seed and arm key stay in the sibling key file. Scoring is manual and
+no live baseline/candidate artifact pair exists yet. Known gaps are Guide/Free
+labels, mixed HMW plus readiness, post-critique rationale, images, and the saved
+five-stage journey.
+
+Evidence: F01 reproduced the stale/wrong-revision memory on the wire, then
+passed 76 adapter tests and 218 combined focused tests. F10 passed 57 focused
+evaluation tests. The coordinator's 121 focused adapter, prompt and memory
+checks passed; frontend unit tests passed 179 with 2 skipped. F13 passed 34
+focused status and architecture checks, plus a delayed-save Chromium run with
+one POST, one persist and one generation; edge/OpenAPI and legacy contracts were
+checked. The final broad Python/mock suite passed 3,495 with 9 skipped,
+excluding the independent loopback release rehearsal. The frontend build and
+OpenAPI exporter/client checks passed. Compile and diff checks passed.
+
+F13 adds an authenticated GET status endpoint for saved-turn reconciliation.
+Caddy and the OpenAPI contract expose it, and React keeps the original receipt
+for a bounded status check plus read-only reconciliation while preserving the
+legacy GET. F13 is independently revertible from F01 and F10.
+
+No schema or data migration, spend, or deployment. Rollback: the F01
+adapter/composer/test change, the F10 fixture/runner/topic doc, and the F13
+status/Caddy/OpenAPI/React change are independently reversible. Remaining edge:
+a disconnected turn can stay pending for the finite pre-claim settlement/lease
+window. Next exact phase: current model and classroom admission/restore
+evidence.
+
+### Read-only Co-design Chatbot audit (2026-12-06 SGT)
+
+The [audit and phased plan](operations/CO_DESIGN_CHATBOT_AUDIT.md) cover
+architecture, prompt and context efficiency, memory applicability, classroom
+performance and cost, student experience, reliability, security and evaluation.
+Two Pi `x-test-2` workers reviewed independent areas. A synthetic AgentCore
+adapter probe showed that final assembly can restore memory excluded by the
+planner. A disposable SQLite probe confirmed a pending turn is indistinguishable
+from an absent turn in the saved-reply lookup. No duplicate production reply
+was observed. No application source, schema, data or deployed configuration
+changed, and no paid model calls were made.
+
+The current mock suite passed 3,461 tests with nine skips, excluding the
+independent loopback release rehearsal. A fresh disposable guest browser run
+checked Review at desktop and 390 px. The [audit router](../codesign-chatbot-audit/SKILL.md)
+links the relevant skills to each part of the system. The documentation can be
+reverted independently. The next action after review is the offline wire
+projection regression in `tests/domain/test_agentcore_provider.py`, followed by
+the single projection fix in `AgentCoreCoachProvider._invoke_payload`.
+
+### Flexible coaching replies and mixed HMW requests (2026-12-06 SGT)
+
+Shared coaching now lets the reply take the form of an explanation,
+comparison, or useful question. HMW critique can use prose or bullets, and
+the coach can acknowledge and discuss a student's reason directly. Structured
+provider fields, source grounding, student authorship, and explicit stage
+confirmation retain their contracts.
+
+When a student asks for HMW critique and readiness together, the current-stage
+coaching turn handles both. A recognized move to Concept Generation alongside
+critique is assessed as readiness, including when the student asks in a
+separate clause. A saved pending transition retains its ID, and a new
+recommendation awaits confirmation. Critique alone still leaves a declined
+recommendation closed. See the
+[HMW prompt guide](PROMPT_ARCHITECTURE.md#optional-hmw-evaluation).
+
+Pi `x-test-2` added API tests for mixed requests with a pending decision
+and after a decline, including a named destination. The coordinator used
+the existing readiness patterns for a separate clause. The API checks also
+cover critique-only, standalone readiness, and literal confirmation.
+The focused mock rerun passed 463 tests after correcting the prompt assertion
+and API fixture. Targeted Ruff, compilation, and diff checks passed. There
+is no schema migration, data rewrite, or deployment. Live Gemma quality
+remains open for the mixed requests and flexible reply wording.
+
+### Evidence scope optimization and Guide prompt baseline (2026-12-06 SGT)
+
+| Candidate | Decision | Evidence |
+| --- | --- | --- |
+| Resolve image scope before reading bytes | Keep locally | The loader receives only eligible images in selected order. Text-only turns use one scope pass and no image-loader call. An eligible read failure preserves the missing-evidence behavior. The five-image limit, citation ordering, fallback scope, and confirmation contract stay intact. |
+| Send only the active stage's Guide readiness criterion | Keep as an experiment | 16 valid Gemma replies within the approved US$0.10 cap. Guide input fell 3.1%, but the candidate lost an HMW critique even as it improved Reflection readiness. |
+
+Pi `x-test-2` implemented the image optimization and ran the independent
+Gemma experiment. The coordinator used the existing scope decision directly
+and removed the extra policy pass from successful and text-only turns.
+`backend/coaching/execution.py` and `tests/domain/test_image_load_scope.py`
+carry the runtime change and its regression coverage. A 126-test focused
+suite passed, and 4,096 synthetic inputs produced exactly the same evidence
+scope result as the previous eager image-loading path. The broader Python
+mock suite passed 3,455 tests with nine skips, excluding the separate
+loopback release rehearsal. Compile checks, targeted Ruff, and
+`git diff --check` passed.
+
+See [RAG scope](RAG_ARCHITECTURE.md#first-pass-evidence-scope-one-owner)
+and the [Guide comparison](PROMPT_ARCHITECTURE.md#guide-scope-experiment-2026-12-06-sgt).
+There is no migration or API contract change. The image optimization can be
+reverted independently. Live student latency and object-store savings were not
+measured. The next prompt experiment should exercise plain and combined HMW
+evaluation requests as holdouts and preserve their feedback before adoption.
+
+### Gemma Concept Generation replay (2026-12-06 SGT)
+
+Ran 14 approved synthetic Gemma 4 31B requests using the same seven paired
+cases. All validated, and both prompts matched six expected readiness and
+mode outcomes. The candidate used 3.4% fewer input tokens. It made unsupported
+traffic effects sound certain and both variants withheld readiness on the
+library holdout. Estimated inference was US$0.01120 under the US$0.10 cap.
+See the [comparison](PROMPT_ARCHITECTURE.md#gemma-paired-replay-2026-12-06-sgt).
+The next candidate should separate optional exploration from readiness and
+label untested effects explicitly. Runtime prompts and saved data were
+untouched.
+
+### Concept Generation prompt pilot (2026-12-05 SGT)
+
+Tested a shorter Concept Generation prompt and optional comparison guidance
+in isolation. The [pilot notes](PROMPT_ARCHITECTURE.md#concept-generation-prompt-pilot)
+record the seven paired local model cases. Both Qwen3 8B arms matched four
+expected mode and readiness outcomes. The shorter candidate correctly stayed
+for an undecided comparison and incorrectly stayed after adequate reasoning.
+The static prefix estimate fell by 420 tokens. The focused mock contract suite
+passed 66 tests.
+
+The pilot changed no runtime prompts, browser controls, or saved data. The
+next step is to compare the same cases on Gemma using an approved inference
+cap and revise the optional instructions if they interfere with readiness.
+
+### HMW draft readiness and optional critique (2026-12-05 SGT)
+
+Design coaching now keeps **Evaluate my HMW** available for the saved workable
+draft after **Stay here**. Evaluation preserves unsent work and does not
+reopen a declined move. A subsequently submitted replacement receives its own
+semantic readiness assessment. The old recommendation is withdrawn or
+superseded in the same transaction that saves the assessment. Chat and Review
+use **Move to [stage]**, and Summary leads with a next action and an excerpt
+from the student's saved contribution when available.
+
+The [HMW prompt guide](PROMPT_ARCHITECTURE.md#optional-hmw-evaluation)
+describes the conditional critique section. Routine Problem Identification
+uses a static Fast Chat prefix of 7,543 estimated tokens, down from 7,867.
+Explicit evaluation and its immediate follow-up use about 252 additional
+estimated runtime tokens. Core coaching and confirmation still use one turn.
+
+The reader contract adds an optional field. The store writes an additive
+assistant-message metadata flag and projects legacy recommendations from
+existing rows. No schema migration, data rewrite, or deployment was made.
+Rollback reverts the projection, UI, and turn behavior together. Decisions
+already withdrawn remain historical decisions.
+
+Local verification covers prepared prompt routing, a replacement between
+recommendation and confirmation, keeping a workable draft after decline,
+draft preservation, and the Summary next step. Pi `x-test-2` passed all four
+disposable browser checks at 1440px and 390px and verified populated and empty
+Summary. The React suite passed 175 tests with two skips. Lint, production
+build, and generated reader checks passed.
+The full Python run reported 3,445 passes, ten skips, and three failures.
+The two expectations affected by the new visible wording and replacement
+semantics passed in a 54-test targeted rerun. The release rehearsal passed
+with one skip when rerun with loopback access.
+The revised Gemma replay parsed 12 planned calls offline with an estimated
+maximum reservation of US$0.06626 and invoked no model. Next, with a fresh
+approved inference cap, run the paired Gemma replay and compare groundings,
+student justification, and stage decisions before selecting a release SHA.
+
+### Optional How Might We evaluation prompt (2026-12-05 SGT)
+
+Problem Identification now gives brief, grounded pros and cons when a student
+requests evaluation of a workable HMW. The coach invites the student to
+explain whether they would keep or revise the wording and discusses their
+reasoning in the same chat. Evaluation is optional and stage advancement
+still follows the application's confirmation contract.
+
+Updated both Problem Identification prompt copies, Fast Chat's feedback rule,
+the Guide/Free runtime guidance, the prompt baseline and contract checks, and
+the [prompt architecture guide](PROMPT_ARCHITECTURE.md#optional-hmw-evaluation).
+The guide also records the Sentry prompt-optimizer workflow and synthetic
+evaluation cases for a paired model comparison.
+
+Focused mock validation passed 128 tests, including prompt assembly, streaming,
+source grounding, progression confirmation, and restart. The 50-case Fast Chat
+evaluation dry run loaded without invoking a model. The wider suite completed
+with an outdated prompt assertion that passed after correction and a release
+rehearsal blocked by the sandbox's loopback socket restriction. There is no
+storage or API migration. The changes can be rolled back with the matching
+prompt files, composer rule, and baseline fixture. The paired
+[local Qwen evaluation](PROMPT_ARCHITECTURE.md#local-hmw-evaluation-results)
+missed the evaluation requests. The [Bedrock Gemma replay](PROMPT_ARCHITECTURE.md#bedrock-gemma-hmw-evaluation-results)
+passed validation on all 16 requests. The revised prompt gave pros and cons
+for all four workable HMW requests and preserved all eight stage decisions.
+Gemma still gave an overly broad critique on the vague draft and could ask
+more directly for the student's rationale. Estimated model cost was US$0.01889
+under the approved US$0.10 cap. No deployment or student data changes.
+
+The local follow-up makes the justification question explicit, gives incomplete
+drafts one focused critique, and continues the discussion after a student shares
+their reasoning. The React **Evaluate my HMW** button uses the pending server
+decision and the existing streamed turn. Evaluation preserves the composer draft
+and attachments. The HMW evaluation and its follow-up turns preserve the original
+recommendation while presenting the coach reply without a repeated Ready notice.
+There is no API or data migration. Rollback reverts the prompt, pending-reply
+formatting, and composer changes together.
+
+The [project-wide prompt audit](PROMPT_ARCHITECTURE.md#project-wide-prompt-audit)
+covered the active and compatibility prompt paths. Problem Identification was
+the largest static prefix at 8,157 estimated tokens. Exact duplicate removal
+saved about 0.9% across the five prefixes. A prototype decision-table rewrite
+reduced the first-stage static prefix by about 36%, measured with the local
+estimator. The audit recommends semantic consolidation and context selection as
+separate evaluation candidates. The prototype and the remaining prompt-family
+recommendations have no runtime changes in this phase.
+
+Local checks passed 239 focused Python tests and 175 React tests, with two
+React tests skipped. The full Python run had 3,444 passes and 10 skips, plus
+two failures. The broad follow-up change was narrowed and its regression test
+passed in the focused rerun. The local release rehearsal passed when rerun
+with loopback access, with one optional check skipped. The production reader
+build and compile checks passed. A disposable guest browser check verified the
+button at 1440px and 390px, preserved a typed draft, and confirmed the existing
+transition separately. The latest prompt revision has yet to run on live Gemma.
+
+The prompt audit follow-up consolidated repeated first-stage guidance and
+resolved conflicting completion wording. The estimated first-stage static
+prefix fell from 8,157 to 7,867 tokens. The broader decision-table prototype
+remains outside the active prompt. A focused rerun passed 273 tests covering
+prompt composition, routing, readiness, confirmation and the mock production
+path. A separate rerun passed 69 retrieval, citation and Fast Chat contract
+tests, including the 94-question course retrieval fixture. Student-answer
+scenarios and a no-call budget check are prepared for the paired evaluation.
+Pi's `x-test-2` later completed the disposable student walkthrough and scored
+the recorded older Gemma replies.
+
+Next phase: run a capped Gemma replay of the revised evaluation and follow-up,
+then prepare an isolated, explicitly authorized release SHA and verify the
+production app/runtime tuple using the
+[production release checklist](PRODUCTION_RELEASE_CHECKLIST.md).
+
+### Thinking map edge allowlist and developer-only seed containment (2026-11-28)
+
+The read-only Thinking map read was reachable in the app but absent from both
+Caddy reader allowlists, and the developer-only demo seed was present in the
+generated browser contract (the "dev-only exception"), so the production
+student bundle offered a control the production edge never admits.
+
+Changed behavior: `GET /api/v1/reader/threads/{thread_id}/thinking-map` is in
+the production and local reader allowlist. `POST .../example-chats` is removed
+from `scripts/export_reader_openapi.py` and the regenerated contract/SDK, so it
+is no longer part of the shipped browser surface; the FastAPI route, its
+`APP_ENV=production` refusal and owner guard are unchanged, and neither edge
+allowlist admits it. `ThinkingMapView` no longer renders "Add example chats"
+(or hides the whole map when that write fails); an empty notebook shows
+guidance only. `authoring_accessibility.spec.ts` dropped its Canvas journey,
+which was independently verified stale: the Canvas editor, its routes and the
+"Add to canvas" dialog no longer exist, and both tests failed on
+`getByRole('button', {name: 'Add to canvas'})` before the edit. All surviving
+artifact keyboard/mobile/contrast checks are kept. Also refreshed the stale
+Canvas entries in the FastAPI route inventory (which was red before this
+change) and the `reader_canvases.py` module docstring/dead helper.
+
+Evidence: red first — the edge contract test failed on
+`('Caddyfile', 'POST', .../example-chats)` and `thinking-map`; the new
+`test_development_only_seed_route_stays_out_of_the_browser_contract` failed on
+`APPROVED_OPERATIONS`; `ThinkingMapView.test.tsx` failed with
+`expected <button></button> to be null`; Playwright failed at
+`authoring_accessibility.spec.ts:132` and `:245`. Green after — 40 passed
+(`test_deployment_config.py`, `tests/scripts/test_export_reader_openapi.py`,
+`tests/http/test_thinking_map_route.py`, `test_architecture_contracts.py`),
+`tests/http` 100% pass, `compileall` exit 0, frontend `npm test` 174 passed /
+2 skipped, `npm run build` and `npm run lint` exit 0, exporter `--check` and
+`npm run api:check` exit 0, and `authoring_accessibility.spec.ts` 2 passed.
+Real Caddy (`caddy validate` both files, then `Caddyfile.local` over a
+disposable mock FastAPI): guest start 200, notebook create 200, empty map
+through the edge 200 (previously 404), seed through the edge 404, seed directly
+on loopback FastAPI 201, populated map through the edge 200 with 3 lanes /
+9 notes / 4 links. Generated churn is one removed operation and its schemas
+(no unrelated regeneration).
+
+Compatibility/rollback: no schema, data or persistence change; no student data
+or model call was used. Rollback is reverting the two Caddyfiles, the exporter
+allowlist plus regenerated contract/SDK, `ThinkingMapView.tsx`, `client.ts`, the
+new/updated tests, and the spec rewrite. Risk: local developers now seed with a
+direct HTTP call instead of a UI button (documented in
+[`LOCAL_DEMO_IMPLEMENTATION.md`](LOCAL_DEMO_IMPLEMENTATION.md#api) and
+[`frontend/README.md`](../frontend/README.md#generated-read-contracts)).
+
+Next action: none queued from this note; the Canvas tables/rows remain legacy
+and unreachable, and any removal there needs its own approved migration.
+
 ### Home not-graded notice moved to the pane's top-right (2026-11-28)
 
 The Home "Not graded" reassurance left the greeting row inside the 680 px reading

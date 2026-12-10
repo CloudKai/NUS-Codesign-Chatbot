@@ -4,13 +4,20 @@ Shared educational language for student-led design development.
 
 ## Language
 
-**Improve my design**:
-Feedback on an existing student design. It shares the saved conversation and
-can cite relevant sources. Only Design coaching uses the Thinking Path.
+**Design coaching**:
+The composer mode for working on the student's own project through the five
+Thinking Path stages. The coach may suggest moving on; only the student's
+confirmation changes the stage. An attached draft gets feedback tied to the
+current stage's criteria.
 
 **Lecture help**:
-The former course Q&A mode, retained as a historical reporting category for
-turns originally sent in that mode.
+The composer mode for questions about lectures, readings and course ideas.
+Answers come from course materials with citations and never move the stages.
+
+**Improve my design**:
+A former composer mode for feedback on an existing design, removed on
+2026-12-10. Saved turns keep the `improve_design` intent for reporting, and
+chats that used it open in Design coaching.
 
 **Project coaching**:
 Guidance that helps a student develop and explain their own design reasoning

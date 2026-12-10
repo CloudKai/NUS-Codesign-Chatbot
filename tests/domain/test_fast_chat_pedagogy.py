@@ -11,7 +11,8 @@ from agentcore_runtime.specialists.fast_chat import (
     fast_chat_system_prompt,
     shared_coaching_for_fast_chat,
 )
-from backend.domain import FacioneDimensionScores
+from backend.domain import CoachRequest, FacioneDimensionScores
+from backend.prompts.composer import compose_coach_prompt
 
 _COACHING_IDENTITY = (
     "You are the Coaching specialist in a Socratic design-thinking coach for CDE2300."
@@ -54,6 +55,54 @@ def test_fast_chat_qa_runtime_rules_override_stage_pedagogy() -> None:
     assert "expected_response_mode=qa" in assembled
 
 
+def test_detailed_hmw_critique_is_turn_specific() -> None:
+    """Fast Chat keeps basic pedagogy and adds detailed critique only as needed."""
+    request = CoachRequest(
+        thread_id="hmw-prompt", current_stage="problem_identification",
+        student_message="Older pedestrians struggle to cross near the shops.",
+        interaction_intent="project_coaching", response_detail="short",
+    )
+    marker = "OPTIONAL HMW CRITIQUE FOR THIS TURN"
+
+    def instructions(**updates: object) -> str:
+        return compose_coach_prompt(
+            request.model_copy(update=updates), include_recent_messages=False,
+            context_policy="fast_chat",
+        ).runtime_instructions
+
+    assert marker not in instructions()
+    assert marker in instructions(student_message="Evaluate my HMW.")
+    assert marker in instructions(student_message="Could you critique my problem statement?")
+    combined = instructions(student_message="Evaluate my HMW and tell me if we can move on.")
+    assert marker in combined
+    assert "Give the critique and briefly say whether" in combined
+    assert "Use prose or bullets" in combined
+    assert "If a question would help" in combined
+    named = instructions(
+        student_message="Please critique my HMW: the so-that clause is vague. I am ready to move on to Concept Generation."
+    )
+    assert marker in named
+    assert "Give the critique and briefly say whether" in named
+    separate_sentence = instructions(
+        student_message="Please critique my HMW: the so-that clause is vague. I am ready to move on."
+    )
+    assert "Give the critique and briefly say whether" in separate_sentence
+    assert marker not in instructions(
+        student_message="Can we move on?",
+        history=[{"role": "user", "content": "Evaluate my HMW."}],
+    )
+    assert marker in instructions(
+        student_message="I would keep the market in scope because I can observe there.",
+        history=[{"role": "user", "content": "Evaluate my HMW."}],
+    )
+    assert marker not in instructions(
+        student_message="My revised HMW: How might we improve crossings near the market?",
+        history=[{"role": "user", "content": "Evaluate my HMW."}],
+    )
+    assert marker not in instructions(student_message="Evaluate my HMW.", expected_response_mode="qa")
+    assert marker not in instructions(student_message="Evaluate my HMW.", current_stage="concept_generation")
+
+
 def test_fast_chat_wrapper_does_not_replace_canonical_coaching() -> None:
     assembled = fast_chat_system_prompt("problem_identification", "Guidance mode: Guide.")
     shared_body = _shared_coaching_body()
@@ -72,7 +121,8 @@ def test_fast_chat_prompt_allows_framework_structured_output() -> None:
     normalized = " ".join(text.split())
     assert "Do not call tools." not in text
     assert "Return JSON only" not in text
-    assert "Do not say the contribution is strong, weak, or ready" in text
+    assert "Avoid generic verdicts" in normalized
+    assert "give the specific framing feedback directed by the stage prompt" in normalized
     assert "You are not locked to the Coaching specialist" in normalized
     assembled = specialist_system_prompt(
         {

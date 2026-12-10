@@ -333,6 +333,37 @@ def selection_pending_move_footer(next_stage_id: str) -> str:
     )
 
 
+def _strip_leading_stage_headings(body: str, *stage_ids: str) -> str:
+    """Remove every leading stage or readiness heading the coach body repeats.
+
+    The application adds its own single readiness line, so a model body that
+    opens with one or more stage headings ("**Concept generation**",
+    "**Concept generation is Ready**", a transition heading) would state the
+    stage or readiness twice.
+
+    Args:
+        body: Coach reply text after ``concise_coach_response``.
+        *stage_ids: Stage ids whose headings may lead the body.
+
+    Returns:
+        The body with all leading headings removed; other text is unchanged.
+    """
+    labels = [re.escape(STAGE_BY_ID[stage_id].label) for stage_id in stage_ids]
+    stage = "|".join(labels)
+    heading = re.compile(
+        r"^\*\*(?:"
+        rf"\[(?:{stage})\]\s*->\s*\[(?:{stage})\](?:\s+is)?\s+Ready\.?"
+        rf"|(?:{stage})(?:\s+(?:is\s+Ready\.?|[\u2013\u2014-]\s*Ready))?"
+        r")\*\*\s*",
+        re.IGNORECASE,
+    )
+    previous = None
+    while previous != body:
+        previous = body
+        body = heading.sub("", body, count=1).lstrip()
+    return body
+
+
 def selection_pending_ready_response(
     *,
     from_stage_id: str,
@@ -361,22 +392,11 @@ def selection_pending_ready_response(
         f"**[{current_stage_value.label}] -> "
         f"[{next_stage_value.label}] is Ready.**"
     )
-    legacy_transition_heading = (
-        f"**[{current_stage_value.label}] -> [{next_stage_value.label}] Ready**"
-    )
     footer = selection_pending_move_footer(to_stage_id)
     response_body = concise_coach_response(str(response_text or "").strip())
-    current_heading = f"**{current_stage_value.label}**"
-    next_heading = f"**{next_stage_value.label}**"
-    for heading in (
-        transition_heading,
-        legacy_transition_heading,
-        next_heading,
-        current_heading,
-    ):
-        if response_body.startswith(heading):
-            response_body = response_body[len(heading) :].strip()
-            break
+    # Covers the transition, legacy transition, "is Ready" and plain stage
+    # headings, however many the body stacks.
+    response_body = _strip_leading_stage_headings(response_body, from_stage_id, to_stage_id)
     # Drop explore-question blocks; selection mode points to Progression.
     if "**Questions to explore**" in response_body:
         response_body = response_body.split("**Questions to explore**", 1)[0].strip()
@@ -407,15 +427,11 @@ def advanced_stage_response(
     transition_heading = (
         f"**[{current_stage_value.label}] -> [{next_stage_value.label}] Ready**"
     )
-    current_heading = f"**{current_stage_value.label}**"
     next_heading = f"**{next_stage_value.label}**"
     started_as_destination = response_body.startswith(next_heading) or response_body.startswith(
         transition_heading
     )
-    for heading in (transition_heading, next_heading, current_heading):
-        if response_body.startswith(heading):
-            response_body = response_body[len(heading) :].strip()
-            break
+    response_body = _strip_leading_stage_headings(response_body, current_stage_id, next_stage_id)
     legacy_notice = (
         f"**Thinking Path:** I’ve moved you to {next_stage_value.short_label}."
     )

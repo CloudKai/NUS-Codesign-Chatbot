@@ -64,6 +64,69 @@ def test_brief_summarises_the_whole_active_chat_and_caches_without_changing_lear
         assert after[field] == before[field]
 
 
+def test_brief_uses_saved_journey_stage_and_survives_earlier_revisit(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """Reflection and a later earlier-stage revisit both stamp the real saved stage."""
+    from backend.learning.resume import current_stage_from_metadata
+
+    assert current_stage_from_metadata({'thinking_stage': 'reflection'}) == 'reflection'
+    monkeypatch.setattr(settings, 'public_api_base_url', 'https://testserver')
+    monkeypatch.setattr(settings, 'student_stage_selection', True)
+    root = StudentStore(tmp_path / 'journey-stage.sqlite3')
+    _seed_user(root, 'student', 'student')
+    owner = StudentStore(root.path, identifier='cognito:student')
+    thread = owner.create_thread(name='Reflection project', model_id='mock', support_mode='critical-thinking')
+    for value in BRIEF.values():
+        for quote in value['evidence']:
+            owner.add_message(thread, 'user', quote)
+    owner.update_thread(thread, metadata={'learning_journey': {
+        'current_stage': 'reflection',
+        'completed_stages': ['problem_identification', 'concept_generation', 'design_specification', 'deep_analysis', 'reflection'],
+        'stage_notes': {},
+        'response_detail': 'short',
+    }})
+    calls: list[CoachRequest] = []
+
+    class StageSensitiveModel:
+        """Return Reflection even if the request is stamped with the wrong saved stage."""
+        provider_id = 'scripted-stage'
+
+        def assess(self, request: CoachRequest) -> ProviderAssessmentResult:
+            calls.append(request)
+            return ProviderAssessmentResult(response_text='Project brief.', assessment=EducationalAssessment(
+                current_stage='reflection', project_brief=BRIEF))
+
+    monkeypatch.setattr('backend.owner_context.configured_coach_provider', StageSensitiveModel)
+    oidc = FakeOIDC(root)
+    client = TestClient(create_app(root, oidc_client=oidc), base_url='https://testserver')
+    client.cookies.set(settings.cognito_id_token_cookie_name, oidc.add('student'))
+    path = f'/api/v1/reader/threads/{thread}'
+    origin = {'Origin': 'https://testserver'}
+    before = client.get(path + '/project').json()
+    assert before['current_stage'] == 'reflection'
+    response = client.post(path + '/project/brief', json={}, headers=origin)
+    assert response.status_code == 200
+    assert calls[0].current_stage == 'reflection'
+    after = client.get(path + '/project').json()
+    assert after['current_stage'] == 'reflection'
+    assert after['review']['project_brief']['brief'] == BRIEF
+    for field in ('current_stage', 'stages', 'pending'):
+        assert after[field] == before[field]
+
+    selected = client.post(path + '/project/select-stage', json={'stage_id': 'problem_identification'}, headers=origin)
+    assert selected.status_code == 200
+    assert selected.json()['current_stage'] == 'problem_identification'
+    owner.add_message(thread, 'user', 'I can observe the same crossing again next week.')
+    revisited = client.post(path + '/project/brief', json={}, headers=origin)
+    assert revisited.status_code == 200
+    assert calls[1].current_stage == 'problem_identification'
+    saved = client.get(path + '/project').json()
+    assert saved['current_stage'] == 'problem_identification'
+    assert saved['review']['project_brief']['status'] == 'current'
+    assert saved['review']['project_brief']['brief'] == BRIEF
+
+
 def test_live_adapter_receives_every_message_and_the_grounded_brief_contract(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     """The real adapter must send early context too, rather than its normal recent-message window."""
     from types import SimpleNamespace

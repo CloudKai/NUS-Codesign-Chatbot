@@ -1,5 +1,10 @@
 # Improve my design replaces Lecture help
 
+> **Superseded on 2026-12-10.** The composer now offers Design coaching and
+> Lecture help; Improve my design was removed from the composer, Home and
+> Settings. See [Two composer modes](../IMPLEMENTATION_STATUS.md#two-composer-modes-2026-12-10-sgt).
+> This spec is kept as the record of the earlier decision.
+
 **Status:** Product direction agreed on 27 November 2026 SGT. Test boundaries
 and ticket breakdown proposed for approval. **Implemented and validated on
 `improvement/architecture-responsiveness` (2026-11-27): backend suite 3443

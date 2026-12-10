@@ -5,11 +5,18 @@ import { ProjectBriefCard } from './ProjectBrief';
 import { CoachText } from './CoachText';
 import { Icon } from './Icon';
 import { downloadProject } from './projectExport';
+import { latestStageWork, workExcerpt } from './stageWork';
 import { isStudentWork, practiceContribution, practiceExercise, practiceQuestion, practiceScaffold, courseTools, skillExplanation, skillLevel, skillSummary, skillTip } from './coachingContent';
 
 const reviewTabs = ['Progression', 'Summary', 'My work'] as const;
 export type ReviewTab = (typeof reviewTabs)[number];
 const tabSlug = (tab: ReviewTab) => tab.toLowerCase().replace(/\s+/g, '-');
+
+/** Short locale date for a saved timestamp; an unreadable value shows no date rather than a wrong one. */
+function shortDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
+}
 
 /** Show saved feedback and the explicit Thinking Path actions for this chat. */
 export function ThinkingPath({ projectMode = true, project, title, disabled, act, startInChat, onClose, status, children, insertScaffold, initialTab, onTabChange, bookmarks, bookmarkError, bookmarksReady, refreshBookmarks, removeStar, jumpToMessage }: {
@@ -29,15 +36,9 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
   const [showTips, setShowTips] = useState(false);
   const current = project.stages.find(stage => stage.id === project.current_stage)!;
   const pending = project.pending;
-  const REVIEW_UNLOCK_TURNS = 3;
-  const totalCoachingTurns = project.stages.reduce(
-    (sum, stage) => sum + stage.student_work.filter(item => isStudentWork(item.text)).length, 0,
-  );
-  const reviewUnlocked = totalCoachingTurns >= REVIEW_UNLOCK_TURNS;
   const destination = project.stages.find(stage => stage.id === pending?.to_stage)?.label ?? 'the next stage';
   const review = project.review;
-  const recentWork = [...current.student_work].reverse().find(item =>
-    isStudentWork(item.text) && !/^evaluate my hmw[.!?]*$/i.test(item.text.trim()));
+  const recentWork = latestStageWork(current);
   const openQuestion = review?.improvements.find(group => group.stage_id === current.id)?.items[0];
   const nextAction = project.hmw_evaluation_available
     ? 'Evaluate your HMW in chat or share which trade-off matters to you and why.'
@@ -49,6 +50,8 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
   const downloadView = generatedBrief && review && generatedBrief.version === review.project_brief?.version
     ? { ...project, review: { ...review, project_brief: generatedBrief } } : project;
   const scores = review?.facione_scores ?? [];
+  // Confirmed decisions are saved history: newest first, never a progress claim.
+  const recaps = [...(project.recaps ?? [])].sort((a, b) => b.confirmed_at.localeCompare(a.confirmed_at));
   const skills = skillSummary(scores);
   const growPractice = skills ? practiceContribution(project) : null;
   async function decide(route: string, body: object) {
@@ -78,11 +81,10 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
           const id = tabSlug(tab);
           const selected = activeTab === tab;
           const pendingDecision = tab === 'Progression' && pending;
-          const showUnlockHint = tab === 'Summary' && !reviewUnlocked;
           return <button key={tab} ref={button => { tabButtons.current[index] = button; }}
             type="button" role="tab" id={`review-tab-${id}`} aria-controls={`review-panel-${id}`}
             aria-selected={selected} tabIndex={selected ? 0 : -1}
-            aria-description={pendingDecision ? 'Stage decision pending' : showUnlockHint ? `${totalCoachingTurns} of ${REVIEW_UNLOCK_TURNS} turns to unlock` : undefined}
+            aria-description={pendingDecision ? 'Stage decision pending' : undefined}
             onClick={event => selectTab(tab, event.currentTarget)}
             onKeyDown={event => {
               if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -93,7 +95,6 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
               if (button) selectTab(reviewTabs[next], button);
             }}>
             {tab}{pendingDecision ? <span className="decision-dot" aria-hidden="true"/> : null}
-            {showUnlockHint ? <small className="review-turn-hint" aria-hidden="true">{totalCoachingTurns} of {REVIEW_UNLOCK_TURNS} turns to unlock</small> : null}
           </button>;
         })}
       </div> : null}
@@ -105,13 +106,18 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
       hidden={activeTab !== 'Progression'} tabIndex={0}>
       {pending ? <section className="review-card recommendation-card" aria-labelledby="recommendation-title">
         <p className="hero-eyebrow">Decision needed</p>
-        <h3 id="recommendation-title" className="hero-title">Ready for {destination}?</h3>
+        <h3 id="recommendation-title" className="hero-title" tabIndex={-1}>Ready for {destination}?</h3>
         <p className="next-text">{pending.rationale}</p>
-        <p className="supporting">You stay in {current.label} until you confirm.</p>
         <div className="stage-actions">
           <button className="primary" disabled={disabled} onClick={() => void decide(`resolve/${encodeURIComponent(pending.id)}`, { accepted: true })}>Move to {destination}</button>
           <button disabled={disabled} onClick={() => void decide(`resolve/${encodeURIComponent(pending.id)}`, { accepted: false })}>Stay here</button>
         </div>
+        {recentWork ? <p className="decision-work"><strong>Your work:</strong> {workExcerpt(recentWork.text)}</p> : null}
+        {current.criteria.length ? <details className="stage-block stage-card-criteria">
+          <summary>What you're confirming ({current.criteria.length})</summary>
+          <ul className="stage-criteria">{current.criteria.map(item => <li key={item}>{item}</li>)}</ul>
+        </details> : null}
+        <p className="supporting">You stay in {current.label} until you confirm.</p>
       </section> : null}
       <section className="review-card" aria-labelledby="path-title">
         <header className="card-head">
@@ -134,7 +140,7 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
               </button>
               <section hidden={!expanded} id={`stage-work-${stage.id}`} className="stage-work" aria-label={`${stage.label} saved work`}>
                 {expanded ? <StageDetail bookmarkCount={bookmarks.filter(item => item.stage_id === stage.id).length} stage={stage} isCurrent={isCurrent} disabled={disabled} onUseTool={text => insertScaffold(text, 'project')} onSeeWork={() => { setActiveTab('My work'); onTabChange('My work'); setWorkFocus(value => ({ id: stage.id, n: (value?.n ?? 0) + 1 })); }}
-                  onSelect={() => void decide('select-stage', { stage_id: stage.id })}/> : null}
+                  onSelect={() => void decide('select-stage', { stage_id: stage.id })} onFindWork={jumpToMessage}/> : null}
               </section>
             </li>;
           })}
@@ -156,6 +162,20 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
         <button type="button" className="card-link" disabled={disabled} onClick={startInChat}>Continue in chat</button>
       </section>
       <ProjectBriefCard project={project} disabled={disabled} onSaved={setGeneratedBrief}/>
+      <section className="review-card recap-card" aria-labelledby="review-recaps-title">
+        <h3 id="review-recaps-title">Decisions you confirmed</h3>
+        {recaps.length ? <>
+          <ol className="recap-list" aria-label="Confirmed stage decisions">
+            <RecapEntry recap={recaps[0]} disabled={disabled} jumpToMessage={jumpToMessage}/>
+          </ol>
+          {recaps.length > 1 ? <details className="review-disclosure recap-earlier">
+            <summary>Earlier decisions ({recaps.length - 1})</summary>
+            <ol className="recap-list" aria-label="Earlier confirmed stage decisions">
+              {recaps.slice(1).map(recap => <RecapEntry key={recap.id} recap={recap} disabled={disabled} jumpToMessage={jumpToMessage}/>)}
+            </ol>
+          </details> : null}
+        </> : <p className="supporting">Confirmed stage decisions will appear here.</p>}
+      </section>
       <section className="review-card summary-feedback-list" aria-labelledby="summary-feedback-title">
         <h3 id="summary-feedback-title">Stage feedback</h3>
         {feedbackStages.map(stage => <StageFeedback key={stage.id} stage={stage} review={review}/>)}
@@ -222,6 +242,20 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
   </section>;
 }
 
+/** One confirmed decision; the newest stays visible and older ones sit behind a disclosure. */
+function RecapEntry({ recap, disabled, jumpToMessage }: {
+  recap: NonNullable<Project['recaps']>[number]; disabled: boolean; jumpToMessage: (id: string) => void;
+}) {
+  const messageId = recap.relevant_work[0]?.message_id;
+  return <li className="recap-entry">
+    <p className="recap-head"><strong>{recap.stage_label}</strong>
+      {shortDate(recap.confirmed_at) ? <time dateTime={recap.confirmed_at}>{shortDate(recap.confirmed_at)}</time> : null}</p>
+    <p className="recap-next">{recap.next_action}</p>
+    {messageId ? <button type="button" className="card-link" disabled={disabled}
+      onClick={() => jumpToMessage(messageId)}>Find this message</button> : null}
+  </li>;
+}
+
 /** Independently disclose saved stage feedback without changing its wording or assessment. */
 function StageFeedback({ stage, review }: { stage: Stage; review: Project['review'] }) {
   const [open, setOpen] = useState(false);
@@ -261,9 +295,10 @@ function StageFeedback({ stage, review }: { stage: Stage; review: Project['revie
 }
 
 /** Compact stage detail: next action, a short coach summary, a link to the saved work, and course tools one tap away. */
-function StageDetail({ stage, bookmarkCount, isCurrent, disabled, onSelect, onUseTool, onSeeWork }: { stage: Stage; bookmarkCount: number; isCurrent: boolean; disabled: boolean; onSelect: () => void; onUseTool: (text: string) => void; onSeeWork: () => void }) {
+function StageDetail({ stage, bookmarkCount, isCurrent, disabled, onSelect, onUseTool, onSeeWork, onFindWork }: { stage: Stage; bookmarkCount: number; isCurrent: boolean; disabled: boolean; onSelect: () => void; onUseTool: (text: string) => void; onSeeWork: () => void; onFindWork: (id: string) => void }) {
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const latestWork = latestStageWork(stage);
   const longSummary = stage.coach_summary.length > 220;
   const actionLabel = stage.completed ? 'Revisit' : 'Continue';
   const showTools = isCurrent || stage.selectable;
@@ -273,6 +308,12 @@ function StageDetail({ stage, bookmarkCount, isCurrent, disabled, onSelect, onUs
     {stage.criteria.length ? <div className="stage-block">
       <h4>What a useful deliverable looks like</h4>
       <ul className="stage-criteria">{stage.criteria.map(item => <li key={item}>{item}</li>)}</ul>
+    </div> : null}
+    {latestWork ? <div className="stage-block stage-latest-work">
+      <h4>Your latest work for this stage</h4>
+      <blockquote className="work-quote">{workExcerpt(latestWork.text)}</blockquote>
+      <button type="button" className="card-link" disabled={disabled}
+        onClick={() => onFindWork(latestWork.message_id)}>Find this message</button>
     </div> : null}
     {!isCurrent && !stage.selectable ? <p className="supporting">Not available yet.</p> : null}
     {!isCurrent && stage.selectable ? <button className="stage-continue" aria-label={`${actionLabel} ${stage.label}`} disabled={disabled} onClick={onSelect}>

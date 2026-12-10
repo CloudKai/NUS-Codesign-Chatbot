@@ -1,5 +1,11 @@
 # Co-design Chatbot: a learning handbook
 
+> **Interface note (2026-12-10).** Students now use the React workspace at `/`;
+> Streamlit remains the lecturer surface and a compatibility path. For how the
+> current app works, start with the [student guide](../guides/STUDENT_GUIDE.md),
+> [lecturer guide](../guides/LECTURER_GUIDE.md), [reviews explainer](../REVIEWS.md)
+> and [API overview](../API.md). This handbook is a dated deep dive.
+
 This handbook explains the project from the student's screen to the model and database, then explores how to redesign it. It is written for learning, code walkthroughs, and interview preparation.
 
 **Evidence baseline:** repository `Bedrock-v3`, commit `85f79cc`, inspected 7 September 2026. This is a source-code explanation, not verification of what AWS is currently serving. Infrastructure settings supplied outside the repository, current AWS quotas, actual model charges, and the live image/runtime version have not been inspected.

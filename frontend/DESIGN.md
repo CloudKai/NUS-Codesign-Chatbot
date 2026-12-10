@@ -93,6 +93,21 @@ real operation, and a numerical completion value only after saving. Motion is
 disabled under the OS reduced-motion preference. Saved feedback disappears
 after 650ms.
 
+While the coach works and no reply text has arrived, the Coach placeholder in
+the transcript shows quiet dots beside the step the server reported (Reading
+your message, Looking through your sources, Preparing your reply, Waiting for
+an available coaching slot). If one step lasts 10 seconds it adds one line,
+"Still working on it. Thoughtful replies can take a little longer." There is
+no time estimate. Streamed text replaces the placeholder under the heading
+"Coach" with a quiet "writing" label and a small breathing accent dot (the text
+itself does not animate, so it keeps full contrast). When no new text has
+arrived for 1.2 s the label reads "finishing", because the coach is completing
+its assessment before the save; new text returns it to "writing". The
+heading's accessible name is "Coach writing, not saved yet" or "Coach
+finishing, not saved yet" because the text is unvalidated until saved. A completed stream
+keeps the reply on screen until the saved transcript replaces it, with no
+read-only check in between; only a failed or interrupted stream uses recovery.
+
 - **Icon actions:** consistent 1.6px SVG strokes; title and accessible name are
   required. Copy, edit, feedback, sources, panel toggles, theme and send use icons.
 - **Navigation:** New Chat opens a standalone conversation. The plus button beside
@@ -107,7 +122,18 @@ after 650ms.
   shared Sources. The sidebar shows its three most recent chats and a
   link to the full list when there are more.
 - **Composer:** one fixed-height, internally scrollable chat field with a two-option
-  segmented mode switch (native radios, arrow keys). A compact 32px outlined circle inside a 44px tap target
+  segmented mode switch (native radios, arrow keys), in this order: Design coaching and
+  Lecture help. Design coaching works through the project and may suggest moving on. Lecture
+  help asks about a lecture, reading or course idea, uses its own saved lecture route and shows
+  no stage starters, check-ins, HMW evaluation or Use in my project; its replies are Q&A. One
+  muted line under the switch, named by the radio group through `aria-describedby`, states what
+  the selected mode does: "Work through your project. The coach may suggest moving on." or
+  "Answers from your course materials. Never moves your stages." That line is desktop-only and
+  sits as its own block under the actions row, never inside the flex row with the radios. Below
+  768px it stays in the DOM as screen-reader text only, because each mode's placeholder already
+  says what it does and the phone composer keeps its one-row height.
+  The group keeps 44px targets and short labels with wrapping under 430px, and two options fit a
+  390px phone composer comfortably. A compact 32px outlined circle inside a 44px tap target
   is centered above coach check-ins and the suggestions area (expanded or collapsed),
   directly above the textbox when those are absent. Float it over the transcript
   with an 8px visible gap to the content below; reserve no blank row. The area
@@ -127,6 +153,16 @@ after 650ms.
   In Design coaching it names the
   current stage. Preserve explicit intent because only project coaching can recommend
   stage progression. The explicit Start in chat action selects Design coaching.
+- **One prompt above the composer:** one rule decides what sits between the transcript and the
+  composer. The milestone banner keeps the area to itself, then the HMW evaluation (the pending
+  decision's own action, so it stays reachable), then one coach check-in, then the stage starters.
+  A busy turn, a draft being typed, or a pending decision card in the transcript clears the
+  check-in and starters, so the card is the only prompt. Phones open the starters collapsed as
+  one row with Show suggestions, and while the composer field has focus every prompt - the HMW
+  chip included - and the composer reassurance step aside for the transcript, returning on blur.
+  A tap inside the composer keeps that focused layout until its click lands, so tapping Send is
+  never lost to a reflow. A stage entered by a confirmed move shows no no-work check-in until the
+  student has shared something in it.
 - **Home:** shown when no chat is open and from the Home navigation item. Greets the
   student, offers one Continue card for the most recent chat and up to three recent rows.
   The persistent "Not graded" reassurance sits at the top-right of the Home pane, above
@@ -137,42 +173,68 @@ after 650ms.
   stage decision replaces the next-action text with "Ready for {stage}?" and Move on / Stay
   here, which use the in-chat resolve endpoint and lock rules.
   With no chats it explains the five stages and offers Start my design project and
-  Ask a lecture question.
+  Ask a lecture question, described as "Get an answer from your course materials."; the
+  lecture action opens a new chat in Lecture help.
 - **Chat header:** the title is a breadcrumb inside a notebook ("Notebook › Chat"; the notebook
   part opens the notebook and truncates first), so there is no separate folder row. One Review
   button replaces the stepper and the old Review button. In Design coaching, when the chat has project work (saved
   student work, a completed stage or a pending recommendation) it shows compact progress such
   as "2/5 · Concept generation" (stage name hidden below 768px). One dot marks a pending stage
-  decision, and the button then opens Progression. Improve my design and chats without project work show plain Review.
+  decision, and the button then opens Progression. Lecture help and chats without project work show plain Review.
   The stage stepper component remains on Home's Continue card only, under the same condition.
 - **Chat mode on open:** a saved chat reopens in the mode of the student's latest turn when
-  saved project data shows it; otherwise Design coaching if the chat has project work, else
-  Lecture help. A saved draft intent wins.
+  saved project data shows it (a Lecture help question reopens in Lecture help); otherwise Design
+  coaching. A saved draft intent wins. Older Improve my design turns, drafts, pending receipts
+  and stored defaults resolve to Design coaching, while a receipt already sent on the improve
+  route keeps that route for recovery and retry; its messages still render normally.
 - **Inline recommendation and milestone:** in Design coaching, a pending recommendation appears after the last
-  message with Move to / Stay here. A milestone banner appears only after a confirmed move
+  message with Move to / Stay here directly after the target and rationale, then the student's saved
+  work as "Your work:" and the current stage's criteria in a native, closed-by-default disclosure
+  whose summary reads "What you're confirming (N)". Keeping the actions first and the criteria closed
+  holds the decision near the top; the 13px sentence-case summary has a 44px target on phones.
+  Stay here carries the same button weight as Move.
+  When Review is docked and open the card instead reads "Your coach suggests moving to X." with one
+  Decide in Review button that opens Progression, so the same pending decision never offers two Move
+  controls; with Review closed, or open as a drawer or modal, the card keeps its own controls.
+  The Review Progression card uses the same action-first order and closed 13px criteria disclosure. A milestone banner appears only after a confirmed move
   that the refreshed project confirms, or when all stages are observed complete.
 - **Coach check-ins:** one deterministic card above the composer chosen from saved data
   (returning after 24 hours, no work in stage, last review item, skill to grow). No model
-  call, never saved as a message, dismissal kept per chat for the tab session.
+  call, never saved as a message, dismissal kept per chat and stage for the tab session,
+  so a stage change shows that stage's card.
 - **Stage starters:** up to three chips for the current stage in Design coaching while the
   composer is empty. All scaffold buttons (chips, Work on this, Build on this, Practice,
   Use in my project, check-in actions) insert editable text through one helper and never send.
+- **HMW evaluation:** the **Evaluate my HMW** button replaces suggestions above the
+  composer in Design coaching once the saved Problem Identification draft is
+  workable. It sends a standalone evaluation request and preserves unsent text
+  and attachments. **Stay here** dismisses the move recommendation while the
+  evaluation button remains available for the saved draft. The button uses
+  the suggestion chip style and keeps a 44px target on phones.
 - **Reasoning starters:** short labeled buttons append editable scaffolds while
   preserving existing text. Mobile shows two starters and expands the rest on request.
-- **Review:** Summary has three levels of detail. **Your project so far** is the
-  primary full-width brief with five short labeled passages: Who and why, Problem,
+- **Review:** Summary starts with **Your next step**, the student's latest
+  relevant contribution, and one saved area to check when available.
+  **Your project so far** is the full-width brief with five short labeled passages: Who and why, Problem,
   Current idea, What matters, Still to explore. Its title has no extra top margin;
   14px top padding, restrained accent labels and thin separators establish hierarchy
   without nested cards or decoration. The compact Summarise chat action uses
   a tinted button beside the title and retains a 44px target and focus tooltip.
-  Unknowns use subdued explicit wording.
+  Unknowns use subdued explicit wording once a brief is saved.
   The brief synthesises the entire active saved chat, not just loaded/recent turns.
   Lecture materials guide the structure; no lecture-connections block is added.
-  **Stage feedback** is one flat accordion group in canonical order. Rows start
+  **Decisions you confirmed** lists saved milestone recaps newest first, each with its stage label,
+  the next action, the confirmed date and Find this message when the saved work is known. The newest
+  decision stays visible; older recaps sit behind a native disclosure reading "Earlier decisions (N)",
+  shown only when N > 0, so the newest decision is not pushed down. Nothing is removed. It is
+  read-only history with no completion, grade or progress wording; before the first confirmed
+  decision it says "Confirmed stage decisions will appear here."
+  **Stage feedback** is one flat accordion group in canonical order, showing
+  the current stage and stages with saved feedback. Rows start
   collapsed and show actual Going well / To work on counts, or No saved feedback
   yet. Outer count phrases use the same green/yellow semantic tones as their
   expanded groups; the separator and unassessed caption remain neutral. Expanding retains independent group toggles and exact saved feedback.
-  No stage progress is duplicated here. **How your idea scores** retains compact
+  No stage progress is duplicated here. **Your critical-thinking skills** retains compact
   strongest/grow-next feedback and Practice; All six skill scores reveals the
   detailed rows and tips on demand. Scores remain feedback, not a grade.
   Missing brief generation has a live loading note; failures have an explicit
@@ -188,8 +250,9 @@ after 650ms.
   Coach Markdown remains safe, without raw HTML or inline images.
 - **Settings:** a centered page uses the Figma groups Profile, Appearance,
   Learning, and Your data. Rows align on desktop and stack at narrow widths.
-  Theme, appearance switches, and default mode use owner-scoped preferences. Per-chat
-  response detail lives in the chat's ⋯ menu, not here.
+  Theme and appearance switches use owner-scoped preferences. There is no default-mode setting:
+  every new chat opens in Design coaching, and a stored default mode is left untouched and simply
+  ignored. Per-chat response detail lives in the chat's ⋯ menu, not here.
 - **Sources and Library:** students manage shared sources in the notebook’s
   Sources tab. Chats can attach files and inspect citations. Upload and Add
   from Library lead the notebook Sources toolbar. Added sources show their
@@ -213,9 +276,12 @@ after 650ms.
   draft, stable edit request keys and read-first failed-save recovery.
 - **Recovery:** preserve actionable errors, pending-write checks, disabled states
   and unsaved streaming labels even when simplifying ordinary status copy.
-  A pending question or edit is wordless progress: bouncing dots only — no note,
-  no buttons. A check that finds nothing saved returns the text to the composer
-  automatically under the safety of that check, so nothing is sent twice and no
+  A pending question or edit is wordless progress: bouncing dots only, no note,
+  no buttons. A new message leaves the composer at Send and shows in the
+  transcript as "You" with a static "sending" marker until the saved copy
+  replaces it; the persisted receipt holds its text and attachments, so a
+  reload shows it again. A check that finds nothing saved, or a stopped send,
+  returns the text and attachments to the composer automatically under the safety of that check, so nothing is sent twice and no
   controls are needed. A check that cannot complete keeps the receipt, keeps the
   dots, and rechecks when the chat reopens. In-progress words are suppressed
   while dots show; terminal outcomes (saved, busy, budget) still announce.
@@ -240,13 +306,15 @@ after 650ms.
   the owner explicitly starred). Bookmarks keep the original saved stage and author;
   only Lecture Help has a mode tag. The five stage groups stay in canonical order,
   with counts and guidance for empty groups. The current group opens first. A
-  populated No stage group follows them and starts collapsed. Stage links in
+  populated No stage group follows them and starts collapsed. An opened Progression stage shows its
+  criteria, then its latest saved work with Find this message, its coach summary and the folded
+  course tools; criteria stay a guide, never ticks or completion. Stage links in
   Progression open that stage's starred messages. Each preview offers Jump to message
   and Remove star; jumps load older history if needed, close Review, focus the exact
   original and highlight it for six seconds. These controls keep 44px phone targets.
   Save failures appear inside My work as well as the Chat status. Feedback remains
   in Summary; My work does not automatically collect transcript or feedback.
-  Improve my design opens directly to My work with one list of starred messages.
+  Lecture help opens directly to My work with one list of starred messages.
   Jump to message returns to the saved reply and its citations. Switching back to
   Design coaching restores the saved stage, any pending decision, and project summary export.
   Do not add frameworks that are not in the notes. The empathy map is included at the owner's

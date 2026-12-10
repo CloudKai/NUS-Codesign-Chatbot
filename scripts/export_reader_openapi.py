@@ -20,6 +20,9 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.routing import APIRoute
 
 ROOT = Path(__file__).resolve().parents[1]
+#: Operations the built React workspace may call. The development-only demo seed
+#: (`POST .../example-chats`) is deliberately absent: it stays a FastAPI route for
+#: local seeding and is never part of the shipped browser contract or edge allowlists.
 APPROVED_OPERATIONS = {
     ("/api/v1/reader/bootstrap", "GET"): "readerBootstrap",
     ("/api/v1/reader/session", "GET"): "readerSession",
@@ -47,6 +50,7 @@ APPROVED_OPERATIONS = {
     ("/api/v1/reader/threads/{thread_id}/project/resolve/{transition_id}", "POST"): "readerProjectResolve",
     ("/api/v1/reader/threads/{thread_id}/project/select-stage", "POST"): "readerProjectSelect",
     ("/api/v1/reader/threads/{thread_id}/project/brief", "POST"): "readerProjectBrief",
+    ("/api/v1/reader/threads/{thread_id}/coach-turn/status", "GET"): "readerCoachTurnStatus",
     ("/api/v1/reader/threads/{thread_id}/deep-review", "GET"): "readerDeepReview",
     ("/api/v1/reader/threads/{thread_id}/deep-review", "POST"): "readerDeepReviewStart",
     ("/api/v1/reader/threads/{thread_id}/deep-review/cancel", "POST"): "readerDeepReviewCancel",
@@ -60,7 +64,6 @@ APPROVED_OPERATIONS = {
     ("/api/v1/reader/threads/{thread_id}/artifacts/{artifact_id}/versions/{revision}", "GET"): "readerArtifactVersion",
     ("/api/v1/reader/threads/{thread_id}/artifacts/{artifact_id}/versions/{revision}/restore", "POST"): "readerArtifactRestore",
     ("/api/v1/reader/threads/{thread_id}/thinking-map", "GET"): "readerThinkingMap",
-    ("/api/v1/reader/threads/{thread_id}/example-chats", "POST"): "readerExampleChats",
 }
 DEFAULT_OUTPUT = ROOT / "frontend" / "openapi" / "reader.json"
 

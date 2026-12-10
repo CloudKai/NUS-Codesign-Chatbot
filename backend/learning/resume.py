@@ -47,6 +47,19 @@ _STAGE_WORK = {
 }
 
 
+def journey_from_metadata(metadata: Mapping[str, Any]) -> dict[str, Any]:
+    """Return one normalized journey with the legacy thinking_stage fallback."""
+    raw_journey = metadata.get('learning_journey')
+    if not isinstance(raw_journey, dict):
+        raw_journey = {'current_stage': metadata.get('thinking_stage')}
+    return normalize_journey(raw_journey)
+
+
+def current_stage_from_metadata(metadata: Mapping[str, Any]) -> str:
+    """Return the saved journey stage with the legacy thinking_stage fallback."""
+    return journey_from_metadata(metadata)['current_stage']
+
+
 def project_resume(
     metadata: Mapping[str, Any], messages: Sequence[Mapping[str, Any]],
 ) -> ProjectResume:
@@ -56,10 +69,7 @@ def project_resume(
     Untagged legacy rows are not guessed into a stage. Lecture help is excluded;
     the complete historical conversation and Review remain available unchanged.
     """
-    raw_journey = metadata.get('learning_journey')
-    if not isinstance(raw_journey, dict):
-        raw_journey = {'current_stage': metadata.get('thinking_stage')}
-    journey = normalize_journey(raw_journey)
+    journey = journey_from_metadata(metadata)
     stages = []
     for stage in THINKING_STAGES:
         label, action = _STAGE_WORK[stage.id]
@@ -94,7 +104,7 @@ def project_resume(
                 elif status == 'rejected':
                     view.decision = 'rejected'
         if view.decision == 'pending':
-            view.next_action = 'Review the saved recommendation, then choose Confirm next stage or Stay here.'
+            view.next_action = 'Review the recommendation and decide whether to move on or stay here.'
         elif view.completed:
             view.next_action = f'Refine your {label.lower()} using new evidence, or return to an unlocked stage.'
         stages.append(view)

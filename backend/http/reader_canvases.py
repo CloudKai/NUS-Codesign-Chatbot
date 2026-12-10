@@ -1,18 +1,16 @@
-"""Typed persistent design canvas routes over the existing owner-scoped notebook anchor."""
+"""Reader routes for the read-only Thinking map and the development-only demo seed."""
 
 from collections.abc import Callable
 from typing import Any
 
-from urllib.parse import quote
-
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import Depends, FastAPI, HTTPException, Request
+from pydantic import BaseModel
 
 from backend.canvas_assist import thinking_map
 from backend.http.reader_workspace import ReaderError
 from backend.owner_context import OwnerServices
 from backend.settings import settings
-from backend.persistence.store.operations.references import ReferenceError, notebook_family_ids
+from backend.persistence.store.operations.references import notebook_family_ids
 
 
 class ReaderThinkingCard(BaseModel):
@@ -93,16 +91,7 @@ def register_reader_canvases(
     app: FastAPI, reader_owner: Callable[[Request], OwnerServices],
     project_view: Callable[[str, OwnerServices], Any],
 ) -> None:
-    """Expose persistent canvas CRUD through the reader's credential and origin guard."""
-
-    def _fail(error: Exception) -> HTTPException:
-        if isinstance(error, CanvasConflictError):
-            return HTTPException(status_code=409, detail='Canvas changed. Reopen it before saving.')
-        if isinstance(error, (CanvasValidationError, ReferenceError)):
-            return HTTPException(status_code=422, detail=str(error))
-        if isinstance(error, LookupError):
-            return HTTPException(status_code=404, detail='Canvas not found')
-        raise error
+    """Expose the Thinking map read and the local demo seed behind the reader guard."""
 
     @app.get('/api/v1/reader/threads/{thread_id}/thinking-map',
              response_model=ReaderThinkingMap, operation_id="readerThinkingMap",

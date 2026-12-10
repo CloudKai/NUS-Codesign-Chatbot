@@ -1127,6 +1127,39 @@
         "title": "ReaderChatSummary",
         "type": "object"
       },
+      "ReaderCoachTurnStatus": {
+        "additionalProperties": false,
+        "description": "Read-only recovery state for one exact browser coach request identity.\n\n``pending`` means a live reservation may still save the turn, ``saved``\nmeans the reply is durable and can be adopted, and ``absent`` means no turn\nwill arrive for this key. Polling never writes or generates, and the saved\nreply itself stays on the legacy saved-turn lookup so this contract does not\nwiden the browser's coaching schema surface.",
+        "properties": {
+          "retry_after_seconds": {
+            "anyOf": [
+              {
+                "maximum": 3600.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After Seconds"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "saved",
+              "absent"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ReaderCoachTurnStatus",
+        "type": "object"
+      },
       "ReaderCreate": {
         "additionalProperties": false,
         "description": "Create a named project notebook or an untitled standalone chat.",
@@ -1249,33 +1282,6 @@
           "detail"
         ],
         "title": "ReaderError",
-        "type": "object"
-      },
-      "ReaderExampleChats": {
-        "description": "Chats seeded for a demo; ids only, so the client can refresh and read them.",
-        "properties": {
-          "created": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Created",
-            "type": "array"
-          },
-          "owner_id": {
-            "title": "Owner Id",
-            "type": "string"
-          },
-          "thread_id": {
-            "title": "Thread Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "owner_id",
-          "thread_id",
-          "created"
-        ],
-        "title": "ReaderExampleChats",
         "type": "object"
       },
       "ReaderFacioneScore": {
@@ -1821,6 +1827,11 @@
           "current_stage": {
             "title": "Current Stage",
             "type": "string"
+          },
+          "hmw_evaluation_available": {
+            "default": false,
+            "title": "Hmw Evaluation Available",
+            "type": "boolean"
           },
           "owner_id": {
             "title": "Owner Id",
@@ -3820,6 +3831,87 @@
         "summary": "Bookmarks"
       }
     },
+    "/api/v1/reader/threads/{thread_id}/coach-turn/status": {
+      "get": {
+        "description": "Report pending, saved or absent for one owned request identity.\n\nThis is the read-only seam a browser uses after a dropped stream. It\nnever reserves a key, promotes a marker, invokes a provider or writes\nhistory, so the original turn keeps its own lease and identity. The\nlegacy ``CoachTurn | None`` lookup remains for prior callers.",
+        "operationId": "readerCoachTurnStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "idempotency_key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Idempotency Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderCoachTurnStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Coach Turn Status"
+      }
+    },
     "/api/v1/reader/threads/{thread_id}/deep-review": {
       "get": {
         "description": "Recover and show the latest Deep Review job for this owned chat.",
@@ -4066,76 +4158,6 @@
           }
         },
         "summary": "Cancel"
-      }
-    },
-    "/api/v1/reader/threads/{thread_id}/example-chats": {
-      "post": {
-        "description": "Seed three clearly-labelled demo chats so an empty notebook can show its map.\n\nDevelopment only: a production deployment refuses, because seeding saved\nwork is a demo affordance, never a product behaviour.",
-        "operationId": "readerExampleChats",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderExampleChats"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Example Chats"
       }
     },
     "/api/v1/reader/threads/{thread_id}/messages/page": {

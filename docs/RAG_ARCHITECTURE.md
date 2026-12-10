@@ -99,13 +99,19 @@ Precedence, in the order the rules run:
 10. Upload retrieval policy (below).
 
 What stays in `execution.py` because it reads state the pure function cannot
-see: authorization, image-byte loading (`image_inputs_for_sources`, passed in
-as `image_bytes_resolved`), `is_locked_course_source` (passed in as
+see: authorization, image-byte loading (`image_inputs_for_sources`),
+`is_locked_course_source` (passed in as
 `is_course_library`), the Laya model call, its cutoffs and course titles, the
 `FAST_CHAT_UPLOAD_RETRIEVAL_ENABLED` read (taken after the model call, as
 before), the snapshot replacements, hydration and its failure handling, the
 `needs_sources` check that depends on hydrated `retrieval_sources`, and every
-`record_field` write. `execution.py` calls the module once. When the module
+`record_field` write. The first scope decision uses authorized metadata.
+Only selected images in `kept_source_ids` reach the byte loader, in their
+original order. Text-only turns and turns with all eligible images present
+reuse that decision. An eligible image read failure reruns the pure policy
+with `image_bytes_resolved=False` for the missing sources before retrieval
+or model input is built, preserving the existing evidence-gap decision.
+When the module
 reports `course_intent_eligible` and its own classifier scores at or above the
 cutoff, it calls the module again with `course_intent_promoted=True`, so the
 promotion lands before the upload rule exactly as before. The module returns
@@ -113,7 +119,8 @@ cues; `execution.py` records `current_stage_status_request`,
 `stage_progression_request` or `workflow_skips_retrieval`, and
 `attachment_retrieval_scoped` before the model call, then
 `local_course_intent_retrieval` and `upload_retrieval_policy` after it, then
-`retrieval_gate_ms`, `retrieval_required` and `mode_policy_intent`. The first
+`retrieval_gate_ms`, `retrieval_required` and `mode_policy_intent`. The gate
+timing includes the scope passes and excludes image byte loading. The first
 four names are not in the perf allow-list, so the accumulator drops them with a
 `turn_perf_rejected_field` warning; the calls and their order are unchanged.
 

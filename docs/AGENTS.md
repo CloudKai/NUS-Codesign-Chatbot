@@ -3,6 +3,9 @@
 Start with the [documentation index](README.md). Keep each instruction in the
 guide that owns it. Use the existing guide and link to it from related pages.
 
+Coding agents: read the [AI agent reference](AI_REFERENCE.md) first for the
+product rules, module map and recipes.
+
 - **Architecture and backend:** Read [the architecture](LOCAL_DEMO_IMPLEMENTATION.md)
   first, then the relevant code map, database, RAG, prompt, or security guide.
 - **AWS deployment and rollback:** Use the [runbook](deploy/AWS_STATELESS_EC2.md)

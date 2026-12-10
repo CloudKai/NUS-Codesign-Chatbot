@@ -72,7 +72,7 @@ from .domain import (
     ProviderCoachOutput,
     StageDecision,
 )
-from .prompts import compose_coach_prompt
+from .prompts import MEMORY_CONTEXT_RUNTIME_RULE, compose_coach_prompt
 from .providers import ProviderUnavailableError
 from .settings import FAST_CHAT_MAX_PROVIDER_INVOCATIONS_PER_TURN, settings
 from .rate_limit import RateLimitExceeded
@@ -1728,6 +1728,11 @@ class AgentCoreCoachProvider:
                 ),
             )
             system_prompt_tokens = estimate_tokens(system_text)
+            # The planner sees a memory-free seed. Reserve the one runtime rule
+            # the composer adds when either existing or newly compressed memory
+            # reaches the wire. Over-reserving a no-memory turn is safe and
+            # avoids a third full composition.
+            system_prompt_tokens += estimate_tokens(MEMORY_CONTEXT_RUNTIME_RULE)
             prompt_text = preliminary.untrusted_turn_text
         plan_started = time.perf_counter()
         try:
@@ -1841,9 +1846,9 @@ class AgentCoreCoachProvider:
                 soft_ceiling,
                 int(plan.verbatim_message_count),
             )
-        planned_request = request
+        planned_request = seed_request
         if plan.compressed_memory is not None:
-            planned_request = request.model_copy(
+            planned_request = seed_request.model_copy(
                 update={
                     "conversation_memory": plan.compressed_memory.model_dump(mode="json")
                 }
@@ -2142,8 +2147,20 @@ class AgentCoreCoachProvider:
         result: ProviderAssessmentResult,
         plan: ModelContextPlan | None,
     ) -> ProviderAssessmentResult:
-        """Attach this invocation's planner memory without changing pedagogy."""
-        memory_payload = request.conversation_memory
+        """Attach only valid durable or planner-approved memory.
+
+        A wire omission is not a memory deletion. When the planner evicts a
+        still-valid projection, keep the original durable payload so the next
+        turn can reuse it. A wrong-revision or schema-invalid payload is not
+        promoted back into durable state.
+        """
+        existing = memory_from_metadata(
+            {"conversation_memory": request.conversation_memory},
+            conversation_revision=int(request.conversation_revision or 0),
+        )
+        memory_payload = (
+            existing.model_dump(mode="json") if existing is not None else None
+        )
         if plan is not None and plan.compressed_memory is not None:
             memory_payload = plan.compressed_memory.model_dump(mode="json")
         return result.model_copy(update={"conversation_memory": memory_payload})

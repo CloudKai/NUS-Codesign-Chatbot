@@ -1,12 +1,12 @@
 /** Read-only lane × stage Thinking map: what each chat saved, and where lanes meet.
  *
  * It is a summary, not an editor: cards mirror saved contributions (bounded per
- * stage), lane colour carries identity, and the only action is opening the map
- * that can be edited. Nothing here writes, gates or interprets stage state.
+ * stage) and lane colour carries identity. Nothing here writes, gates or
+ * interprets stage state, and an empty notebook shows guidance only.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ThinkingMap } from './api';
-import { readThinkingMap, seedExampleChats } from './api/client';
+import { readThinkingMap } from './api/client';
 
 const STAGE_LABELS: Record<string, string> = {
   problem_identification: 'Problem identification',
@@ -29,8 +29,6 @@ export function ThinkingMapView({ threadId, onOpenMap }: {
 }) {
   const [map, setMap] = useState<ThinkingMap | null>(null);
   const [failed, setFailed] = useState(false);
-  const [seeding, setSeeding] = useState(false);
-  const [reload, setReload] = useState(0);
   const controller = useRef(new AbortController());
 
   useEffect(() => {
@@ -41,19 +39,7 @@ export function ThinkingMapView({ threadId, onOpenMap }: {
       .then(value => setMap(Array.isArray(value?.lanes) ? value : null))
       .catch(() => { if (!controller.current.signal.aborted) setFailed(true); });
     return () => controller.current.abort();
-  }, [threadId, reload]);
-
-  async function seed() {
-    setSeeding(true);
-    try {
-      await seedExampleChats(threadId, controller.current.signal);
-      setReload(value => value + 1);
-    } catch {
-      setFailed(true);
-    } finally {
-      setSeeding(false);
-    }
-  }
+  }, [threadId]);
 
   if (failed) return null;
   if (!map || !map.lanes.length) {
@@ -65,9 +51,6 @@ export function ThinkingMapView({ threadId, onOpenMap }: {
             Chats become lanes here once they hold saved stage work.
           </p>
         </div>
-        <button disabled={seeding} onClick={() => void seed()}>
-          {seeding ? 'Adding…' : 'Add example chats'}
-        </button>
       </header>
     </section>;
   }

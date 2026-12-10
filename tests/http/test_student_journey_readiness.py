@@ -252,3 +252,42 @@ def test_blank_messages_are_rejected_before_any_turn_is_saved(tmp_path: Path, mo
     page = client.get(path + "/messages/page").json()
     assert page["total_count"] == 2
     assert page["messages"][-2]["content"] == "What is analogy?"
+
+
+def test_an_attached_draft_alone_does_not_create_a_stage_decision(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    """Coach my draft: an attachment gets criteria-tied feedback and never a move by itself."""
+    import backend.owner_context as owners
+    from backend.domain import CoachRequest, ProviderAssessmentResult, StageDecision
+    from backend.mock_provider import DeterministicCoachProvider
+
+    composed: list[str] = []
+
+    class StayProvider(DeterministicCoachProvider):
+        def __init__(self) -> None:
+            super().__init__(StageDecision.STAY)
+
+        def assess(self, request: CoachRequest) -> ProviderAssessmentResult:
+            from backend.prompts.composer import compose_coach_prompt
+
+            composed.append(compose_coach_prompt(request).runtime_instructions)
+            return super().assess(request)
+
+    monkeypatch.setattr(owners, "configured_coach_provider", StayProvider)
+    root = StudentStore(tmp_path / "draft.sqlite3")
+    client = _guest_client(root, monkeypatch, auto_advance_stages=False)
+    with client:
+        thread = client.post("/api/v1/reader/threads", json={"kind": "chat"}, headers=ORIGIN).json()["notebook"]["id"]
+        path = f"/api/v1/reader/threads/{thread}"
+        attachment = client.post(path + "/attachments", files={
+            "files": ("hmw-draft.txt", b"How might we help older residents cross the market road?", "text/plain"),
+        }, headers=ORIGIN)
+        assert attachment.status_code == 200, attachment.text
+        attached = attachment.json()[0]["id"]
+        turn = _done(client.post(path + "/project/stream", json={
+            "student_message": "Here is my draft. What should I improve?",
+            "idempotency_key": "draft", "attachment_source_ids": [attached],
+        }, headers=ORIGIN))
+        assert turn["pending_transition"] is None
+        assert client.get(path + "/project").json()["pending"] is None
+        assert client.get(path + "/project").json()["current_stage"] == "problem_identification"
+    assert composed and "DRAFT FEEDBACK FOR THIS TURN" in composed[-1]

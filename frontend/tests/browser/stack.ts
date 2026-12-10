@@ -42,7 +42,7 @@ async function waitReady(port: number, timeoutMs = 60_000): Promise<void> {
 function startChild(
   port: number,
   workspaceDir: string,
-  options: { registeredIdentity?: boolean; cancellableTurns?: boolean } = {},
+  options: { registeredIdentity?: boolean; cancellableTurns?: boolean; holdPersistence?: boolean } = {},
 ): ChildProcess {
   if (options.registeredIdentity && options.cancellableTurns) {
     throw new Error('registeredIdentity and cancellableTurns are mutually exclusive stack modes');
@@ -67,6 +67,9 @@ function startChild(
         // Serve the cancellable-turn fixture so a spec can click the real Stop
         // control against a paused mock workflow (see cancellable_stack_app.py).
         ...(options.cancellableTurns ? { PW_STACK_APP: 'cancellable_stack_app' } : {}),
+        // Serve the held-persistence fixture so a dropped stream can be proved
+        // against a save that lands later (see recovery_stack_app.py).
+        ...(options.holdPersistence ? { PW_STACK_APP: 'recovery_stack_app' } : {}),
       },
       stdio: ['ignore', fs.openSync(logFile, 'a'), fs.openSync(logFile, 'a')],
     },
@@ -81,7 +84,7 @@ function startChild(
 export async function startStack(
   dir: string,
   port = 8123,
-  options: { registeredIdentity?: boolean; cancellableTurns?: boolean } = {},
+  options: { registeredIdentity?: boolean; cancellableTurns?: boolean; holdPersistence?: boolean } = {},
 ): Promise<Stack> {
   fs.mkdirSync(dir, { recursive: true });
   let child = startChild(port, dir, options);

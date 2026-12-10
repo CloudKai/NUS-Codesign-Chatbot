@@ -251,11 +251,6 @@ export function WorkspaceTools({ session, thread, disabled, changed, expired, bl
       </section>
       <section className="settings-group">
         <h2>Learning</h2>
-        <SettingsRow label="Default mode for new chats">
-          <Segmented<Preferences['default_mode']> label="Default mode" value={prefs?.default_mode ?? 'improve'} disabled={locked || !prefs}
-            options={[{ value: 'project', label: 'Design coaching' }, { value: 'improve', label: 'Improve my design' }]}
-            change={value => void updatePreferences({ default_mode: value })}/>
-        </SettingsRow>
         <SettingsRow label="Starter prompts" htmlFor="workspace-starters" description="Show suggestions in an empty conversation.">
           <input className="settings-switch" id="workspace-starters" type="checkbox" role="switch" checked={prefs?.starter_prompts ?? true}
             disabled={locked || !prefs} onChange={event => void updatePreferences({ starter_prompts: event.target.checked })}/>

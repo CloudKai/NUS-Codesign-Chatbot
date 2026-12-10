@@ -40,6 +40,7 @@ from .persistence.store.contracts import (
     CoachRequestInProgressError,  # noqa: F401 - re-exported by HTTP and coaching
     CoachRequestLeaseLostError,
     CoachRequestReservation,
+    CoachRequestStatus,
     ConversationRevisionConflictError,
     ConversationRevisionResult,
     PROGRESS_KEYS as _PROGRESS_KEYS,
@@ -89,6 +90,10 @@ if TYPE_CHECKING:
 RESEARCH_WORKFLOW_CONTRACT_KEY = _workflow_contract.WORKFLOW_CONTRACT_KEY
 RESEARCH_WORKFLOW_CONTRACT_VERSION = _workflow_contract.WORKFLOW_CONTRACT_VERSION
 
+#: Extra time after a pending reservation's lease before a status read calls
+#: the request terminal. It keeps a finishing worker from being reported absent
+#: at the exact boundary while still freeing a receipt that nothing owns.
+_PENDING_LEASE_GRACE_SECONDS = 30
 _MESSAGE_PAGE_DEFAULT_LIMIT = 6
 _MESSAGE_PAGE_MAX_LIMIT = 100
 _MESSAGE_PAGE_CURSOR_VERSION = 1
@@ -3559,6 +3564,25 @@ class StudentStore:
             return True
         return expiry <= _utc_now_datetime()
 
+    @staticmethod
+    def _pending_lease_is_stranded(metadata: dict[str, Any]) -> bool:
+        """Return whether an unreserved pending lease can no longer save a turn.
+
+        The lease is derived from the bounded execution budget, so an expired
+        lease plus a small grace means no live worker still owns this request.
+        Reporting the key as absent lets a client free a receipt that would
+        otherwise stay pending forever; a late commit is still recoverable
+        through the ordinary saved-turn lookup.
+        """
+        raw_expiry = str(metadata.get("lease_expires_at") or "")
+        try:
+            expiry = datetime.fromisoformat(raw_expiry)
+        except ValueError:
+            return True
+        if expiry.tzinfo is None:
+            return True
+        return expiry + timedelta(seconds=_PENDING_LEASE_GRACE_SECONDS) <= _utc_now_datetime()
+
     def _recorded_coach_turn(
         self,
         connection: Any,
@@ -3699,6 +3723,94 @@ class StudentStore:
         return self.lookup_completed_coach_request(
             thread_id, idempotency_key=idempotency_key
         )
+
+    def lookup_coach_request_status(
+        self,
+        thread_id: str,
+        *,
+        idempotency_key: str,
+    ) -> CoachRequestStatus:
+        """Return the read-only recovery state for one owned coach request key.
+
+        This is the status seam a client polls after an ambiguous stream: it
+        distinguishes a turn that is still reserved (``pending``) from one that
+        is durable (``saved``) and one that will never arrive (``absent``). It
+        shares the completed lookup's owner, revoked-key, and active-branch
+        rules but performs no reservation, promotion, or history write, so a
+        poll cannot change what the original turn does.
+
+        Args:
+            thread_id: Owned notebook id.
+            idempotency_key: The exact client request identity to inspect.
+
+        Returns:
+            ``CoachRequestStatus`` with the state, the durable turn payload when
+            saved, and the reservation's lease expiry when pending. A key that
+            belongs to another owner, a revoked key, a failed reservation and an
+            unknown key all report ``absent`` rather than raising.
+
+        Raises:
+            ValueError: Never for normal input; malformed storage rows are
+                treated as absent so polling cannot fail a student turn.
+        """
+        key = str(idempotency_key or "").strip()
+        if not key:
+            return CoachRequestStatus("absent")
+        marker_id = self._coach_marker_id(thread_id, key)
+        with self._lock, self._connect() as connection:
+            owned = connection.execute(
+                "SELECT id, settings_text, conversation_revision FROM notebooks "
+                "WHERE id=? AND user_id=?",
+                (thread_id, self.owner_id),
+            ).fetchone()
+            if not owned:
+                return CoachRequestStatus("absent")
+            settings_blob = _load(owned["settings_text"], {})
+            if not isinstance(settings_blob, dict):
+                settings_blob = {}
+            revoked = settings_blob.get("revoked_coach_idempotency_keys") or []
+            if isinstance(revoked, list) and key in {
+                str(item).strip() for item in revoked if str(item).strip()
+            }:
+                return CoachRequestStatus("absent")
+            active_revision = self._notebook_revision_value(owned)
+            row = connection.execute(
+                "SELECT metadata_text FROM messages WHERE id=? AND notebook_id=?",
+                (marker_id, thread_id),
+            ).fetchone()
+            metadata = _load(row["metadata_text"] if row else None, {})
+            marker = (
+                metadata
+                if isinstance(metadata, dict)
+                and metadata.get("_internal_type") == _COACH_IDEMPOTENCY_MARKER
+                else {}
+            )
+            state = str(marker.get("status") or "").strip().lower()
+            if state == "failed":
+                return CoachRequestStatus("absent")
+            recorded = self._recorded_coach_turn(
+                connection,
+                thread_id,
+                key,
+                active_revision=active_revision,
+            )
+            if recorded is not None:
+                # Persistence committed but the marker was not promoted yet.
+                # Report it saved without taking the promotion write, and only
+                # while the row is still on the active conversation branch.
+                return CoachRequestStatus("saved", turn_payload=recorded)
+            if state == "completed":
+                # The durable marker has no active row any more (the message was
+                # revised away); adopting it would resurrect a superseded reply.
+                return CoachRequestStatus("absent")
+            if state == "pending":
+                lease = str(marker.get("lease_expires_at") or "").strip() or None
+                if self._pending_lease_is_stranded(marker):
+                    # No live worker owns an expired reservation, and nothing will
+                    # reclaim it without a retry, so the receipt must be freeable.
+                    return CoachRequestStatus("absent")
+                return CoachRequestStatus("pending", lease_expires_at=lease)
+            return CoachRequestStatus("absent")
 
     def claim_coach_request(
         self,
@@ -3984,6 +4096,7 @@ class StudentStore:
         assistant_message_id: str | None = None,
         generated_title: str | None = None,
         existing_user_message_id: str | None = None,
+        supersede_pending_id: str | None = None,
         idempotency_marker_id: str | None = None,
         idempotency_key: str | None = None,
         idempotency_lease_token: str | None = None,
@@ -4033,6 +4146,9 @@ class StudentStore:
         already complete, this transaction records a coalesced revisit token.
         That token is flushed into one frozen stage-review job only when the
         student subsequently leaves that stage.
+
+        A reassessed replacement draft can withdraw the exact prior pending
+        decision in the same transaction even when no new decision is proposed.
         """
         cleaned_user = user_content.strip()
         cleaned_assistant = assistant_content.strip()
@@ -4294,6 +4410,17 @@ class StudentStore:
                         active_revision,
                         active_revision,
                     ),
+                )
+            elif supersede_pending_id is not None:
+                connection.execute(
+                    f"""
+                    UPDATE messages
+                    SET decision_status='rejected', decision_at=?
+                    WHERE id=? AND notebook_id=? AND decision_status='pending'
+                      AND {self._active_at_revision_sql()}
+                    """,
+                    (assistant_created_at, supersede_pending_id, thread_id,
+                     active_revision, active_revision),
                 )
             connection.execute(
                 """

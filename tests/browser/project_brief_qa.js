@@ -53,10 +53,12 @@ async page => {
   await page.reload();
   await page.getByRole('complementary', { name: 'Your notebooks' }).getByRole('button', { name: newChat.name, exact: true }).click();
   await page.getByRole('heading', { name: newChat.name, exact: true }).waitFor();
+  const design = page.getByRole('radio', { name: 'Design coaching', exact: true });
+  await page.locator('.mode-switch label').filter({ has: design }).click();
   await page.getByRole('button', { name: 'Review', exact: true }).click();
   await page.getByRole('tab', { name: 'Summary', exact: true }).click();
-  await brief.getByText('Your brief will take shape as you discuss your project.', { exact: true }).waitFor();
-  assert(await brief.getByText('Not yet established', { exact: true }).count() === 5, 'An empty chat must not invent any project details');
+  await brief.getByText('Share who you’re designing for and what they need to start your brief.', { exact: true }).waitFor();
+  assert(await brief.locator('.project-brief-fields').count() === 0, 'An empty chat should show how to start a brief');
   await page.screenshot({ path: 'output/playwright/project-brief/empty.png' });
   await review.getByRole('button', { name: 'Close Review', exact: true }).click();
   await page.getByRole('textbox', { name: /Your (lecture question|project contribution)/ }).fill('Hello');
@@ -70,7 +72,7 @@ async page => {
   await page.getByRole('tab', { name: 'Summary', exact: true }).click();
   await brief.getByRole('button', { name: 'Summarise chat', exact: true }).click();
   await brief.getByRole('alert').waitFor();
-  assert(await brief.getByText('Not summarised yet', { exact: true }).count() === 5, 'Failure must not claim missing facts have been assessed');
+  assert(await brief.locator('.project-brief-fields').count() === 0, 'A failed brief should show retry guidance without empty fields');
   await page.getByRole('tab', { name: 'My work', exact: true }).click();
   await page.getByRole('tab', { name: 'Summary', exact: true }).click();
   assert(failed === 1, 'Tab switches must not automatically replay a failed summary');

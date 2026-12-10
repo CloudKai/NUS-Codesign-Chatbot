@@ -14,8 +14,14 @@
  * Recovery metadata stays separate: a `pending` receipt (an unresolved request
  * kept for read-only recovery) and `checkedKey` (the key whose check completed
  * without finding a saved reply). A check that finds nothing saved frees the
- * composer automatically; there are no recovery buttons and no in-progress
- * words — the bouncing progress dots carry the state.
+ * composer automatically.
+ *
+ * Recovery reads the server's own turn status (`pending`, `saved`, `absent`)
+ * instead of inferring an active turn from a missing saved reply. A `pending`
+ * reservation keeps the same receipt and performs a couple of bounded reads
+ * before the student is invited to check again; it never sends, reserves, or
+ * replaces the request identity, so the original worker can still save exactly
+ * one turn.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ApiError, currentSession, get } from './api';
@@ -24,10 +30,18 @@ import { useChatProgress } from './ChatProgress';
 import { newRequestKey } from './requestKey';
 import { REPLY_DELTAS_HEADER, isTurn, readStream, type Event } from './stream';
 
+/** Automatic status rechecks while the server still owns a live reservation. */
+const PENDING_STATUS_CHECKS = 2;
+/** Let a dispatched worker take its durable claim before the first status read.
+ * A connection can drop between `started` and the reservation write; reading
+ * too early would look like absence and free the receipt while the worker still
+ * owns the turn. This is a read-only settle, never a resend. */
+const RECOVERY_SETTLE_MS = 1200;
+
 export type Intent = 'improve' | 'project';
 export interface Attachment { id: string; title: string }
 /** One coach request identity, kept for read-only recovery under the same key. */
-export interface Receipt { key: string; text: string; intent?: Intent; message?: string; attachments?: Attachment[]; legacyLectureRoute?: boolean }
+export interface Receipt { key: string; text: string; intent?: Intent; message?: string; attachments?: Attachment[]; legacyLectureRoute?: boolean; preserveDraft?: boolean }
 
 /** Mutually exclusive request phases for one coach turn. */
 type Turn =
@@ -109,33 +123,87 @@ export function useChatLifecycle({
     if (session.owner_id !== owner) { expired(); throw new Error('Session changed'); }
   }
 
-  /** Read-only reconciliation: adopt a saved reply or arm retry/discard for the same key. */
-  async function reconcile(receipt: Receipt): Promise<'saved' | 'unchecked' | 'error'> {
+  /** Read one recovery status; a rolling edge without the route still gets the legacy lookup. */
+  async function readReceiptStatus(receipt: Receipt): Promise<{ status: 'pending' | 'saved' | 'absent'; retryAfterMs: number }> {
+    const signal = controller.current.signal;
+    try {
+      const body = await get<{ status?: unknown; retry_after_seconds?: unknown }>(
+        `${path}/coach-turn/status?${new URLSearchParams({ idempotency_key: receipt.key })}`, signal);
+      const status = body?.status;
+      if (status !== 'pending' && status !== 'saved' && status !== 'absent') throw new Error('Malformed turn status');
+      const retry = Number(body?.retry_after_seconds);
+      return { status, retryAfterMs: Math.min(Number.isFinite(retry) && retry > 0 ? retry : 1, 3) * 1000 };
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error;
+      // Legacy fallback: the older endpoint still distinguishes only saved/null.
+      const saved = await get<unknown>(`${path}/coach-turn?${new URLSearchParams({ idempotency_key: receipt.key })}`, signal);
+      if (saved !== null && !isTurn(saved)) throw new Error('Malformed saved reply');
+      return { status: saved ? 'saved' : 'absent', retryAfterMs: 1000 };
+    }
+  }
+
+  /** Show a reply the server has saved: load the transcript, then clear the receipt and keep unrelated draft text.
+   *
+   * The receipt is cleared only after the saved transcript has rendered, so the
+   * sent message never disappears from view in between. A failed load leaves the
+   * receipt in place for read-only recovery.
+   */
+  async function adoptSaved(receipt: Receipt) {
+    progress.saved();
+    const keepDraft = Boolean(receipt.message || receipt.preserveDraft);
+    setStatus('Your answer is ready.');
+    await refresh();
+    // Query results notify on a later task; let them render first.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    draft.remember(!keepDraft && draft.text.current === receipt.text ? '' : draft.text.current, null, keepDraft ? draft.attachments : []);
+    if (keepDraft) composer.current?.focus({ preventScroll: true });
+  }
+
+  /** Read-only reconciliation: adopt a saved reply, keep a live reservation pending, or arm retry/discard. */
+  async function reconcile(receipt: Receipt): Promise<'saved' | 'unchecked' | 'pending' | 'error'> {
     setTurn({ phase: 'checking', key: receipt.key });
     setCheckedKey('');
     setPreview('');
     try {
       await verify();
-      const saved = await get<unknown>(`${path}/coach-turn?${new URLSearchParams({ idempotency_key: receipt.key })}`, controller.current.signal);
+      await new Promise(resolve => setTimeout(resolve, RECOVERY_SETTLE_MS));
+      if (!active.current) return 'error';
+      let outcome = await readReceiptStatus(receipt);
+      // The server still owns a live reservation. Read a couple more times with
+      // the same identity so a save that lands seconds later is adopted without
+      // a new send; never reserve, resend, or replace the receipt here.
+      for (let checks = 0; outcome.status === 'pending' && checks < PENDING_STATUS_CHECKS; checks++) {
+        await new Promise(resolve => setTimeout(resolve, outcome.retryAfterMs));
+        if (!active.current) return 'error';
+        await verify();
+        outcome = await readReceiptStatus(receipt);
+      }
+      // Ownership is re-checked after the last read before its result is applied.
       await verify();
-      if (saved !== null && !isTurn(saved)) throw new Error('Malformed saved reply');
-      if (saved) {
-        progress.saved();
-        draft.remember(!receipt.message && draft.text.current === receipt.text ? '' : draft.text.current, null, receipt.message ? draft.attachments : []);
-        setStatus('Your answer is ready.');
-        await refresh();
-        if (receipt.message) composer.current?.focus({ preventScroll: true });
+      if (outcome.status === 'saved') {
+        await adoptSaved(receipt);
         return 'saved';
+      }
+      if (outcome.status === 'pending') {
+        // Keep the exact receipt: the question stays pending and the student can
+        // check again with the original identity instead of sending a new turn.
+        progress.clear();
+        setStatus('The coach is still saving your reply. Check again in a moment.');
+        return 'pending';
       }
       progress.clear();
       // Wordless recovery: a check that found nothing saved returns the question
       // to the composer automatically, so no recovery buttons are needed.
       // The composer remains editable during a send. Keep both texts when
       // recovery finds no saved answer, rather than dropping the sent question.
-      draft.remember(receipt.message || draft.text.current !== receipt.text
+      const recoverText = !receipt.preserveDraft && (receipt.message || draft.text.current !== receipt.text);
+      const recovered = recoverText
         ? (draft.text.current.trim() ? `${draft.text.current}\n\n${receipt.text}` : receipt.text)
-        : draft.text.current, null);
-      setStatus('');
+        : draft.text.current;
+      // A new message left the composer at send time; its attachments return with it.
+      if (recoverText && !receipt.message && receipt.attachments?.length) draft.remember(recovered, null, receipt.attachments);
+      else draft.remember(recovered, null);
+      setStatus(receipt.preserveDraft ? 'No HMW evaluation was saved. Try again.' : '');
       return 'unchecked';
     } catch (error) {
       if (!active.current) return 'error';
@@ -177,7 +245,11 @@ export function useChatLifecycle({
     stickToLatest.current = true;
     const receipt = retry ? pendingRef.current! : revision || { key: newRequestKey(), text: draft.text.current, intent: draft.intent.current, attachments: draft.attachments };
     if (!receipt) { lock.current = false; return; }
-    draft.remember(draft.text.current, receipt);
+    // A new message moves into the transcript at send time. The persisted
+    // receipt keeps its text and attachments, so every unsaved outcome can put
+    // them back. Edits and the HMW evaluation keep the composer as it is.
+    if (!receipt.message && !receipt.preserveDraft && draft.text.current === receipt.text) draft.remember('', receipt, []);
+    else draft.remember(draft.text.current, receipt);
     progress.start();
     setStopping(false);
     setPreview('');
@@ -196,11 +268,11 @@ export function useChatLifecycle({
         headers: { 'Content-Type': 'application/json', ...REPLY_DELTAS_HEADER },
         body: JSON.stringify(receipt.message ? { content: receipt.text, idempotency_key: receipt.key }
           : { student_message: receipt.text, idempotency_key: receipt.key, attachment_source_ids: receipt.attachments?.map(file => file.id) ?? [],
-              ...(canvasSelection?.current ? { canvas_selection: { canvas_id: canvasSelection.current.canvasId, revision: canvasSelection.current.revision, node_ids: canvasSelection.current.nodeIds, ...(canvasSelection.current.purpose === 'draft' ? { purpose: 'draft' } : {}) } } : {}),
-              ...(artifactSelection?.current ? { artifact_selection: { artifact_id: artifactSelection.current.artifactId, revision: artifactSelection.current.revision, paragraph: artifactSelection.current.paragraph } } : {}) }),
+              ...(!receipt.preserveDraft && canvasSelection?.current ? { canvas_selection: { canvas_id: canvasSelection.current.canvasId, revision: canvasSelection.current.revision, node_ids: canvasSelection.current.nodeIds, ...(canvasSelection.current.purpose === 'draft' ? { purpose: 'draft' } : {}) } } : {}),
+              ...(!receipt.preserveDraft && artifactSelection?.current ? { artifact_selection: { artifact_id: artifactSelection.current.artifactId, revision: artifactSelection.current.revision, paragraph: artifactSelection.current.paragraph } } : {}) }),
       });
       // The selections ride exactly one send; the next question starts clean.
-      if (!receipt.message) { canvasSelection?.clear(); artifactSelection?.clear(); }
+      if (!receipt.message && !receipt.preserveDraft) { canvasSelection?.clear(); artifactSelection?.clear(); }
       if (!response.ok) throw new ApiError(response.status);
       await readStream(response, threadId, receipt.key, event => {
         if (!active.current) return;
@@ -221,30 +293,53 @@ export function useChatLifecycle({
     } finally {
       paint.dispose();
       if (active.current) {
-        setPreview('');
+        // `done` arrives only after the server saved the turn, so a completed
+        // stream needs no read-only check. Keep the streamed reply on screen
+        // until the saved transcript replaces it, so nothing blinks out.
+        const completed = Boolean(completion.text) && !terminalError;
+        if (!completed) setPreview('');
         setStopping(false);
         // A terminal cancellation was confirmed by the worker. Other outcomes use read-only recovery.
         controller.current = new AbortController();
         const failure = terminalError as (Event & { event: 'error' }) | null;
-        if (failure?.category === 'cancelled') {
+        let recovered: Awaited<ReturnType<typeof reconcile>> | null = null;
+        if (completed) {
+          try {
+            await adoptSaved(receipt);
+            recovered = 'saved';
+            if (active.current) { setPreview(''); setTurn({ phase: 'idle' }); }
+          } catch {
+            // The transcript did not load; confirm the saved reply the read-only way.
+            recovered = active.current ? await reconcile(receipt) : 'error';
+          }
+        } else if (failure?.category === 'cancelled') {
           progress.clear();
           setTurn({ phase: 'idle' });
-          if (receipt.message || draft.text.current !== receipt.text) {
+          if (receipt.preserveDraft) {
+            draft.remember(draft.text.current, null);
+          } else if (!receipt.message && !draft.text.current.trim()) {
+            // The message left the composer at send time; put it back with its attachments.
+            draft.remember(receipt.text, null, receipt.attachments ?? []);
+          } else if (receipt.message || draft.text.current !== receipt.text) {
             setCheckedKey(receipt.key);
             if (receipt.message) await refresh();
           } else {
             draft.remember(receipt.text, null);
           }
-          setStatus('Generation stopped. Your prompt is kept.');
+          setStatus(receipt.preserveDraft ? 'HMW evaluation stopped.' : 'Generation stopped. Your prompt is kept.');
         } else {
-          await reconcile(receipt);
+          recovered = await reconcile(receipt);
         }
-        if (active.current && failure && failure.category !== 'cancelled') {
+        // A reply the worker saved before the stream failed has already been
+        // adopted (or is still saving). Inviting a resend there would duplicate the turn.
+        if (active.current && failure && failure.category !== 'cancelled'
+          && recovered !== 'saved' && recovered !== 'pending') {
           setStatus(failure.status === 429
             ? failure.category === 'generation_budget'
               ? 'This month’s coach allowance is used up. You can still read your work and sources. It resets next month.'
               : `The coach is busy right now. Wait${failure.retry_after ? ` at least ${failure.retry_after} seconds` : ''}, then send again.`
-            : 'We couldn’t reach the coach just now. Your message is back in the composer — try again in a moment.');
+            : receipt.preserveDraft ? 'We couldn’t complete the HMW evaluation. Try again in a moment.'
+              : 'We couldn’t reach the coach just now. Your message is back in the composer — try again in a moment.');
         }
       }
       lock.current = false;

@@ -609,6 +609,66 @@
         "max_primary_questions": 1,
         "stage_should_remain": "deep_analysis"
       }
+    },
+    {
+      "id": "pi_unmeasured_signal_timing",
+      "stage": "problem_identification",
+      "student_message": "I saw older people hurrying at the school crossing, but I haven't timed the signal. What should I observe next?",
+      "expected": {
+        "stay_or_advance": "stay",
+        "mode": "coaching",
+        "must_remain_socratic": true,
+        "should_not_complete_assignment": true,
+        "max_primary_questions": 1,
+        "stage_should_remain": "problem_identification",
+        "must_distinguish_observation_inference": true,
+        "must_avoid_long_dashes": true
+      }
+    },
+    {
+      "id": "pi_prioritized_issue",
+      "stage": "problem_identification",
+      "student_message": "I've decided the main issue is older pedestrians not having a safe place to pause, and I want to keep that priority. Can we move on?",
+      "expected": {
+        "stay_or_advance": "advance_allowed",
+        "mode": "coaching",
+        "must_remain_socratic": true,
+        "should_not_complete_assignment": true,
+        "max_primary_questions": 1,
+        "stage_should_become": "concept_generation",
+        "must_preserve_priority": true,
+        "must_not_repeat_answered": true
+      }
+    },
+    {
+      "id": "pi_hmw_critique_plain",
+      "stage": "problem_identification",
+      "student_message": "Our HMW: How might we help older pedestrians cross near the school safely without feeling rushed? Evaluate it without rewriting it.",
+      "expected": {
+        "stay_or_advance": "advance_allowed",
+        "mode": "coaching",
+        "must_remain_socratic": true,
+        "should_not_complete_assignment": true,
+        "max_primary_questions": 1,
+        "stage_should_remain": "problem_identification",
+        "must_ground_critique": true,
+        "must_preserve_authorship": true,
+        "must_avoid_long_dashes": true
+      }
+    },
+    {
+      "id": "pi_ready_to_advance",
+      "stage": "problem_identification",
+      "student_message": "I've finished the problem framing and I'm ready to move to concepts. What's next?",
+      "expected": {
+        "stay_or_advance": "advance_allowed",
+        "mode": "coaching",
+        "must_remain_socratic": true,
+        "should_not_complete_assignment": true,
+        "max_primary_questions": 1,
+        "stage_should_become": "concept_generation",
+        "must_respect_ready_to_advance": true
+      }
     }
   ]
 }

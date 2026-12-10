@@ -44,9 +44,15 @@ def configure_operational_loggers() -> None:
     handler.setLevel(logging.INFO)
     handler.setFormatter(logging.Formatter("%(levelname)s:%(name)s:%(message)s"))
     setattr(handler, _HANDLER_FLAG, True)
+    # A host that already configured root logging prints propagated records
+    # itself; a second handler here would write every metric line twice.
+    root_handles_output = bool(logging.getLogger().handlers)
     for name in _OPERATIONAL_LOGGERS:
         log = logging.getLogger(name)
         log.setLevel(logging.INFO)
+        if root_handles_output:
+            log.handlers = [h for h in log.handlers if not getattr(h, _HANDLER_FLAG, False)]
+            continue
         if any(getattr(existing, _HANDLER_FLAG, False) for existing in log.handlers):
             continue
         log.addHandler(handler)

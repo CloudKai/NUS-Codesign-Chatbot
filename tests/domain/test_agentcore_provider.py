@@ -515,17 +515,124 @@ def test_agentcore_compression_keeps_early_decision_out_of_recent_messages():
         client=client,
         planner=planner,
     )
-    provider.assess(_request(history=history, conversation_revision=1))
+    result = provider.assess(_request(history=history, conversation_revision=1))
     payload = _decoded_payload(_specialist_call(client))
     prior = payload["messages"][:-1]
     assert 1 <= len(prior) <= 4
     current_text = _current_turn_text(payload)
     assert "EARLY_DECISION" in current_text
     assert "<conversation_memory>" in current_text
+    assert "Derived conversation_memory" in payload["trusted_instructions"]
     assert "supplied separately as message history" in current_text
     for item in prior:
         assert "EARLY_DECISION" not in item["content"][0]["text"]
     assert current_text.count(_STUDENT_MESSAGE) == 1
+    assert result.conversation_memory is not None
+    assert "EARLY_DECISION" in json.dumps(result.conversation_memory)
+
+
+def _memory(marker: str, *, revision: int = 0) -> ConversationMemory:
+    """Return a small valid memory payload carrying a test marker."""
+    return ConversationMemory(
+        conversation_revision=revision,
+        problem_definition=f"{marker} first-year students struggle to choose a topic.",
+        quoted_student_statements=[f"{marker} student quote"],
+    )
+
+
+def _oversized_memory(marker: str, *, revision: int = 0) -> ConversationMemory:
+    """Return a valid memory projection large enough to exceed the default budget."""
+    fill = f"{marker} " + ("memory context " * 80)
+    return ConversationMemory(
+        conversation_revision=revision,
+        problem_definition=fill,
+        project_context=fill,
+        stakeholders=[fill, fill],
+        important_user_needs=[fill, fill],
+        concepts_considered=[fill, fill],
+        rejected_alternatives=[fill, fill],
+        key_decisions=[fill, fill],
+        requirements=[fill, fill],
+        constraints=[fill, fill],
+        evidence_findings=[fill, fill],
+        important_source_backed_claims=[fill, fill],
+        assumptions=[fill, fill],
+        unresolved_questions=[fill, fill],
+        risks=[fill, fill],
+        ethical_considerations=[fill, fill],
+        changes_in_reasoning=[fill, fill],
+        current_working_conclusion=fill,
+        quoted_student_statements=[fill],
+    )
+
+
+def test_agentcore_valid_memory_stays_on_wire_and_persists():
+    """A valid revision keeps both the memory payload and its runtime rule."""
+    marker = "VALID_MEMORY_SENTINEL"
+    memory = _memory(marker)
+    client = FakeAgentCoreRuntime(payload=_output())
+    provider = _provider(client)
+    request = _request(
+        conversation_memory=memory.model_dump(mode="json"),
+        conversation_revision=0,
+    )
+    payload, plan = provider._invoke_payload(request, "fast_chat")
+    current_text = _current_turn_text(payload)
+    assert plan.compressed_memory is not None
+    assert marker in current_text
+    assert "Derived conversation_memory" in payload["trusted_instructions"]
+    result = provider.assess(request)
+    assert result.conversation_memory == memory.model_dump(mode="json")
+
+
+def test_agentcore_missing_memory_is_not_invented_on_wire_or_persisted():
+    """A memory-free request stays memory-free at the wire and result boundary."""
+    client = FakeAgentCoreRuntime(payload=_output())
+    provider = _provider(client)
+    request = _request()
+    payload, plan = provider._invoke_payload(request, "fast_chat")
+    assert plan.compressed_memory is None
+    assert "VALID_MEMORY_SENTINEL" not in _current_turn_text(payload)
+    assert "Derived conversation_memory" not in payload["trusted_instructions"]
+    result = provider.assess(request)
+    assert result.conversation_memory is None
+
+
+def test_agentcore_default_planner_eviction_omits_memory_but_keeps_durable_memory():
+    """A budget-evicted valid projection is off the wire but not deleted."""
+    marker = "EVICTED_MEMORY_SENTINEL"
+    memory = _oversized_memory(marker)
+    client = FakeAgentCoreRuntime(payload=_output())
+    provider = _provider(client)
+    request = _request(
+        conversation_memory=memory.model_dump(mode="json"),
+        conversation_revision=0,
+    )
+    payload, plan = provider._invoke_payload(request, "fast_chat")
+    assert plan.compressed_memory is None
+    current_text = _current_turn_text(payload)
+    assert marker not in current_text
+    assert "Derived conversation_memory" not in payload["trusted_instructions"]
+    result = provider.assess(request)
+    assert result.conversation_memory == memory.model_dump(mode="json")
+
+
+def test_agentcore_wrong_revision_memory_is_not_on_wire_or_persisted():
+    """A stale projection is never reinserted or promoted back to durable state."""
+    marker = "STALE_MEMORY_SENTINEL"
+    memory = _memory(marker, revision=0)
+    client = FakeAgentCoreRuntime(payload=_output())
+    provider = _provider(client)
+    request = _request(
+        conversation_memory=memory.model_dump(mode="json"),
+        conversation_revision=1,
+    )
+    payload, plan = provider._invoke_payload(request, "fast_chat")
+    assert plan.compressed_memory is None
+    assert marker not in _current_turn_text(payload)
+    assert "Derived conversation_memory" not in payload["trusted_instructions"]
+    result = provider.assess(request)
+    assert result.conversation_memory is None
 
 
 def test_agentcore_latest_turn_omits_instruction_shaped_persisted_memory():

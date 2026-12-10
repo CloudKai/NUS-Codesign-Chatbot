@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from .composer import (
     EMPTY_RETRIEVED_COURSE_CONTEXT,
+    MEMORY_CONTEXT_RUNTIME_RULE,
     PreparedCoachPrompt,
     PromptComposer,
     PromptContext,
@@ -25,6 +26,7 @@ from .loader import (
 
 __all__ = [
     "EMPTY_RETRIEVED_COURSE_CONTEXT",
+    "MEMORY_CONTEXT_RUNTIME_RULE",
     "PreparedCoachPrompt",
     "PromptComposer",
     "PromptContext",

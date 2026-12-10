@@ -8,7 +8,7 @@ import logging
 import re
 import time
 import uuid
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping
 
@@ -81,7 +81,14 @@ from backend.domain import (
     StageDecision,
 )
 from backend.learning_service import LearningProgressService
-from backend.learning.hmw import hmw_scaffold_available
+from backend.learning.hmw import (
+    HMW_SCAFFOLD_STAGE_ID,
+    hmw_evaluation_discussion,
+    hmw_scaffold_available,
+    is_hmw_draft_submission,
+    is_hmw_evaluation_request,
+)
+from backend.learning.journey import selection_pending_move_footer
 from backend.models import DEFAULT_CHAT_MODEL_ID, get_model, validate_reasoning
 from backend.prompts.composer import COACH_PROMPT_VERSION
 from backend.research.models import ResearchEvidenceSpan, ResearchObservationCreate
@@ -468,6 +475,48 @@ def _coach_turn_from_payload(payload: dict[str, Any] | None) -> CoachTurn | None
         return None
 
 
+@dataclass(frozen=True)
+class CoachRecoveryStatus:
+    """Read-only recovery state for one client coach request identity.
+
+    Attributes:
+        status: ``"pending"`` while a live reservation may still save the
+            turn, ``"saved"`` once a turn is durable, ``"absent"`` when no turn
+            will arrive for this key.
+        turn: The validated durable turn, or ``None`` unless status is saved.
+        retry_after_seconds: Bounded seconds until the pending reservation's
+            lease expires, so a client can end automatic polling without
+            treating an unanswered turn as lost. ``None`` unless pending.
+    """
+
+    status: str
+    turn: CoachTurn | None = None
+    retry_after_seconds: int | None = None
+
+
+def _lease_retry_after_seconds(raw_expiry: str | None) -> int:
+    """Return bounded seconds until a reservation lease expires.
+
+    An unreadable or already-expired lease reports one second: the client
+    stops automatic polling, and the receipt stays available for an explicit
+    recheck under the same identity.
+
+    Args:
+        raw_expiry: ISO-8601 lease expiry recorded on the reservation marker.
+
+    Returns:
+        Whole seconds in the range 1 to 3600.
+    """
+    try:
+        expiry = datetime.fromisoformat(str(raw_expiry or ""))
+    except ValueError:
+        return 1
+    if expiry.tzinfo is None:
+        return 1
+    remaining = (expiry - datetime.now(timezone.utc)).total_seconds()
+    return max(1, min(3600, int(remaining) + (1 if remaining % 1 else 0)))
+
+
 def _project_context_from_metadata(metadata: dict[str, Any]) -> str:
     """Build a short server-side project context from notebook assignment fields."""
     assignment = metadata.get("assignment")
@@ -829,6 +878,37 @@ class CoachApplicationService:
                 thread_id, idempotency_key=idempotency_key
             )
         )
+
+    def request_status(self, thread_id: str, idempotency_key: str) -> CoachRecoveryStatus:
+        """Read the recovery state for one exact request key without generating.
+
+        A broken stream leaves the browser unable to tell an active turn from
+        an absent one. This seam delegates to the store's read-only status
+        lookup, so a poll never reserves, promotes, completes or writes
+        anything: the original turn keeps its own lease and identity.
+
+        Args:
+            thread_id: Owned notebook id.
+            idempotency_key: The exact client request identity to inspect.
+
+        Returns:
+            ``CoachRecoveryStatus`` for pending, saved, or terminal absence.
+            Keys owned by another user report absence rather than raising.
+        """
+        record = self._store.lookup_coach_request_status(
+            thread_id, idempotency_key=idempotency_key
+        )
+        if record.state == "saved":
+            turn = _coach_turn_from_payload(record.turn_payload)
+            if turn is not None:
+                return CoachRecoveryStatus("saved", turn=turn)
+            return CoachRecoveryStatus("absent")
+        if record.state == "pending":
+            return CoachRecoveryStatus(
+                "pending",
+                retry_after_seconds=_lease_retry_after_seconds(record.lease_expires_at),
+            )
+        return CoachRecoveryStatus("absent")
 
     def graph_summary(self, thread_id: str) -> GraphSummary:
         """Return a bounded runtime summary, recovering saved output after restart."""
@@ -2024,6 +2104,13 @@ class CoachApplicationService:
         )
         if owned_review:
             prepared_request = self._server_owned_deep_review_request(prepared_request)
+        progression_requested = is_stage_progression_request(prepared_request.student_message)
+        hmw_critique_requested = (
+            not owned_review
+            and prepared_request.interaction_intent not in {"lecture_help", "improve_design"}
+            and prepared_request.current_stage == HMW_SCAFFOLD_STAGE_ID
+            and is_hmw_evaluation_request(prepared_request.student_message)
+        )
         should_generate_title = str(snapshot.thread.get("name") or "") in {
             "",
             "Untitled notebook",
@@ -2099,7 +2186,8 @@ class CoachApplicationService:
             turn = _current_stage_status_turn(prepared_request)
         elif (
             existing_pending is not None
-            and is_stage_progression_request(prepared_request.student_message)
+            and progression_requested
+            and not hmw_critique_requested
         ):
             # A repeated move-on request needs no second model assessment.
             # Ordinary coaching and Q&A continue below so readiness never
@@ -2188,25 +2276,66 @@ class CoachApplicationService:
                     "readiness_candidate": False,
                 }),
             })
+        hmw_coaching = (
+            not owned_review
+            and not pending_ready_reminder
+            and not stage_status_request
+            and manual_stage_target is None
+            and prepared_request.interaction_intent not in {"lecture_help", "improve_design"}
+            and prepared_request.current_stage == HMW_SCAFFOLD_STAGE_ID
+            and str(turn.assessment.response_mode or "").strip().lower() == "coaching"
+        )
+        assessed_hmw_draft = (
+            hmw_coaching
+            and progression_effect != "none"
+            and is_hmw_draft_submission(prepared_request.student_message)
+        )
+        discussing_hmw = (
+            hmw_coaching
+            and not assessed_hmw_draft
+            and (
+                hmw_critique_requested
+                or (not progression_requested and hmw_evaluation_discussion(
+                    prepared_request.student_message, prepared_request.history
+                ))
+            )
+        )
+        if (
+            discussing_hmw
+            and not progression_requested
+            and existing_pending is None
+            and turn.pending_transition is not None
+        ):
+            # A critique-only turn must not undo a student's earlier Stay here.
+            turn = turn.model_copy(update={
+                "pending_transition": None,
+                "assessment": turn.assessment.model_copy(update={
+                    "recommendation": StageDecision.STAY,
+                    "recommendation_rationale": "The student is discussing the HMW.",
+                }),
+            })
         if (
             existing_pending is not None
             and not pending_ready_reminder
+            and not assessed_hmw_draft
             and manual_stage_target is None
             and stage_status_request is False
             and str(turn.assessment.response_mode or "").strip().lower()
             == "coaching"
         ):
-            # A pending recommendation does not disable current-stage coaching. Keep the original pending row, prevent a second
-            # transition, and preserve the new Coach response as optional
-            # refinement beneath the Ready notice.
+            # Keep the original decision. The composer action starts a discussion
+            # whose replies can use the existing decision controls without a repeat notice.
+            response_text = turn.response_text
+            if not discussing_hmw:
+                response_text = selection_pending_ready_response(
+                    from_stage_id=str(existing_pending["from_stage"]),
+                    to_stage_id=str(existing_pending["to_stage"]),
+                    response_text=response_text,
+                    stay_guidance=_selection_stay_guidance(turn.assessment),
+                )
             turn = turn.model_copy(
                 update={
-                    "response_text": selection_pending_ready_response(
-                        from_stage_id=str(existing_pending["from_stage"]),
-                        to_stage_id=str(existing_pending["to_stage"]),
-                        response_text=turn.response_text,
-                        stay_guidance=_selection_stay_guidance(turn.assessment),
-                    ),
+                    "response_text": response_text,
                     "assessment": turn.assessment.model_copy(
                         update={
                             "recommendation": StageDecision.STAY,
@@ -2220,7 +2349,7 @@ class CoachApplicationService:
                 }
             )
         if (
-            is_stage_progression_request(prepared_request.student_message)
+            progression_requested
             and turn.pending_transition is not None
             and not runtime_settings.student_stage_selection
         ):
@@ -2314,7 +2443,7 @@ class CoachApplicationService:
             and not runtime_settings.student_stage_selection
             and self._progress is not None
             and turn.pending_transition is not None
-            and not is_stage_progression_request(prepared_request.student_message)
+            and not progression_requested
         ):
             pending = turn.pending_transition
             questions = turn.assessment.guidance_questions or list(
@@ -2353,15 +2482,17 @@ class CoachApplicationService:
         ):
             # Keep the saved recommendation visible until confirmation.
             pending = turn.pending_transition
+            if hmw_critique_requested:
+                response_text = f"{turn.response_text.rstrip()}\n\n{selection_pending_move_footer(pending.to_stage)}"
+            else:
+                response_text = selection_pending_ready_response(
+                    from_stage_id=pending.from_stage,
+                    to_stage_id=pending.to_stage,
+                    response_text=turn.response_text,
+                    stay_guidance=_selection_stay_guidance(turn.assessment),
+                )
             turn = turn.model_copy(
-                update={
-                    "response_text": selection_pending_ready_response(
-                        from_stage_id=pending.from_stage,
-                        to_stage_id=pending.to_stage,
-                        response_text=turn.response_text,
-                        stay_guidance=_selection_stay_guidance(turn.assessment),
-                    ),
-                }
+                update={"response_text": response_text},
             )
         validated_completion_stage: str | None = None
         if (
@@ -2432,6 +2563,8 @@ class CoachApplicationService:
             assistant_message_id=transition_id,
             assistant_metadata={
                 "interaction_intent": prepared_request.interaction_intent,
+                **({"hmw_draft_workable": turn.assessment.recommendation is StageDecision.ADVANCE}
+                   if assessed_hmw_draft else {}),
                 **({
                     "thinking_stage": (auto_advance.to_stage if auto_advance is not None
                                        else manual_stage_target or prepared_request.current_stage),
@@ -2522,6 +2655,9 @@ class CoachApplicationService:
             ),
             generated_title=generated_title,
             existing_user_message_id=prepared_request.revise_user_message_id,
+            supersede_pending_id=(
+                str(existing_pending["id"]) if assessed_hmw_draft and existing_pending else None
+            ),
             idempotency_marker_id=idempotency_marker_id,
             idempotency_key=prepared_request.idempotency_key,
             idempotency_lease_token=idempotency_lease_token,
@@ -3135,16 +3271,6 @@ class CoachApplicationService:
             raise ValueError(
                 "Select at most 5 image sources for one coaching turn"
             )
-        image_inputs = [
-            CoachImageInput.model_validate(item)
-            for item in image_inputs_for_sources(selected_image_sources)
-        ]
-        resolved_image_ids = {str(item.source_id) for item in image_inputs}
-        unresolved_image_ids = {
-            str(source.get("id") or "")
-            for source in selected_image_sources
-            if str(source.get("id") or "") not in resolved_image_ids
-        }
         selected_model = get_model(
             str(metadata.get("selected_model") or request.model_id or DEFAULT_CHAT_MODEL_ID)
         )
@@ -3159,12 +3285,7 @@ class CoachApplicationService:
         conversation_summary = "" if improving else " ".join(
             str(metadata.get("learning_summary") or "").split()
         ).strip()
-        gate_started = time.perf_counter()
-        # The first-pass scope and mode rules live in
-        # ``backend/coaching/evidence_scope.py`` (pure; also used by the
-        # offline gate eval). This method builds its inputs from the
-        # authoritative snapshot, applies the result to the snapshot, records
-        # telemetry, and owns the one model call between the two decisions.
+        scope_started = time.perf_counter()
         attachment_id_set = set(attachment_ids)
         scope_inputs = ScopeInputs(
             message=request.student_message,
@@ -3177,8 +3298,6 @@ class CoachApplicationService:
                     is_attachment=str(source.get("id") or "") in attachment_id_set,
                     is_course_library=is_locked_course_source(source),
                     is_image=_is_image_source(source),
-                    image_bytes_resolved=str(source.get("id") or "")
-                    not in unresolved_image_ids,
                 )
                 for source in selected_sources
             ),
@@ -3186,11 +3305,36 @@ class CoachApplicationService:
             interaction_intent=request.interaction_intent,
             force_retrieval=force_retrieval,
             frozen_history=frozen_history_revision is not None,
-            upload_retrieval_enabled=bool(
-                runtime_settings.fast_chat_upload_retrieval_enabled
-            ),
+            upload_retrieval_enabled=bool(runtime_settings.fast_chat_upload_retrieval_enabled),
         )
+        # First decide from authorized metadata. A byte-read failure can change
+        # the evidence-gap and retrieval decisions, but cannot change which
+        # images the stage and attachment rules already excluded.
         scope = decide_first_pass_scope(scope_inputs)
+        initial_scope_ms = elapsed_ms(scope_started)
+        kept_source_ids = set(scope.kept_source_ids)
+        images_to_load = [
+            source for source in selected_image_sources
+            if str(source.get("id") or "") in kept_source_ids
+        ]
+        image_inputs = [
+            CoachImageInput.model_validate(item)
+            for item in (image_inputs_for_sources(images_to_load) if images_to_load else ())
+        ]
+        gate_started = time.perf_counter()
+        missing_image_ids = {
+            str(source.get("id") or "") for source in images_to_load
+        } - {str(item.source_id) for item in image_inputs}
+        if missing_image_ids:
+            scope_inputs = replace(
+                scope_inputs,
+                sources=tuple(
+                    replace(source, image_bytes_resolved=False)
+                    if source.source_id in missing_image_ids else source
+                    for source in scope_inputs.sources
+                ),
+            )
+            scope = decide_first_pass_scope(scope_inputs)
         for cue in FIRST_PASS_TELEMETRY_CUES:
             if cue in scope.cues:
                 record_field(cue, True)
@@ -3281,7 +3425,7 @@ class CoachApplicationService:
         evidence_scoped = scope.evidence_scoped
         attachment_only_question = scope.attachment_only
         upload_policy_only = scope.upload_policy_only
-        record_field("retrieval_gate_ms", elapsed_ms(gate_started))
+        record_field("retrieval_gate_ms", initial_scope_ms + elapsed_ms(gate_started))
         record_field("retrieval_required", bool(needs_retrieval))
         record_field("mode_policy_intent", mode_policy.intent)
         retrieved_chunks: list[RetrievalChunkReference] = []

@@ -713,3 +713,32 @@ def test_runtime_model_fields_are_on_the_privacy_allow_list() -> None:
     assert "request_id" in SAFE_PERF_FIELDS
     assert "submit_notebook_lookup_ms" in SAFE_PERF_FIELDS
     assert "history_source_join_ms" in SAFE_PERF_FIELDS
+
+
+def test_operational_events_print_once_when_the_root_logger_has_a_handler(capsys) -> None:
+    """A host that configures root logging must not see each metric line twice."""
+    import logging
+    import sys
+
+    from backend import operational_metrics
+
+    root = logging.getLogger()
+    added = logging.StreamHandler(sys.stderr)
+    added.setFormatter(logging.Formatter("ROOT %(message)s"))
+    previous_level = root.level
+    names = list(operational_metrics._OPERATIONAL_LOGGERS)
+    saved = {name: list(logging.getLogger(name).handlers) for name in names}
+    for name in names:
+        logging.getLogger(name).handlers = []
+    root.addHandler(added)
+    root.setLevel(logging.INFO)
+    try:
+        operational_metrics.configure_operational_loggers()
+        logging.getLogger(names[0]).info('{"event":"probe_once"}')
+        err = capsys.readouterr().err
+        assert err.count("probe_once") == 1
+    finally:
+        root.removeHandler(added)
+        root.setLevel(previous_level)
+        for name in names:
+            logging.getLogger(name).handlers = saved[name]

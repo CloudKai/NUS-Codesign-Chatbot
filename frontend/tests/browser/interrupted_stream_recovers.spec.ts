@@ -73,7 +73,8 @@ test('interrupted stream recovers once under the original request key', async ({
   // Observe the read-only recovery call without changing it.
   let recoveredKey = '';
   page.on('request', (request) => {
-    if (request.url().includes('/coach-turn?')) {
+    // The status seam (`/coach-turn/status?`) comes first; older edges use the legacy lookup.
+    if (/\/coach-turn(?:\/status)?\?/.test(request.url())) {
       recoveredKey = new URL(request.url()).searchParams.get('idempotency_key') ?? '';
     }
   });

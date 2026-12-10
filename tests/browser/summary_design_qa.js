@@ -58,7 +58,7 @@ async page => {
       await page.getByRole('tab', { name: 'Summary', exact: true }).click();
       await page.getByRole('dialog', { name: 'Review', exact: true }).evaluate(el => el.scrollTo({ top: 0 }));
       await page.screenshot({ path: `output/playwright/project-brief/summary-overview-${appearance}-${width}.png` });
-      const skills = page.getByRole('region', { name: 'How your idea scores', exact: true });
+      const skills = page.getByRole('region', { name: 'Your critical-thinking skills', exact: true });
       await skills.getByRole('button', { name: 'Practice this', exact: true }).scrollIntoViewIfNeeded();
       const detail = skills.locator('details');
       assert(!await detail.evaluate(el => el.open), 'Scores start condensed');

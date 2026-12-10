@@ -2,7 +2,7 @@ http://127.0.0.1:8080 {
 	bind 127.0.0.1
 	@reader {
 		method GET
-		path_regexp reader ^/api/v1/reader/(bootstrap|session|preferences|threads|threads/[^/]+/(settings|transcript\.txt|messages/page|coach-turn|project(/export)?|deep-review|bookmarks|uploads|workspace|sources(/[^/]+(/content)?)?|messages/[^/]+/citations/[^/]+/content|artifacts(/[^/]+(/versions(/[^/]+)?|/export)?)?|canvases(/[^/]+(/versions(/[^/]+)?|/export)?)?))$
+		path_regexp reader ^/api/v1/reader/(bootstrap|session|preferences|threads|threads/[^/]+/(settings|transcript\.txt|messages/page|coach-turn(/status)?|project(/export)?|deep-review|bookmarks|thinking-map|uploads|workspace|sources(/[^/]+(/content)?)?|messages/[^/]+/citations/[^/]+/content|artifacts(/[^/]+(/versions(/[^/]+)?|/export)?)?|canvases(/[^/]+(/versions(/[^/]+)?|/export)?)?))$
 	}
 	handle @reader {
 		reverse_proxy 127.0.0.1:8000

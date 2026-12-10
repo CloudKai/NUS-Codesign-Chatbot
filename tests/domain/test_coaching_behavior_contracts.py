@@ -84,3 +84,20 @@ def test_progress_over_interrogation_regression_cases_are_explicit() -> None:
             else "stage_should_remain"
         )
         assert case_expected[stage_key] == next_stage
+
+def test_school_mobility_tone_and_uncertainty_cases_are_explicit() -> None:
+    """The prompt baseline names the student states the new tone rules must handle."""
+    import json
+
+    payload = json.loads(_CASES.read_text(encoding="utf-8"))
+    cases = {item["id"]: item for item in payload["cases"]}
+    expected = {
+        "pi_unmeasured_signal_timing": ("must_distinguish_observation_inference", "must_avoid_long_dashes"),
+        "pi_prioritized_issue": ("must_preserve_priority", "must_not_repeat_answered"),
+        "pi_hmw_critique_plain": ("must_ground_critique", "must_preserve_authorship"),
+        "pi_ready_to_advance": ("must_respect_ready_to_advance",),
+    }
+    for case_id, fields in expected.items():
+        assert case_id in cases
+        for field in fields:
+            assert cases[case_id]["expected"][field] is True

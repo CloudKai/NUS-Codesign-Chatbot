@@ -60,6 +60,10 @@ class GenerationUsage(BaseModel):
     cache_write_tokens: int | None = Field(default=None, ge=0, le=10**15)
     model_calls: int | None = Field(default=None, ge=0, le=10**15)
     sdk_retries: int | None = Field(default=None, ge=0, le=10**15)
+    # Set only when a billed call ended before the provider reported usage
+    # (for example a stopped stream). Never priced as metered tokens.
+    estimated_input_tokens: int | None = Field(default=None, ge=0, le=10**15)
+    estimated_output_tokens: int | None = Field(default=None, ge=0, le=10**15)
 
 
 @dataclass

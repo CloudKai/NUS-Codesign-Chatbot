@@ -44,7 +44,7 @@ function recordNoticeVisit(owner: string): number {
 export function HomeView({ owner, name, entries, summaries, locked, openChat, startChat,
   openArtifact }: {
   owner: string; name: string; entries: Notebook[]; summaries: Record<string, ChatSummary>; locked: boolean;
-  openChat: (id: string) => void; startChat: (intent: 'project' | 'improve') => void;
+  openChat: (id: string) => void; startChat: (intent: 'project' | 'improve' | 'lecture') => void;
   expired?: () => void;
   openArtifact?: (folderId: string, artifactId: string) => void;
 }) {
@@ -184,9 +184,9 @@ export function HomeView({ owner, name, entries, summaries, locked, openChat, st
         <p className="supporting">The coach suggests when to move on. You decide.</p>
         <div className="empty-workspace-actions">
           <button className="primary" disabled={locked} onClick={() => startChat('project')}>Start my design project</button>
-          <button aria-describedby="home-improve-description" disabled={locked} onClick={() => startChat('improve')}>Improve my design</button>
+          <button aria-describedby="home-lecture-description" disabled={locked} onClick={() => startChat('lecture')}>Ask a lecture question</button>
         </div>
-        <p id="home-improve-description" className="supporting">Get feedback on a design you already have.</p>
+        <p id="home-lecture-description" className="supporting">Get an answer from your course materials.</p>
       </section>
     </>}
     </div>

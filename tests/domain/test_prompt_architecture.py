@@ -942,3 +942,59 @@ def test_improve_prompt_exposes_selected_artifact_as_untrusted_context(context_p
     assert prompt.untrusted_turn_text.count("</artifact_context>") == 1
     assert "Older pedestrians rush" not in prompt.trusted_instructions
     assert "<artifact_context>\nOlder pedestrians rush" in prompt.composed_text
+
+
+_DRAFT_NOTE = (
+    "Current-turn private attachments (1): concept-draft.pdf. These files were "
+    "uploaded with this student message."
+)
+
+
+def _draft_rules(**overrides: object) -> str:
+    """Return the trusted runtime rules for one turn with optional overrides."""
+    fields: dict[str, object] = {
+        "current_stage": "concept_generation",
+        "student_message": "Here is my concept draft. What should I improve?",
+        "attachment_note": _DRAFT_NOTE,
+        **overrides,
+    }
+    context = PromptContext(**fields)
+    return PromptComposer().compose(context).runtime_instructions
+
+
+def test_attached_draft_in_design_coaching_ties_feedback_to_stage_criteria() -> None:
+    """Coach my draft: feedback names the current stage's criteria, not a grade."""
+    rules = _draft_rules()
+    assert "DRAFT FEEDBACK" in rules
+    assert "Describes at least two distinct concepts." in rules
+    assert "Compares the concepts instead of choosing one too early." in rules
+    assert "An attached draft alone is not evidence of stage readiness" in rules
+    assert "never a grade" in rules
+
+
+def test_draft_feedback_rule_is_absent_without_an_attachment() -> None:
+    rules = _draft_rules(attachment_note="")
+    assert "DRAFT FEEDBACK" not in rules
+
+
+@pytest.mark.parametrize("overrides", [
+    {"expected_response_mode": "qa"},
+    {"interaction_intent": "lecture_help"},
+    {"interaction_intent": "improve_design"},
+])
+def test_draft_feedback_rule_stays_out_of_qa_lecture_help_and_improve(overrides: dict) -> None:
+    rules = _draft_rules(**overrides)
+    assert "DRAFT FEEDBACK" not in rules
+
+
+def test_an_hmw_inside_an_attached_draft_is_confirmed_in_chat_before_it_counts() -> None:
+    """In Problem Identification an uploaded HMW gets feedback, then the student states it in chat."""
+    rules = _draft_rules(current_stage="problem_identification")
+    assert "An HMW that appears only inside an attached file is not yet the student's working HMW" in rules
+    assert "ask the student to state the HMW they want to use in chat, in their own words" in rules
+    assert "recommendation=stay" in rules
+
+
+def test_the_uploaded_hmw_rule_is_specific_to_problem_identification() -> None:
+    rules = _draft_rules()
+    assert "not yet the student's working HMW" not in rules

@@ -418,9 +418,14 @@ def test_guide_semantic_recommendation_keeps_stage_until_confirmation(tmp_path):
         },
     )
     assert third.status_code == 200
-    assert third.json()["pending_transition"] is None
-    pending = client.get(f"/api/v1/threads/{thread_id}/phase-transitions/pending").json()
-    assert pending["id"] == second.json()["pending_transition"]["id"]
+    transition_path = f"/api/v1/threads/{thread_id}/phase-transitions"
+    original_id = second.json()["pending_transition"]["id"]
+    replacement_id = third.json()["pending_transition"]["id"]
+    assert replacement_id != original_id
+    assert client.get(f"{transition_path}/pending").json()["id"] == replacement_id
+    assert store.get_thread(thread_id)["metadata"]["thinking_stage"] == "problem_identification"
+    assert client.post(f"{transition_path}/{original_id}/resolve", json={"accepted": True}).status_code == 404
+    assert client.post(f"{transition_path}/{replacement_id}/resolve", json={"accepted": True}).status_code == 200
 
 
 def test_free_guidance_unlocks_next_after_usable_idea_without_moving_stage(tmp_path):

@@ -134,6 +134,28 @@ class CoachRequestReservation:
     turn_payload: dict[str, Any] | None = None
 
 
+@dataclass(frozen=True)
+class CoachRequestStatus:
+    """Read-only recovery state for one owned coach request key.
+
+    Polling this value never reserves, promotes, or writes anything, so a
+    status read cannot change what the original turn will do.
+
+    Attributes:
+        state: ``"pending"`` while a live reservation may still save the turn,
+            ``"saved"`` once a turn is durable, ``"absent"`` when no turn will
+            arrive for this key (never claimed, failed, or revoked).
+        turn_payload: The durable turn payload; None unless state is saved.
+        lease_expires_at: ISO-8601 expiry of the pending reservation, when the
+            marker recorded one. Advisory only; the client uses it to stop
+            automatic polling, not to decide ownership.
+    """
+
+    state: str
+    turn_payload: dict[str, Any] | None = None
+    lease_expires_at: str | None = None
+
+
 def utc_now() -> str:
     """Return an ISO-8601 UTC timestamp string."""
     return datetime.now(timezone.utc).isoformat()

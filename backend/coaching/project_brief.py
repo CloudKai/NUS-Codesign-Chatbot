@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from backend.domain import CoachRequest, ProjectBrief, ProjectBriefResult, ProviderAssessmentResult
 from backend.generation_admission import GenerationAdmission
+from backend.learning.resume import current_stage_from_metadata
 from backend.providers import ProviderUnavailableError
 from backend.rate_limit import get_coach_rate_limiter
 from backend.usage import usage_operation, assessed
@@ -109,7 +110,8 @@ class ProjectBriefService:
             if thread is None:
                 raise ValueError('Chat not found')
             request = CoachRequest(
-                thread_id=thread_id, current_stage=str(thread.get('current_stage') or 'problem_identification'),
+                thread_id=thread_id,
+                current_stage=current_stage_from_metadata(thread.get('metadata') or {}),
                 specialist='review', response_detail='long', history=messages,
                 student_message=PROJECT_BRIEF_TASK,
                 student_id=self._store.owner_id,

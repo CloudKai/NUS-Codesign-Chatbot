@@ -4,7 +4,7 @@ import {
   readerArtifact, readerArtifactCreate, readerArtifactDelete, readerArtifactDuplicate,
   readerArtifactUpdate, readerArtifacts, readerArtifactVersion, readerArtifactVersions,
   readerArtifactRestore,
-  readerBookmarks, readerBootstrap, readerExampleChats, readerThinkingMap,
+  readerBookmarks, readerBootstrap, readerThinkingMap,
   readerDeepReview, readerDeepReviewCancel, readerDeepReviewStart,
   readerMessages, readerNotebookSettings, readerNotebooks,
   readerNotebookSettingsUpdate, readerPreferences, readerPreferencesUpdate, readerProject,
@@ -251,13 +251,6 @@ export async function readThinkingMap(thread: string, signal: AbortSignal): Prom
   const response = await readerThinkingMap({ client: browserClient, signal,
     path: { thread_id: thread } });
   return confirmed(response) as ThinkingMap;
-}
-
-/** Seed the three labelled demo chats that let an empty notebook show its map. */
-export async function seedExampleChats(thread: string, signal: AbortSignal): Promise<string[]> {
-  const response = await readerExampleChats({ client: browserClient, signal,
-    path: { thread_id: thread } });
-  return (confirmed(response) as { created: string[] }).created;
 }
 
 /** Read one owner-fenced project projection with its Thinking Path navigation. */

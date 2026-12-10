@@ -720,6 +720,28 @@ export type ReaderChatSummary = {
 };
 
 /**
+ * ReaderCoachTurnStatus
+ *
+ * Read-only recovery state for one exact browser coach request identity.
+ *
+ * ``pending`` means a live reservation may still save the turn, ``saved``
+ * means the reply is durable and can be adopted, and ``absent`` means no turn
+ * will arrive for this key. Polling never writes or generates, and the saved
+ * reply itself stays on the legacy saved-turn lookup so this contract does not
+ * widen the browser's coaching schema surface.
+ */
+export type ReaderCoachTurnStatus = {
+    /**
+     * Retry After Seconds
+     */
+    retry_after_seconds?: number | null;
+    /**
+     * Status
+     */
+    status: 'pending' | 'saved' | 'absent';
+};
+
+/**
  * ReaderCreate
  *
  * Create a named project notebook or an untitled standalone chat.
@@ -794,26 +816,6 @@ export type ReaderError = {
      * Detail
      */
     detail: string;
-};
-
-/**
- * ReaderExampleChats
- *
- * Chats seeded for a demo; ids only, so the client can refresh and read them.
- */
-export type ReaderExampleChats = {
-    /**
-     * Created
-     */
-    created: Array<string>;
-    /**
-     * Owner Id
-     */
-    owner_id: string;
-    /**
-     * Thread Id
-     */
-    thread_id: string;
 };
 
 /**
@@ -1141,6 +1143,10 @@ export type ReaderProject = {
      * Current Stage
      */
     current_stage: string;
+    /**
+     * Hmw Evaluation Available
+     */
+    hmw_evaluation_available?: boolean;
     /**
      * Owner Id
      */
@@ -2365,6 +2371,53 @@ export type ReaderBookmarksResponses = {
 
 export type ReaderBookmarksResponse = ReaderBookmarksResponses[keyof ReaderBookmarksResponses];
 
+export type ReaderCoachTurnStatusData = {
+    body?: never;
+    path: {
+        /**
+         * Thread Id
+         */
+        thread_id: string;
+    };
+    query: {
+        /**
+         * Idempotency Key
+         */
+        idempotency_key: string;
+    };
+    url: '/api/v1/reader/threads/{thread_id}/coach-turn/status';
+};
+
+export type ReaderCoachTurnStatusErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ReaderError;
+    /**
+     * Forbidden
+     */
+    403: ReaderError;
+    /**
+     * Not Found
+     */
+    404: ReaderError;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReaderCoachTurnStatusError = ReaderCoachTurnStatusErrors[keyof ReaderCoachTurnStatusErrors];
+
+export type ReaderCoachTurnStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReaderCoachTurnStatus;
+};
+
+export type ReaderCoachTurnStatusResponse = ReaderCoachTurnStatusResponses[keyof ReaderCoachTurnStatusResponses];
+
 export type ReaderDeepReviewData = {
     body?: never;
     path: {
@@ -2502,48 +2555,6 @@ export type ReaderDeepReviewCancelResponses = {
 };
 
 export type ReaderDeepReviewCancelResponse = ReaderDeepReviewCancelResponses[keyof ReaderDeepReviewCancelResponses];
-
-export type ReaderExampleChatsData = {
-    body?: never;
-    path: {
-        /**
-         * Thread Id
-         */
-        thread_id: string;
-    };
-    query?: never;
-    url: '/api/v1/reader/threads/{thread_id}/example-chats';
-};
-
-export type ReaderExampleChatsErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ReaderError;
-    /**
-     * Forbidden
-     */
-    403: ReaderError;
-    /**
-     * Not Found
-     */
-    404: ReaderError;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReaderExampleChatsError = ReaderExampleChatsErrors[keyof ReaderExampleChatsErrors];
-
-export type ReaderExampleChatsResponses = {
-    /**
-     * Successful Response
-     */
-    201: ReaderExampleChats;
-};
-
-export type ReaderExampleChatsResponse = ReaderExampleChatsResponses[keyof ReaderExampleChatsResponses];
 
 export type ReaderMessagesData = {
     body?: never;

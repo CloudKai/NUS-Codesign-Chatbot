@@ -6,6 +6,7 @@ personalized how-questions, and Review areas to improve when available.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Iterable, Mapping
 
 from backend.learning.journey import (
@@ -22,6 +23,47 @@ from backend.specialists.review_orchestration import (
 _TOPIC_SEED_LIMIT = 220
 _IMPROVEMENT_LIMIT = 2
 _COMMAND_LIMIT = 2
+_REFLECTION_QUOTE_LIMIT = 200
+_QUOTE_SOURCE_STAGES = ("problem_identification", "concept_generation")
+_EVALUATE_ONLY = re.compile(r"^evaluate my hmw[.!?]*$", re.IGNORECASE)
+_HMW_MARKER = re.compile(r"\bhow might we\b", re.IGNORECASE)
+_MIN_QUOTE_WORDS = 5
+
+
+def _earlier_student_words(messages: list[dict[str, Any]]) -> str:
+    """Pick the student's own earlier framing to quote when entering Reflection.
+
+    Args:
+        messages: Active-branch transcript rows (the store excludes superseded
+            rows).
+
+    Returns:
+        The newest How Might We draft from Problem Identification or Concept
+        Generation, else the newest substantive Problem Identification
+        message, bounded to about 200 characters; empty when nothing
+        qualifies. Lecture help, Improve my design and bare evaluation
+        requests are never quoted.
+    """
+    hmw = ""
+    framing = ""
+    for message in messages:
+        if message.get("role") != "user":
+            continue
+        meta = message.get("metadata") if isinstance(message.get("metadata"), Mapping) else {}
+        if meta.get("interaction_intent") in {"lecture_help", "improve_design"}:
+            continue
+        stage = str(meta.get("thinking_stage") or "")
+        if stage not in _QUOTE_SOURCE_STAGES:
+            continue
+        content = " ".join(str(message.get("content") or "").split()).strip()
+        if not content or _EVALUATE_ONLY.match(content):
+            continue
+        if _HMW_MARKER.search(content):
+            hmw = content
+        elif stage == "problem_identification" and len(content.split()) >= _MIN_QUOTE_WORDS:
+            framing = content
+    chosen = hmw or framing
+    return _truncate(chosen, _REFLECTION_QUOTE_LIMIT) if chosen else ""
 
 
 def stage_move_heading(stage_id: str) -> str:
@@ -121,7 +163,14 @@ def _enter_briefing(
             if len(questions) >= _COMMAND_LIMIT:
                 break
     context = stage.description.rstrip(".")
-    if topic:
+    earlier = _earlier_student_words(messages) if stage_id == "reflection" else ""
+    if earlier:
+        # Reflection is anchored in the student's own earlier words, labelled as theirs.
+        context = (
+            f'{context}. You wrote earlier: "{earlier}" '
+            "What changed in your thinking since then, and why?"
+        )
+    elif topic:
         context = f'{context}. Building from your work so far: "{topic}"'
     else:
         context = f"{context}."

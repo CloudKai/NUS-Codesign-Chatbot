@@ -178,7 +178,7 @@ def test_hmw_completion_criterion_lives_in_problem_identification_prompts() -> N
         assert "valid working HMW" in collapsed
         assert "working draft, not a polished final statement" in collapsed
         assert "opportunity is expressed as a problem or friction" in collapsed
-        assert "refinement a progression gate" in collapsed
+        assert "Refinement and evaluation are optional after a workable HMW" in collapsed
         assert "GUIDE MODE — INFORMAL HMW COMPLETION" in collapsed
         assert "FREE MODE — CHECK THE IDEA, THEN NEXT" in collapsed
         assert "NON-BLOCKING AFTER WORKABLE HMW" in collapsed
@@ -196,6 +196,12 @@ def test_hmw_completion_criterion_lives_in_problem_identification_prompts() -> N
         assert "GOOD ENOUGH TO PROGRESS" in collapsed
         assert "Do NOT require the student to prove the root cause" in collapsed
         assert "WHEN A WORKABLE HMW IS PRESENT" in collapsed
+        assert "When asked, evaluate the student's latest draft" in collapsed
+        assert "what trade-off matters, in prose or bullets" in collapsed
+        assert "For a vague or solution-locked draft, explain the main gap" in collapsed
+        assert "If they already gave a reason, respond to it" in collapsed
+        assert "If they also ask about readiness, answer both requests" in collapsed
+        assert "never prerequisites for completing the stage" in collapsed
         assert "What evidence do you have?" in collapsed
         assert "EXPLICIT PROGRESSION REQUESTS" in collapsed
         assert "REPEATED HMW RULE" in collapsed
@@ -237,7 +243,7 @@ def test_quick_informal_hmw_contract_accepts_meaningful_shorthand() -> None:
     assert "GUIDE MODE — INFORMAL HMW COMPLETION" in collapsed
     assert "hmw help elderly cross busy roads safely / feel less stressed" in collapsed
     assert "meaning, not syntax" in collapsed
-    assert "block informal HMW/shorthand" in collapsed
+    assert "Guide judges meaning, not syntax" in collapsed
     assert "do NOT return STAY merely to" in collapsed
     assert "real barrier" in collapsed
     assert "recommendation MUST be advance" in collapsed
@@ -486,3 +492,92 @@ def test_hmw_turn_uses_one_existing_provider_assess(
         auto_advance=True,
     )
     assert calls == [_SATISFACTORY_HMW]
+
+
+_HMW_CRITIQUE_REQUESTS = (
+    "Evaluate my HMW.",
+    "Evaluate my HMW and tell me if we can move on.",
+    "Can you critique my HMW? The so-that clause feels vague.",
+    "Could you critique my problem statement?",
+    "Please critique my HMW: the so-that clause is vague. I am ready to move on.",
+    "What are the pros and cons of my HMW?",
+    "I'd like feedback on my how might we statement.",
+)
+
+
+@pytest.mark.parametrize("message", _HMW_CRITIQUE_REQUESTS)
+def test_explicit_hmw_critique_requests_are_recognized(message: str) -> None:
+    """Questions, commands and polite requests for HMW critique open a critique."""
+    from backend.learning.hmw import is_hmw_evaluation_request
+
+    assert is_hmw_evaluation_request(message) is True
+
+
+@pytest.mark.parametrize("message", (
+    "Weighing the trade-offs, our problem statement focuses on older pedestrians "
+    "who cannot finish crossing before the signal changes.",
+    "We got feedback from residents, and our HMW now names older market visitors.",
+))
+def test_statements_mentioning_hmw_are_not_critique_requests(message: str) -> None:
+    """Ordinary project work that mentions an HMW keeps normal readiness."""
+    from backend.learning.hmw import is_hmw_evaluation_request
+
+    assert is_hmw_evaluation_request(message) is False
+
+
+_CRITIQUE_HISTORY = ({"role": "user", "content": "Evaluate my HMW."},)
+
+
+def test_new_project_evidence_after_a_critique_is_not_critique_discussion() -> None:
+    """Only a reply about the draft continues the critique; new evidence does not."""
+    from backend.learning.hmw import hmw_evaluation_discussion
+
+    evidence = (
+        "Older pedestrians near the school crossing often cannot reach the other "
+        "side before the light changes. I interviewed six of them last week."
+    )
+    assert hmw_evaluation_discussion(evidence, _CRITIQUE_HISTORY) is False
+
+
+@pytest.mark.parametrize("message", (
+    "I would keep the school in scope because we observed the crossing there.",
+    "I'd revise the so-that clause to name reaching the shops.",
+))
+def test_reply_about_the_draft_continues_the_critique(message: str) -> None:
+    """A student's keep-or-revise reasoning stays in the critique discussion."""
+    from backend.learning.hmw import hmw_evaluation_discussion
+
+    assert hmw_evaluation_discussion(message, _CRITIQUE_HISTORY) is True
+
+
+def test_new_evidence_after_critique_keeps_its_own_readiness(tmp_path: Path) -> None:
+    """A model ADVANCE on new evidence after a critique still awaits confirmation."""
+    store = StudentStore(tmp_path / "critique-then-evidence.sqlite3")
+    notebooks = SQLiteNotebookRepository(store)
+    transitions = SQLitePhaseTransitionRepository(store)
+    service = CoachApplicationService(
+        store,
+        notebooks,
+        CoachWorkflow(DeterministicCoachProvider(StageDecision.ADVANCE), transitions),
+        LearningProgressService(store, notebooks, transitions),
+        auto_advance_stages=False,
+    )
+    thread = store.create_thread(model_id="mock", support_mode="critical-thinking")
+
+    def turn(message: str):
+        return service.submit(CoachRequest(
+            thread_id=thread,
+            student_message=message,
+            current_stage="problem_identification",
+            response_detail="short",
+        ))
+
+    turn("Evaluate my HMW.")
+    reply = turn(
+        "Older pedestrians near the school crossing often cannot reach the other "
+        "side before the light changes. I interviewed six of them last week."
+    )
+
+    assert reply.pending_transition is not None
+    assert reply.assessment.recommendation is StageDecision.ADVANCE
+    assert "discussing the HMW" not in str(reply.assessment.recommendation_rationale)

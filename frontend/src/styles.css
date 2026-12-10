@@ -302,6 +302,13 @@ label { font-weight: 600; }
 .feedback-label { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0; }
 .feedback-compare + .suggestion-why, .artifact-feedback .suggestion-actions { margin-top: 8px; }
 .preview { color: var(--muted); }
+.message.outgoing .message-content { color: var(--secondary); }
+/* Hold the saved message's action row height so the reply below does not move at the swap. */
+.outgoing-actions { min-height: 32px; }
+.writing-marker { display: inline-flex; align-items: center; gap: 5px; margin-inline-start: 6px; font-size: 12px; font-weight: 400; color: var(--muted); }
+/* Only the decorative dot breathes, so the text keeps full contrast. */
+.writing-pulse { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: writing-breathe 1.6s ease-in-out infinite; }
+@keyframes writing-breathe { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
 
 .composer-dock { flex: none; padding: 6px 24px max(12px, env(safe-area-inset-bottom)); }
 .composer { background: var(--surface); padding: 8px; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
@@ -331,8 +338,6 @@ label { font-weight: 600; }
 .review-tabs button:hover { background: var(--hover); }
 .review-tabs button[aria-selected=true] { border-bottom-color: var(--accent); background: var(--soft); color: var(--accent); }
 .review-tabs button:focus-visible { outline-offset: -3px; }
-.review-tabs button:has(.review-turn-hint) { display: flex; flex-direction: column; align-items: center; justify-content: center; padding-block: 4px; }
-.review-turn-hint { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.2; }
 .thinking-path [role=tabpanel] { scroll-margin-block-start: 108px; }
 .review-section { padding-block: 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .thinking-path h3 { margin-bottom: 5px; font-size: 15px; font-weight: 650; }
@@ -431,6 +436,7 @@ label { font-weight: 600; }
   .onboarding-actions button { font-size: 14px; }
   .onboarding-actions button, .dismiss-onboarding, .next-action button, .notebook, .nav-home, .nav-new, .nav-search-link, .nav-library,
   .message-actions button, .attach-button, .composer-mode select, .close-path, .canvas-toolbar select { min-height: 44px; }
+  .outgoing-actions { min-height: 44px; }
   .message-actions button, .attach-button, .dismiss-onboarding, .close-path, .sidebar-action { min-width: 44px; }
   .sidebar-action { min-height: 44px; }
   .chat-actions-menu button { min-height: 44px; }
@@ -602,6 +608,18 @@ div.stepper { padding: 0; min-height: 0; }
 .stage-card h3 .icon { width: 16px; height: 16px; }
 .stage-card-target { font-weight: 600; margin-bottom: 4px; }
 .stage-card .stage-actions { margin-top: 10px; }
+/* One decision, one place: with Review docked and open the transcript only points there. */
+.stage-card-compact .stage-card-target { margin-bottom: 0; color: var(--foreground); }
+/* The confirmation card names the work and the criteria the decision covers. */
+.stage-card-work, .decision-work { margin-top: 6px; font-size: 13px; line-height: 1.45; color: var(--foreground); }
+.stage-card-work strong, .decision-work strong { color: var(--muted); font-weight: 600; }
+.stage-card .stage-block, .recommendation-card .stage-block { margin-top: 10px; }
+/* Confirmation criteria: a native disclosure, closed by default, so Move and Stay stay near the top. */
+.stage-card-criteria > summary { min-height: 32px; padding-block: 6px; color: var(--secondary); font-size: 13px; font-weight: 600; cursor: pointer; }
+.stage-card-criteria[open] > summary { margin-bottom: 4px; }
+.stage-card-criteria > .stage-criteria { padding-bottom: 2px; }
+@media (max-width: 767px) { .stage-card-criteria > summary { min-height: 44px; } }
+.recommendation-card .decision-work { margin-top: 4px; }
 .milestone { display: flex; align-items: center; gap: 12px; border-color: color-mix(in srgb, var(--success) 45%, transparent); animation: rise .35s ease-out; }
 .milestone-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
 .milestone-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -636,7 +654,10 @@ div.stepper { padding: 0; min-height: 0; }
   .thinking-dots i { opacity: .6; }
 }
 
-.thinking-indicator { padding-block: 2px; }
+.thinking-indicator { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 4px; padding-block: 2px; }
+.thinking-label { color: var(--muted); font-size: 14px; line-height: 1.5; animation: thinking-step-in 220ms cubic-bezier(.16, 1, .3, 1); }
+.thinking-note { flex-basis: 100%; color: var(--muted); font-size: 13px; line-height: 1.5; animation: thinking-step-in 220ms cubic-bezier(.16, 1, .3, 1); }
+@keyframes thinking-step-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 .thinking-dots { display: inline-flex; gap: 5px; }
 .thinking-dots i { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: thinking-pulse 1.4s infinite ease-in-out; }
 .thinking-dots i:nth-child(2) { animation-delay: .2s; }
@@ -815,6 +836,23 @@ div.stepper { padding: 0; min-height: 0; }
 .work-quote > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .work-quote[data-open] > span { display: block; }
 .stage-detail .card-link { margin-top: 4px; }
+/* The stage's newest saved contribution sits under the criteria it speaks to. */
+.stage-latest-work blockquote { margin-top: 2px; overflow-wrap: anywhere; }
+.stage-latest-work .card-link { justify-self: start; }
+/* Confirmed decisions are saved history: one flat list, never a progress or grade claim. */
+.recap-card h3 { margin-bottom: 2px; }
+.recap-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.recap-entry { display: grid; gap: 2px; padding-top: 10px; border-top: 1px solid var(--line); }
+.recap-entry:first-child { padding-top: 0; border-top: 0; }
+.recap-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
+.recap-head strong { font-size: 14px; }
+.recap-head time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.recap-next { color: var(--secondary); font-size: 13px; line-height: 1.45; }
+.recap-entry .card-link { justify-self: start; margin-top: 2px; }
+/* Older confirmed decisions stay available without pushing the newest one down. */
+.recap-earlier { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+.recap-earlier > summary { color: var(--secondary); }
+.recap-earlier > .recap-list { margin-top: 8px; }
 .review-hero .primary .icon, .stage-continue .icon, .fb-act .icon { width: 16px; height: 16px; flex: none; }
 .review-hero .primary, .stage-continue { white-space: nowrap; }
 
@@ -857,6 +895,40 @@ div.stepper { padding: 0; min-height: 0; }
 @media (max-width: 430px) {
   .mode-switch .mode-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .mode-switch .mode-short { display: inline; }
+}
+
+/* Three composer modes on a 390 px phone: shorter labels, tighter padding, and wrapping
+   as the safety valve, so the group never pushes Send out of the composer. */
+@media (max-width: 430px) {
+  .composer-actions { flex-wrap: wrap; row-gap: 4px; }
+  .composer-mode { min-width: 0; }
+  .mode-switch { flex-wrap: wrap; }
+  .mode-switch span { padding-inline: 7px; font-size: 12px; }
+  .composer-actions .send-button, .composer-hint + .send-button { margin-left: auto; }
+}
+
+/* The selected mode explains itself in one muted line under the switch; muted on surface is 5.6:1. */
+.mode-description { margin: 6px 2px 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+
+/* Phones: with the keyboard up the disclaimer steps aside so the transcript keeps the room.
+   It returns the moment the field loses focus. */
+@media (max-width: 767px) {
+  .composer-note[data-composer-focused] { display: none; }
+}
+
+/* Phones: the visible mode line would cost the composer a row, and each mode's placeholder
+   already says what it does. It stays in the DOM, visually hidden, so the radio group keeps
+   its accessible description at every width. */
+@media (max-width: 767px) {
+  .mode-description {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .tool-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1435,4 +1507,11 @@ img.ProseMirror-separator {
   color: var(--muted);
   font-size: 11.5px;
   line-height: 1.5;
+}
+
+/* Phone floor from the mobile audit: 44 px tap targets and no text under 12 px. */
+@media (max-width: 767px) {
+  .entry-actions .action, .entry-actions button,
+  .milestone > .icon-button, .check-in .icon-button { min-width: 44px; min-height: 44px; }
+  .composer-note, .turn-status, .stage-block h4, .work-group h4, .work-group h4 small { font-size: 12px; }
 }

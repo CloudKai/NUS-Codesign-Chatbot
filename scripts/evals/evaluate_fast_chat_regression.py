@@ -12,8 +12,10 @@ This script never publishes AgentCore.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import secrets
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,9 +26,13 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 _CASES_PATH = _PROJECT_ROOT / "tests" / "fixtures" / "coaching_behavior_cases.json"
+_MANIFEST_PATH = _PROJECT_ROOT / "tests" / "fixtures" / "fast_chat_review_manifest.json"
 _HARD_CALL_CAP = 80
 _DEFAULT_OUTPUT = (
     _PROJECT_ROOT / "scripts" / "evals" / "artifacts" / "fast_chat_regression_candidate.json"
+)
+_DEFAULT_REVIEW_OUTPUT = (
+    _PROJECT_ROOT / "scripts" / "evals" / "artifacts" / "fast_chat_review_packet.json"
 )
 
 EVALUATION_DIMENSIONS = (
@@ -101,11 +107,36 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=str(_DEFAULT_OUTPUT),
         help="Versioned JSON artifact path for live candidate results.",
     )
+    parser.add_argument(
+        "--manifest",
+        default=str(_MANIFEST_PATH),
+        help="Versioned review manifest, rubric, and frozen holdout list.",
+    )
+    parser.add_argument(
+        "--prepare-review",
+        action="store_true",
+        help="Build a blinded baseline/candidate review packet offline.",
+    )
+    parser.add_argument(
+        "--review-output",
+        default=str(_DEFAULT_REVIEW_OUTPUT),
+        help="Blinded review packet path for --prepare-review.",
+    )
+    parser.add_argument(
+        "--review-seed",
+        type=int,
+        default=None,
+        help="Test-only fixed blinding seed; default is a private random run seed.",
+    )
     return parser.parse_args(list(argv) if argv is not None else None)
 
 
 def refuse_reason(args: argparse.Namespace) -> str | None:
     """Return a refusal message when the evaluation must not run live."""
+    if args.prepare_review:
+        if not str(args.baseline_artifact or "").strip():
+            return "--prepare-review requires --baseline-artifact"
+        return None
     if not args.dry_run and not args.i_approve_live_claude:
         return (
             "fast-chat regression requires --dry-run or --i-approve-live-claude"
@@ -132,10 +163,155 @@ def load_cases(path: Path) -> list[dict[str, Any]]:
     return [item for item in cases if isinstance(item, dict)]
 
 
-def dry_run_report(cases: list[dict[str, Any]], baseline_artifact: str) -> dict[str, Any]:
+def sha256_file(path: Path) -> str:
+    """Return the SHA-256 of one fixture or artifact without logging its body."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def load_review_manifest(path: Path) -> dict[str, Any]:
+    """Load the versioned review manifest and check its required shape."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("review manifest must be a JSON object")
+    for key in ("manifest_version", "rubric_version", "presentation_policy", "source_qa_policy"):
+        if not str(payload.get(key) or "").strip():
+            raise ValueError(f"review manifest missing {key}")
+    if not isinstance(payload.get("reviewer_count"), int) or payload["reviewer_count"] < 2:
+        raise ValueError("review manifest requires at least two reviewers")
+    holdouts = payload.get("holdout_case_ids")
+    if not isinstance(holdouts, list) or not holdouts or len(set(holdouts)) != len(holdouts):
+        raise ValueError("review manifest holdout_case_ids must be unique and nonempty")
+    dimensions = payload.get("dimensions")
+    if not isinstance(dimensions, list) or not dimensions:
+        raise ValueError("review manifest dimensions must be nonempty")
+    ids = [str(item.get("id") or "").strip() for item in dimensions if isinstance(item, dict)]
+    if len(ids) != len(dimensions) or not all(ids) or len(set(ids)) != len(ids):
+        raise ValueError("review manifest dimension ids must be unique and nonempty")
+    if not isinstance(payload.get("hard_contracts"), list) or not payload["hard_contracts"]:
+        raise ValueError("review manifest hard_contracts must be nonempty")
+    return payload
+
+
+def validate_review_manifest(
+    manifest: dict[str, Any], cases: list[dict[str, Any]]
+) -> None:
+    """Require every frozen holdout id to exist in the current case set."""
+    case_ids = {str(item.get("id") or "") for item in cases}
+    missing = sorted(set(manifest["holdout_case_ids"]) - case_ids)
+    if missing:
+        raise ValueError(f"review manifest holdout ids missing from cases: {missing}")
+
+
+def _review_option(row: dict[str, Any]) -> dict[str, Any]:
+    """Return only the response fields a blinded reviewer needs."""
+    text = str(row.get("response_text") or "").strip()
+    if not text:
+        raise ValueError("artifact result has no response_text")
+    citations = [
+        str(item.get("label") or item.get("source_id") or "").strip()
+        if isinstance(item, dict)
+        else str(item).strip()
+        for item in row.get("citations") or []
+    ]
+    return {
+        "text": text,
+        "recommendation": row.get("recommendation"),
+        "citations": [label for label in citations if label],
+    }
+
+
+def build_blinded_review_packet(
+    baseline: dict[str, Any],
+    candidate: dict[str, Any],
+    *,
+    manifest: dict[str, Any],
+    cases: list[dict[str, Any]],
+    manifest_sha256: str,
+    seed: int | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build arm-blinded A/B pairs and a private blind key.
+
+    The packet omits the seed and case ids so the arm order cannot be derived
+    from repository code and the packet. Callers may pass a fixed seed only for
+    deterministic tests; the CLI generates a private run seed by default.
+    """
+    if seed is None:
+        seed = secrets.randbits(64)
+    def rows(artifact: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        items = artifact.get("results") if isinstance(artifact, dict) else None
+        if not isinstance(items, list) or not items:
+            raise ValueError("artifact results must be a nonempty list")
+        mapped = {}
+        for item in items:
+            if not isinstance(item, dict) or not str(item.get("id") or "").strip():
+                raise ValueError("artifact result ids must be nonempty")
+            case_id = str(item["id"]).strip()
+            if case_id in mapped:
+                raise ValueError("artifact result ids must be unique")
+            mapped[case_id] = item
+        return mapped
+
+    baseline_rows = rows(baseline)
+    candidate_rows = rows(candidate)
+    if set(baseline_rows) != set(candidate_rows):
+        missing = sorted(set(baseline_rows) - set(candidate_rows))
+        extra = sorted(set(candidate_rows) - set(baseline_rows))
+        raise ValueError(f"baseline/candidate ids differ; missing={missing} extra={extra}")
+    case_by_id = {str(item.get("id")): item for item in cases}
+    holdouts = set(manifest["holdout_case_ids"])
+    pairs: list[dict[str, Any]] = []
+    key: dict[str, Any] = {}
+    for case_id in sorted(baseline_rows):
+        digest = hashlib.sha256(f"{seed}:{case_id}".encode("utf-8")).digest()
+        review_id = digest.hex()[:16]
+        baseline_first = digest[0] % 2 == 0
+        first = baseline_rows[case_id] if baseline_first else candidate_rows[case_id]
+        second = candidate_rows[case_id] if baseline_first else baseline_rows[case_id]
+        if case_id not in case_by_id:
+            raise ValueError(f"artifact case id is not in the versioned fixture: {case_id}")
+        case_meta = case_by_id[case_id]
+        pairs.append({
+            "review_id": review_id,
+            "stage": case_meta.get("stage"),
+            "holdout": case_id in holdouts,
+            "student_message": case_meta.get("student_message"),
+            "expected": case_meta.get("expected"),
+            "history": list(case_meta.get("history") or []),
+            "option_a": _review_option(first),
+            "option_b": _review_option(second),
+        })
+        key[review_id] = {
+            "case_id": case_id,
+            "option_a": "baseline" if baseline_first else "candidate",
+            "option_b": "candidate" if baseline_first else "baseline",
+        }
+    packet = {
+        "event": "fast_chat_blinded_review_packet",
+        "data_scope": "synthetic_only",
+        "manifest_version": manifest["manifest_version"],
+        "rubric_version": manifest["rubric_version"],
+        "manifest_sha256": manifest_sha256,
+        "instructions": (
+            "Score each manifest dimension 0, 1, or 2 with a short reason. "
+            "Do not infer which option is baseline or candidate. This packet "
+            "contains synthetic fixture text, not redacted student PII."
+        ),
+        "pairs": pairs,
+    }
+    return packet, {"event": "fast_chat_blinded_review_key", "seed": seed, "key": key}
+
+
+def dry_run_report(
+    cases: list[dict[str, Any]],
+    baseline_artifact: str,
+    *,
+    manifest: dict[str, Any] | None = None,
+    dataset_path: str | None = None,
+    manifest_path: str | None = None,
+) -> dict[str, Any]:
     """Return a JSON-serialisable dry-run summary with no model output."""
     stages = sorted({str(item.get("stage") or "") for item in cases})
-    return {
+    report: dict[str, Any] = {
         "event": "fast_chat_regression_dry_run",
         "case_count": len(cases),
         "stages": stages,
@@ -150,6 +326,31 @@ def dry_run_report(cases: list[dict[str, Any]], baseline_artifact: str) -> dict[
             "be an explicit artifact; this dry run does not invent them."
         ),
     }
+    if dataset_path:
+        path = Path(dataset_path)
+        if path.is_file():
+            report["fixture_path"] = str(path)
+            report["fixture_sha256"] = sha256_file(path)
+    if manifest is not None:
+        report["review_manifest"] = {
+            "manifest_version": manifest["manifest_version"],
+            "rubric_version": manifest["rubric_version"],
+            "reviewer_count": manifest["reviewer_count"],
+            "holdout_count": len(manifest["holdout_case_ids"]),
+            "dimension_count": len(manifest["dimensions"]),
+            "sha256": (
+                sha256_file(Path(manifest_path))
+                if manifest_path and Path(manifest_path).is_file()
+                else None
+            ),
+        }
+        report["offline_review"] = {
+            "prepare": "--prepare-review --baseline-artifact PATH --output CANDIDATE_PATH",
+            "scoring": "manual or recorded reviewer judgments; see FAST_CHAT_EVAL_REVIEW.md",
+            "blinded": True,
+            "scores_invented": False,
+        }
+    return report
 
 
 def compare_baseline(
@@ -272,6 +473,7 @@ def write_candidate_artifact(
     results: list[dict[str, Any]],
     baseline_artifact: str,
     max_calls: int,
+    provenance: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Write a versioned candidate JSON artifact and return it."""
     artifact = {
@@ -288,10 +490,18 @@ def write_candidate_artifact(
         "live_claude": True,
         "results": results,
     }
+    if provenance is not None:
+        artifact["run"] = provenance
     artifact.update(compare_baseline(artifact, baseline_artifact))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(artifact, indent=2) + "\n", encoding="utf-8")
     return artifact
+
+
+def _write_json(path: Path, payload: dict[str, Any]) -> None:
+    """Write one deterministic JSON artifact without inventing absent fields."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -301,9 +511,59 @@ def main(argv: Sequence[str] | None = None) -> int:
     if refused:
         print(refused, file=sys.stderr)
         return 2
+    manifest_path = Path(args.manifest)
+    manifest = load_review_manifest(manifest_path)
     cases = load_cases(Path(args.cases))
+    validate_review_manifest(manifest, cases)
+
+    if args.prepare_review:
+        try:
+            baseline = json.loads(Path(args.baseline_artifact).read_text(encoding="utf-8"))
+            candidate = json.loads(Path(args.output).read_text(encoding="utf-8"))
+            packet, blind_key = build_blinded_review_packet(
+                baseline,
+                candidate,
+                manifest=manifest,
+                cases=cases,
+                manifest_sha256=sha256_file(manifest_path),
+                seed=args.review_seed,
+            )
+            packet_path = Path(args.review_output)
+            key_path = packet_path.with_name(f"{packet_path.stem}.key.json")
+            _write_json(packet_path, packet)
+            _write_json(key_path, blind_key)
+        except (OSError, json.JSONDecodeError, ValueError) as error:
+            print(f"review packet refused: {error}", file=sys.stderr)
+            return 2
+        print(
+            json.dumps(
+                {
+                    "event": "fast_chat_blinded_review_packet_written",
+                    "packet": str(packet_path),
+                    "key": str(key_path),
+                    "pairs": len(packet["pairs"]),
+                    "holdouts": sum(1 for pair in packet["pairs"] if pair["holdout"]),
+                    "manifest_version": manifest["manifest_version"],
+                    "rubric_version": manifest["rubric_version"],
+                },
+                indent=2,
+            )
+        )
+        return 0
+
     if args.dry_run:
-        print(json.dumps(dry_run_report(cases, args.baseline_artifact), indent=2))
+        print(
+            json.dumps(
+                dry_run_report(
+                    cases,
+                    args.baseline_artifact,
+                    manifest=manifest,
+                    dataset_path=args.cases,
+                    manifest_path=args.manifest,
+                ),
+                indent=2,
+            )
+        )
         return 0
     from backend.settings import settings
 
@@ -314,12 +574,30 @@ def main(argv: Sequence[str] | None = None) -> int:
         region=str(settings.aws_region or "us-west-2"),
         qualifier=str(settings.agentcore_qualifier or "DEFAULT"),
     )
+    provenance = {
+        "architecture": "agentcore",
+        "provider_api": "InvokeAgentRuntime",
+        "model_provider": str(settings.agentcore_model_provider or ""),
+        "model_id": str(settings.coaching_model_id or settings.agentcore_model_id or ""),
+        "region": str(settings.aws_region or ""),
+        "runtime_qualifier": str(settings.agentcore_qualifier or ""),
+        "fixture_path": str(Path(args.cases)),
+        "fixture_sha256": sha256_file(Path(args.cases)),
+        "manifest_path": str(manifest_path),
+        "manifest_sha256": sha256_file(manifest_path),
+        "rubric_version": manifest["rubric_version"],
+        "timing_boundary": (
+            "provider.assess direct request completion; excludes browser stream, "
+            "retrieval, queue, and durable save"
+        ),
+    }
     artifact = write_candidate_artifact(
         Path(args.output),
         cases=cases,
         results=results,
         baseline_artifact=args.baseline_artifact,
         max_calls=int(args.max_calls),
+        provenance=provenance,
     )
     print(json.dumps(artifact, indent=2))
     return 0

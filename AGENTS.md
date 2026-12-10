@@ -19,6 +19,9 @@ Use `docs/IMPLEMENTATION_STATUS.md` to resume work. Update it at the end of
 each completed implementation phase with evidence, migration notes, risks, and
 the next exact action.
 
+For a compact map of product rules, where each behavior lives and common
+change recipes, read [`docs/AI_REFERENCE.md`](docs/AI_REFERENCE.md).
+
 ## Repository map
 
 Open the nested guide for the area you are editing. Each guide is detailed about

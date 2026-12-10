@@ -34,6 +34,16 @@ def test_informal_framing_waits_for_confirmation(tmp_path: Path, monkeypatch: py
     journey = client.get(f'{path}/learning-state').json()['learning_journey']
     assert journey['current_stage'] == 'problem_identification'
     assert journey['completed_stages'] == []
+    for message in ('Evaluate my HMW.', 'I would keep the school in scope because we observed the crossing there.'):
+        discussion = client.post('/api/v1/coach/turn', json={
+            'thread_id': thread, 'current_stage': 'problem_identification',
+            'student_message': message,
+            'interaction_intent': 'project_coaching', 'response_detail': 'short',
+        })
+        assert discussion.status_code == 200, discussion.text
+        assert 'Confirm the recommendation in Thinking Path' not in discussion.json()['response_text']
+        assert discussion.json()['pending_transition'] is None
+        assert client.get(f'{path}/phase-transitions/pending').json()['id'] == pending['id']
     locked = client.post(f'{path}/learning-state/select-stage', json={'stage_id': 'concept_generation'})
     assert locked.status_code == 400
     resolved = client.post(f"{path}/phase-transitions/{pending['id']}/resolve", json={'accepted': True})
@@ -41,6 +51,80 @@ def test_informal_framing_waits_for_confirmation(tmp_path: Path, monkeypatch: py
     journey = client.get(f'{path}/learning-state').json()['learning_journey']
     assert journey['current_stage'] == 'concept_generation'
     assert journey['completed_stages'] == ['problem_identification']
+
+
+def test_hmw_critique_and_replacement_have_separate_readiness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A declined recommendation leaves critique available until a draft changes."""
+    import backend.owner_context as owners
+    from backend.domain import CoachRequest, ProviderAssessmentResult
+    from test_professor_analytics import FakeOIDC, _seed_user
+
+    workable = 'How might we make crossings near the market safer for older residents so they can reach shops without rushing?'
+    replacement = 'My revised HMW: How might we install a 60-second signal near the market for older residents?'
+    final_draft = 'How might we reduce crossing stress for older market visitors so they can reach nearby shops?'
+
+    class DraftProvider(DeterministicCoachProvider):
+        def assess(self, request: CoachRequest) -> ProviderAssessmentResult:
+            decision = StageDecision.STAY if request.student_message == replacement else StageDecision.ADVANCE
+            return DeterministicCoachProvider(decision).assess(request)
+
+    monkeypatch.setattr(settings, "student_stage_selection", True)
+    monkeypatch.setattr(settings, "public_api_base_url", "https://testserver")
+    monkeypatch.setattr(owners, "configured_coach_provider", DraftProvider)
+    store = StudentStore(tmp_path / "hmw-readiness.sqlite3")
+    _seed_user(store, "student", "student")
+    student_store = StudentStore(store.path, identifier="cognito:student")
+    thread = student_store.create_thread(model_id="mock", support_mode="critical-thinking")
+    oidc = FakeOIDC(store)
+    client = TestClient(create_app(store, oidc_client=oidc, auto_advance_stages=False), base_url="https://testserver")
+    client.cookies.set(settings.cognito_id_token_cookie_name, oidc.add("student"))
+    project_path = f"/api/v1/reader/threads/{thread}/project"
+    origin = {"Origin": "https://testserver"}
+
+    def contribute(text: str) -> None:
+        response = client.post('/api/v1/coach/turn', json={
+            'thread_id': thread, 'current_stage': 'problem_identification',
+            'student_message': text, 'interaction_intent': 'project_coaching',
+            'response_detail': 'short',
+        })
+        assert response.status_code == 200, response.text
+
+    def project() -> dict[str, Any]:
+        response = client.get(project_path)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert project()['hmw_evaluation_available'] is False
+    contribute(workable)
+    first_id = project()['pending']['id']
+    assert project()['hmw_evaluation_available'] is True
+    declined = client.post(f'{project_path}/resolve/{first_id}', json={'accepted': False}, headers=origin)
+    assert declined.status_code == 200
+    assert declined.json()['hmw_evaluation_available'] is True
+    contribute('Evaluate my HMW.')
+    contribute(f'I would keep “{workable}” because I can observe there again.')
+    assert project()['pending'] is None
+    assert project()['hmw_evaluation_available'] is True
+
+    contribute(workable)
+    superseded = project()['pending']['id']
+    contribute(replacement)
+    after = project()
+    assert after['pending'] is None
+    assert after['hmw_evaluation_available'] is False
+    assert client.post(f'{project_path}/resolve/{superseded}', json={'accepted': True}, headers=origin).status_code == 409
+    assert project()['current_stage'] == 'problem_identification'
+
+    contribute(final_draft)
+    current = project()
+    assert current['hmw_evaluation_available'] is True
+    assert current['pending']['id'] != superseded
+    confirmed = client.post(f"{project_path}/resolve/{current['pending']['id']}", json={'accepted': True}, headers=origin)
+    assert confirmed.status_code == 200
+    assert confirmed.json()['current_stage'] == 'concept_generation'
+    assert confirmed.json()['hmw_evaluation_available'] is False
 
 
 @pytest.mark.parametrize('message', [
@@ -267,3 +351,235 @@ def test_superseded_pending_cannot_win_confirmation_race(tmp_path: Path, monkeyp
     journey = other.get(f'{path}/learning-state').json()['learning_journey']
     assert journey['current_stage'] == 'problem_identification'
     assert journey['completed_stages'] == []
+
+
+# --- Mixed HMW critique and readiness -------------------------------------
+# An existing stage recommendation must not swallow a turn that also asks for
+# critique; after Stay here, critique stays critique unless the student asks to
+# move explicitly.
+
+_MIXED_STAGE = 'problem_identification'
+_MIXED_WORKABLE_HMW = (
+    'How might we make crossings near the market safer for older residents '
+    'so they can reach shops without rushing?'
+)
+_MIXED_CRITIQUE_READINESS = (
+    'Please critique my HMW: the so-that clause is vague. I am ready to move on.'
+)
+# The deterministic provider's stage sentence: proves the reply is the model's.
+_MIXED_MODEL_MARKER = 'Your contribution is workable for this stage.'
+_MIXED_NAMED_READINESS = (
+    'Please critique my HMW: the so-that clause is vague. '
+    'I am ready to move on to concept generation.'
+)
+_MIXED_CRITIQUE_ONLY = 'Can you critique my HMW? The so-that clause feels vague.'
+_MIXED_READINESS_ONLY = 'I am ready to move on.'
+
+
+def _mixed_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str,
+) -> tuple[TestClient, str, list[str], list[str]]:
+    """Build one mock-mode notebook whose provider records each assessed turn.
+
+    Returns:
+        The test client, the notebook id, the assessed student messages in
+        order, and the reply texts the provider returned in order.
+    """
+    import backend.owner_context as owners
+    from backend.domain import CoachRequest, ProviderAssessmentResult
+
+    assessed: list[str] = []
+    produced: list[str] = []
+
+    class SpyCoachProvider(DeterministicCoachProvider):
+        """Deterministic turns that record the request and the reply text."""
+
+        def __init__(self) -> None:
+            super().__init__(StageDecision.ADVANCE)
+
+        def assess(self, request: CoachRequest) -> ProviderAssessmentResult:
+            assessed.append(request.student_message)
+            result = super().assess(request)
+            produced.append(result.response_text)
+            return result
+
+    monkeypatch.setattr(settings, 'student_stage_selection', True)
+    monkeypatch.setattr(owners, 'configured_coach_provider', SpyCoachProvider)
+    store = StudentStore(tmp_path / name)
+    thread = store.create_thread(model_id='mock', support_mode='critical-thinking')
+    client = TestClient(create_app(store, auto_advance_stages=False))
+    return client, thread, assessed, produced
+
+
+def _mixed_turn(client: TestClient, thread: str, message: str) -> dict[str, Any]:
+    """Send one project-coaching turn and return the reply body."""
+    response = client.post('/api/v1/coach/turn', json={
+        'thread_id': thread, 'current_stage': _MIXED_STAGE,
+        'student_message': message, 'interaction_intent': 'project_coaching',
+        'response_detail': 'short',
+    })
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _mixed_pending(client: TestClient, thread: str) -> dict[str, Any] | None:
+    """Return the notebook's pending stage recommendation, if any."""
+    response = client.get(f'/api/v1/threads/{thread}/phase-transitions/pending')
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _mixed_stage(client: TestClient, thread: str) -> str:
+    """Return the persisted Thinking Path stage."""
+    response = client.get(f'/api/v1/threads/{thread}/learning-state')
+    assert response.status_code == 200, response.text
+    return response.json()['learning_journey']['current_stage']
+
+
+def _mixed_decide(
+    client: TestClient, thread: str, pending_id: str, *, accepted: bool,
+) -> dict[str, Any]:
+    """Confirm or decline one pending stage recommendation."""
+    response = client.post(
+        f'/api/v1/threads/{thread}/phase-transitions/{pending_id}/resolve',
+        json={'accepted': accepted},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_mixed_critique_and_readiness_with_a_pending_reaches_the_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A pending decision must not answer a critique-and-readiness turn alone."""
+    client, thread, assessed, produced = _mixed_client(tmp_path, monkeypatch, 'pending-mixed.sqlite3')
+    _mixed_turn(client, thread, _MIXED_WORKABLE_HMW)
+    pending = _mixed_pending(client, thread)
+    assert pending is not None
+    assessed.clear()
+    produced.clear()
+
+    reply = _mixed_turn(client, thread, _MIXED_CRITIQUE_READINESS)
+
+    assert assessed == [_MIXED_CRITIQUE_READINESS]
+    assert len(produced) == 1
+    assert _MIXED_MODEL_MARKER in reply['response_text']
+    assert _mixed_pending(client, thread)['id'] == pending['id']
+    assert reply['pending_transition'] is None
+    assert _mixed_stage(client, thread) == _MIXED_STAGE
+
+
+def test_declined_pending_keeps_critique_open_without_reopening(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """After Stay here, critique alone stays critique and no decision returns."""
+    client, thread, assessed, produced = _mixed_client(tmp_path, monkeypatch, 'declined.sqlite3')
+    _mixed_turn(client, thread, _MIXED_WORKABLE_HMW)
+    declined = _mixed_pending(client, thread)
+    assert declined is not None
+    _mixed_decide(client, thread, declined['id'], accepted=False)
+    assert _mixed_pending(client, thread) is None
+    assessed.clear()
+    produced.clear()
+
+    reply = _mixed_turn(client, thread, _MIXED_CRITIQUE_ONLY)
+
+    assert _mixed_pending(client, thread) is None
+    assert reply['pending_transition'] is None
+    assert _mixed_stage(client, thread) == _MIXED_STAGE
+    assert assessed == [_MIXED_CRITIQUE_ONLY]
+    assert len(produced) == 1
+    assert _MIXED_MODEL_MARKER in reply['response_text']
+
+
+def test_declined_pending_allows_an_independent_explicit_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """After Stay here, a mixed explicit request may raise its own decision."""
+    client, thread, assessed, produced = _mixed_client(tmp_path, monkeypatch, 'declined-mixed.sqlite3')
+    _mixed_turn(client, thread, _MIXED_WORKABLE_HMW)
+    declined = _mixed_pending(client, thread)
+    assert declined is not None
+    _mixed_decide(client, thread, declined['id'], accepted=False)
+    _mixed_turn(client, thread, _MIXED_CRITIQUE_ONLY)
+    assert _mixed_pending(client, thread) is None
+    assessed.clear()
+    produced.clear()
+
+    reply = _mixed_turn(client, thread, _MIXED_CRITIQUE_READINESS)
+
+    independent = _mixed_pending(client, thread)
+    assert assessed == [_MIXED_CRITIQUE_READINESS]
+    assert len(produced) == 1
+    assert _MIXED_MODEL_MARKER in reply['response_text']
+    assert independent is not None
+    assert independent['id'] != declined['id']
+    assert _mixed_stage(client, thread) == _MIXED_STAGE
+
+    confirmed = _mixed_decide(client, thread, independent['id'], accepted=True)
+    assert confirmed['status'] == 'confirmed'
+    assert confirmed['to_stage'] == 'concept_generation'
+    assert _mixed_stage(client, thread) == 'concept_generation'
+
+
+def test_exact_confirm_baseline_is_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A literal confirm resolves the pending decision without a model call."""
+    client, thread, assessed, _produced = _mixed_client(tmp_path, monkeypatch, 'confirm.sqlite3')
+    _mixed_turn(client, thread, _MIXED_WORKABLE_HMW)
+    pending = _mixed_pending(client, thread)
+    assert pending is not None
+    assessed.clear()
+
+    reply = _mixed_turn(client, thread, 'confirm')
+
+    assert assessed == []
+    assert reply['response_text'] == 'Confirmed. You are now in the next Thinking Path stage.'
+    assert _mixed_stage(client, thread) == 'concept_generation'
+    assert _mixed_pending(client, thread) is None
+
+
+def test_standalone_readiness_after_a_decline_is_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Plain readiness after Stay here still asks the model and proposes again."""
+    client, thread, assessed, produced = _mixed_client(tmp_path, monkeypatch, 'readiness.sqlite3')
+    _mixed_turn(client, thread, _MIXED_WORKABLE_HMW)
+    declined = _mixed_pending(client, thread)
+    assert declined is not None
+    _mixed_decide(client, thread, declined['id'], accepted=False)
+    assert _mixed_pending(client, thread) is None
+    assessed.clear()
+    produced.clear()
+
+    reply = _mixed_turn(client, thread, _MIXED_READINESS_ONLY)
+
+    assert assessed == [_MIXED_READINESS_ONLY]
+    assert len(produced) == 1
+    assert _MIXED_MODEL_MARKER in reply['response_text']
+    reproposed = _mixed_pending(client, thread)
+    assert reproposed is not None
+    assert reproposed['id'] != declined['id']
+    assert _mixed_stage(client, thread) == _MIXED_STAGE
+
+
+
+def test_named_readiness_with_critique_reaches_the_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A named move that also asks for critique is an assessment, not a jump."""
+    client, thread, assessed, produced = _mixed_client(tmp_path, monkeypatch, 'named.sqlite3')
+    _mixed_turn(client, thread, _MIXED_WORKABLE_HMW)
+    pending = _mixed_pending(client, thread)
+    assert pending is not None
+    assessed.clear()
+    produced.clear()
+
+    reply = _mixed_turn(client, thread, _MIXED_NAMED_READINESS)
+
+    assert assessed == [_MIXED_NAMED_READINESS]
+    assert len(produced) == 1
+    assert _MIXED_MODEL_MARKER in reply['response_text']
+    assert _mixed_pending(client, thread)['id'] == pending['id']
+    assert _mixed_stage(client, thread) == _MIXED_STAGE

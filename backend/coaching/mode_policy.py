@@ -117,8 +117,9 @@ __all__ = (
 RUNTIME_HINT_QA = (
     "This turn is source Q&A: Q&A rules take precedence over Coaching. "
     "Answer from current retrieved excerpts only, or state the evidence gap. "
-    "Do not ask a Socratic or project question. Do not connect the answer to "
-    "the student's project unless they asked. Do not recommend stay or advance."
+    "Lead with the answer. At most one short optional prompt may follow to help "
+    "the student think with the idea; skip it for a purely factual lookup. "
+    "Do not coach Socratically. Do not recommend stay or advance."
 )
 RUNTIME_HINT_COACHING = (
     "This turn should use Coaching semantics: respond Socratically and include "

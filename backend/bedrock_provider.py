@@ -16,9 +16,12 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import re
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
+
+from pydantic import ValidationError
 
 from .coaching.cancellation import check_turn_cancelled, register_stream_closer
 from .coaching.progress import emit_coach_reply_delta, reply_delta_sink_bound
@@ -42,6 +45,7 @@ _GENERIC_FAILURE = "Bedrock could not create a structured coaching turn"
 _TRUNCATED_FAILURE = "Bedrock truncated the coaching turn"
 _MALFORMED_FAILURE = "Bedrock returned a malformed coaching turn"
 _TOOL_NAME = "coach_turn"
+_LOGGER = logging.getLogger(__name__)
 _DATA_URL = re.compile(r"^data:([^;,]+);base64,(.+)$", re.DOTALL | re.IGNORECASE)
 _IMAGE_FORMATS = {
     "image/png": "png",
@@ -414,6 +418,52 @@ def _payload_from_stream(
     return _payload_from_content_blocks(blocks, stop_reason=stop_reason)
 
 
+_PROTECTED_ASSESSMENT_FIELDS = frozenset({"recommendation", "current_stage", "response_mode"})
+
+
+def _trim_optional_assessment_fields(payload: dict[str, Any]) -> dict[str, Any]:
+    """Fit optional bounded assessment fields to their declared limits.
+
+    A paid reply whose prose and stage decision are valid should not be lost
+    because the model wrote five guidance questions where three are allowed,
+    or a long level label. Only fields with a declared length or item limit,
+    and ``confidence``, are trimmed. The reply text, the recommendation and
+    stage fields are never changed, so repair cannot invent a decision.
+
+    Args:
+        payload: JSON object returned by the provider.
+
+    Returns:
+        A copy with over-long optional assessment fields trimmed.
+    """
+    from annotated_types import MaxLen
+
+    from .domain import EducationalAssessment
+
+    assessment = payload.get("assessment")
+    if not isinstance(assessment, Mapping):
+        return payload
+    fixed = dict(assessment)
+    for name, field in EducationalAssessment.model_fields.items():
+        if name in _PROTECTED_ASSESSMENT_FIELDS or name not in fixed:
+            continue
+        limit = next((item.max_length for item in field.metadata if isinstance(item, MaxLen)), None)
+        value = fixed[name]
+        if limit is not None and isinstance(value, (str, list)) and len(value) > limit:
+            fixed[name] = value[:limit]
+    confidence = fixed.get("confidence")
+    if isinstance(confidence, (int, float)) and not isinstance(confidence, bool):
+        fixed["confidence"] = min(1.0, max(0.0, float(confidence)))
+    guidance = fixed.get("guidance_questions")
+    if isinstance(guidance, list):
+        # Guidance prompts are optional; drop statements rather than lose the reply.
+        fixed["guidance_questions"] = [
+            item.strip() for item in guidance
+            if isinstance(item, str) and item.strip().endswith("?")
+        ][:3]
+    return {**payload, "assessment": fixed}
+
+
 def _validated_result(
     payload: dict[str, Any], request: CoachRequest
 ) -> ProviderAssessmentResult:
@@ -431,7 +481,15 @@ def _validated_result(
             optional research coding is dropped by the domain model.
     """
     try:
-        turn = ProviderCoachOutput.model_validate(payload)
+        turn = ProviderCoachOutput.model_validate(_trim_optional_assessment_fields(payload))
+    except ValidationError as error:
+        # Field locations and error types only: values may be student text.
+        problems = sorted({
+            f"{'.'.join(str(part) for part in item.get('loc', ()))}:{item.get('type', '')}"
+            for item in error.errors(include_input=False, include_url=False)
+        })
+        _LOGGER.warning("bedrock_coach_output_invalid fields=%s", ",".join(problems)[:500])
+        raise ProviderUnavailableError(_MALFORMED_FAILURE) from error
     except Exception as error:
         raise ProviderUnavailableError(_MALFORMED_FAILURE) from error
     assessment = turn.assessment.model_copy(
@@ -575,11 +633,27 @@ class BedrockCoachProvider:
                 # The caller asked for partial reply text: read ConverseStream and
                 # preview ``response_text`` as it arrives. Validation is unchanged.
                 stream_usage: dict[str, Any] = {}
-                payload = _payload_from_stream(
-                    client.converse_stream(**kwargs),
-                    on_reply_text=emit_coach_reply_delta,
-                    usage=stream_usage,
-                )
+                streamed: list[str] = []
+
+                def on_reply_text(piece: str) -> None:
+                    streamed.append(piece)
+                    emit_coach_reply_delta(piece)
+
+                try:
+                    payload = _payload_from_stream(
+                        client.converse_stream(**kwargs),
+                        on_reply_text=on_reply_text,
+                        usage=stream_usage,
+                    )
+                except BaseException:
+                    if not stream_usage:
+                        # The call was billed but ended before usage arrived:
+                        # keep a labelled estimate so cost reviews can see it.
+                        from .context_planner import estimate_tokens
+
+                        meter.estimated_input_tokens = estimate_tokens(kwargs["messages"][0]["content"][0]["text"])
+                        meter.estimated_output_tokens = max(1, estimate_tokens("".join(streamed)))
+                    raise
                 copy_usage(meter, stream_usage, {
                     "inputTokens": "input_tokens", "outputTokens": "output_tokens",
                     "cacheReadInputTokens": "cache_read_tokens", "cacheWriteInputTokens": "cache_write_tokens",

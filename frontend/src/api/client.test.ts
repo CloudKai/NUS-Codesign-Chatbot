@@ -412,4 +412,3 @@ describe('generated persistent artifact operations', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 });
-

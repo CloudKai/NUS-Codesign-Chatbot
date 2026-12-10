@@ -70,7 +70,7 @@ function ReaderWorkspace({ reader }: { reader: ReturnType<typeof useReader> }) {
   const [settingsReturn, setSettingsReturn] = useState<WorkspaceRoute>({ view: 'home' });
   const [settingsHost, setSettingsHost] = useState<HTMLDivElement | null>(null);
   const [preferences, setPreferences] = useState<Preferences | null>(reader.preferences);
-  const [intentRequest, setIntentRequest] = useState<{ id: string; intent: 'project' | 'improve'; n: number }>();
+  const [intentRequest, setIntentRequest] = useState<{ id: string; intent: 'project' | 'improve' | 'lecture'; n: number }>();
   const [search, setSearch] = useState('');
   const [activity, setActivity] = useState(false);
   const [workspaceBlocked, setWorkspaceBlocked] = useState(false);
@@ -83,8 +83,8 @@ function ReaderWorkspace({ reader }: { reader: ReturnType<typeof useReader> }) {
   const listOpen = navDocked || drawerOpen;
   const overlay = drawerOpen && !navDocked;
   const workspaceActions = useRef<WorkspaceActions>(null);
-  const pendingIntent = useRef<'project' | 'improve'>(undefined);
-  const startIntents = useRef<Record<string, 'project' | 'improve'>>({});
+  const pendingIntent = useRef<'project' | 'improve' | 'lecture'>(undefined);
+  const startIntents = useRef<Record<string, 'project' | 'improve' | 'lecture'>>({});
   const [sections, setSections] = useState({ notebooks: true, chats: true });
   const [artifactSelection, setArtifactSelection] = useState<ArtifactSelection | null>(null);
   const setSection = (section: keyof typeof sections, open: boolean) => setSections(value => ({ ...value, [section]: open }));
@@ -163,7 +163,7 @@ function ReaderWorkspace({ reader }: { reader: ReturnType<typeof useReader> }) {
       } else if (result === true) attemptedLink.current = null;
     });
   }, [route, reader.phase, reader.busy, reader.page]);
-  function startChat(intent?: 'project' | 'improve') {
+  function startChat(intent?: 'project' | 'improve' | 'lecture') {
     if (workspaceLocked) return;
     pendingIntent.current = intent;
     if (reader.page?.notebook.kind === 'chat' && !reader.page.notebook.parent_notebook_id && reader.page.total_count === 0) {
@@ -328,7 +328,7 @@ function ReaderWorkspace({ reader }: { reader: ReturnType<typeof useReader> }) {
           seededBookmarks={reader.bookmarks}
           displayTitle={reader.page.notebook.kind === 'notebook' ? 'Original chat' : undefined}
           parent={parentFolder ? { name: parentFolder.name, open: () => openFolder(parentFolder.id), disabled: workspaceLocked } : undefined}
-          onHelp={() => setHelpOpen(true)} preferredIntent={preferences?.default_mode ?? 'improve'}
+          onHelp={() => setHelpOpen(true)}
           showStarters={preferences?.starter_prompts ?? true}
           summary={reader.chatSummaries[reader.page.notebook.id]} startIntent={startIntents.current[reader.page.notebook.id]}
           intentRequest={intentRequest} busy={reader.busy} externalBlocked={workspaceBlocked} activity={setActivity}

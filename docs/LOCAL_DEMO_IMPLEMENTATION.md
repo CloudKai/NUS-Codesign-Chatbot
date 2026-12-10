@@ -514,6 +514,16 @@ session probe and compares all projection owner IDs before exposing private
 state. These presentation reads do not promise a transactional workspace
 snapshot; message pagination and project reads remain independent.
 
+The read-only Thinking map is one owner-scoped projection of saved chat work:
+`GET /api/v1/reader/threads/{thread_id}/thinking-map` is allowlisted at both
+Caddy edges (production and local) and is part of the generated browser
+contract. The demo seed `POST .../example-chats` is developer-only in all three
+layers: FastAPI refuses it when `APP_ENV=production`, neither edge allowlist
+admits it, and the offline exporter deliberately excludes it from the generated
+contract, so the production student bundle never offers or calls it. Seeding a
+local notebook therefore stays a direct HTTP call against loopback FastAPI, and
+both the route and the refusal are pinned by tests.
+
 FastAPI exposes typed, versioned routes below `/api/v1`, consistent structured
 errors, streaming chat, and development-only graph inspection. At minimum,
 cover health/readiness, provider availability, notebooks, folders, history,
@@ -639,7 +649,7 @@ parsing, keyword-stage heuristics, and unrestricted manual advancement.
 
 Ticket 03 / #16 clarifies the default confirmation contract: a nonterminal
 ADVANCE creates a pending recommendation without completing the current stage
-or unlocking its destination. Thinking Path shows **Confirm next stage** and
+or unlocking its destination. Thinking Path shows **Move to [stage]** and
 **Stay here**; one acceptance atomically awards first completion and changes
 focus. Literal chat confirmation uses the same decision service. Repeated or
 stale decisions cannot award completion twice. The store conditionally claims
@@ -663,6 +673,13 @@ is optional scaffolding. Application regex/wording checks neither veto an
 informal ADVANCE nor promote a formal-looking STAY. Shared and stage prompts
 keep coaching in the current stage until confirmation. Deterministic mocks
 verify routing and persistence, not real-model semantic quality.
+
+A submitted replacement HMW receives its own assessment. The application uses
+draft structure or explicit replacement wording to identify the submission and
+the validated coaching result to judge readiness. The commit that saves this
+result withdraws the prior pending decision or creates a new one. Critique
+availability is a read-only projection of the active conversation. It can
+remain available after **Stay here** without re-opening the stage decision.
 
 Ticket 04 / #17 adds a read-only `project_resume` projection to learning-state.
 It uses active, stage-tagged transcript contributions as student work, labels

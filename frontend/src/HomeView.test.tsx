@@ -158,12 +158,14 @@ it('shows To Work on with the saved next action when no stage decision is pendin
   expect(screen.queryByRole('button', { name: 'Stay here' })).toBeNull();
 });
 
-it('starts an Improve my design chat from Home', () => {
+it('starts a lecture question from Home', () => {
   const startChat = vi.fn();
   render(<HomeView owner="a" name="Kai" entries={[]} summaries={{}}
     locked={false} openChat={vi.fn()} startChat={startChat} expired={vi.fn()}/>);
-  fireEvent.click(screen.getByRole('button', { name: 'Improve my design' }));
-  expect(startChat).toHaveBeenCalledWith('improve');
+  fireEvent.click(screen.getByRole('button', { name: 'Ask a lecture question' }));
+  expect(startChat).toHaveBeenCalledWith('lecture');
+  expect(screen.getByText('Get an answer from your course materials.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Improve my design' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Start my design project' })).toBeTruthy();
 });
 

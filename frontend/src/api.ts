@@ -70,6 +70,7 @@ export async function verifiedBootstrap(signal: AbortSignal): Promise<Awaited<Re
 export interface Project {
   owner_id: string; thread_id: string; current_stage: string; stages: Stage[];
   pending: { id: string; from_stage: string; to_stage: string; rationale: string } | null;
+  hmw_evaluation_available?: boolean;
   recaps?: MilestoneRecapView[];
   review?: {
     project_brief?: ProjectBriefResult;

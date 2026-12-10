@@ -20,6 +20,37 @@ HMW_SCAFFOLD_STAGE_ID = "problem_identification"
 COACH_WELCOME_KIND = "coach_welcome"
 
 _HMW_MARKER = "how might we"
+_HMW_DRAFT_START_RE = re.compile(
+    r"(?:^|[.!?]\s+)\s*(?:(?:hmw|problem statement)\s*:\s*)?how might we\b",
+    re.IGNORECASE,
+)
+_HMW_REPLACEMENT_RE = re.compile(
+    r"\b(?:(?:(?:my|our) )?(?:new|revised|updated|replacement)|"
+    r"i (?:am replacing|revised|updated) my(?: original)?)\s+"
+    r"(?:hmw|problem statement|problem framing)\s*(?::|\b(?:is|with)\b)\s*\S",
+    re.IGNORECASE,
+)
+_HMW_EVALUATION_RE = re.compile(
+    r"\b(?:evaluate|critique|review|feedback|pros and cons|trade-offs)\b.{0,75}"
+    r"\b(?:hmw|how might we|problem statement)\b",
+    re.IGNORECASE,
+)
+# A critique must be asked for. Ordinary work that mentions trade-offs or
+# feedback near "problem statement" is a contribution with its own readiness.
+_HMW_EVALUATION_ASK_RE = re.compile(
+    r"\?|^\s*(?:please\s+)?(?:evaluate|critique|review|assess|check)\b"
+    r"|\b(?:can|could|would|will) you\b|\bplease\b|\bwhat (?:are|is)\b"
+    r"|\b(?:i'?d|i would) like\b|\b(?:give|tell|show) me\b",
+    re.IGNORECASE,
+)
+# Only a reply about the draft continues an open critique. New evidence or
+# framing after a critique is assessed on its own.
+_HMW_CRITIQUE_REPLY_RE = re.compile(
+    r"\b(?:keep|kept|revise\w*|revising|change|reword\w*|rephras\w*|wording"
+    r"|clause|hmw|how might we|problem statement|draft|trade-?offs?"
+    r"|i (?:agree|disagree|prefer))\b",
+    re.IGNORECASE,
+)
 _MIN_HMW_CONTENT_WORDS = 6
 _HMW_META_RE = re.compile(
     r"|".join(
@@ -225,6 +256,68 @@ def student_workable_hmw_present(text: str | None) -> bool:
     return re.search(r"\bfor\b", after) is not None and re.search(
         r"\bso that\b", after
     ) is not None
+
+
+def is_hmw_draft_submission(text: str) -> bool:
+    """Recognize a submitted draft for reassessment, leaving quality to the coach."""
+    return bool(
+        _HMW_REPLACEMENT_RE.search(text)
+        or (_HMW_DRAFT_START_RE.search(text) and student_hmw_candidate_present(text))
+    )
+
+
+def is_hmw_evaluation_request(text: str) -> bool:
+    """Return whether this message explicitly asks for critique of an HMW.
+
+    Args:
+        text: The student's current message.
+
+    Returns:
+        True when the message names HMW critique and is phrased as a request
+        (a question, a leading command or a polite ask).
+    """
+    return bool(_HMW_EVALUATION_RE.search(text) and _HMW_EVALUATION_ASK_RE.search(text))
+
+
+def hmw_evaluation_discussion(
+    text: str, history: Sequence[Mapping[str, Any]],
+) -> bool:
+    """Recognize explicit critique and the student's immediate reply about it.
+
+    Args:
+        text: The student's current message.
+        history: Prior active-branch messages, oldest first.
+
+    Returns:
+        True for a critique request, or for the next student message when it
+        follows a critique request and talks about keeping or revising the
+        draft. A new draft or new project evidence returns False so it keeps
+        its own readiness assessment.
+    """
+    if is_hmw_evaluation_request(text):
+        return True
+    if is_hmw_draft_submission(text):
+        return False
+    if not _HMW_CRITIQUE_REPLY_RE.search(text):
+        return False
+    latest = next((str(row.get("content") or "") for row in reversed(history)
+                   if row.get("role") == "user"), "")
+    return is_hmw_evaluation_request(latest)
+
+
+def hmw_evaluation_available(active_messages: Sequence[Mapping[str, Any]]) -> bool:
+    """Read the latest assessed draft, including legacy declined recommendations."""
+    for message in reversed(active_messages):
+        assessment = _assistant_assessment(message)
+        if assessment is None or not _is_qualifying_pi_coaching(assessment):
+            continue
+        metadata = message["metadata"]
+        workable = metadata.get("hmw_draft_workable")
+        if isinstance(workable, bool):
+            return workable
+        if metadata.get("proposed_stage") == "concept_generation":
+            return metadata.get("decision_status") in {"pending", "rejected"}
+    return False
 
 
 def qualifying_pi_coaching_assessments(

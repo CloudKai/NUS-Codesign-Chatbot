@@ -166,6 +166,74 @@ export function practiceScaffold(dimension: string): string {
     ?? `I want to practise ${dimension}.\nHere is an example from my project…`;
 }
 
+/** One practice question tied to the selected skill; the saved quote supplies the starting point. */
+export function verbatimExcerpt(text: string, limit = 240): string {
+  const cleaned = text.trim();
+  const sentence = cleaned.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? cleaned;
+  const excerpt = sentence.length <= limit ? sentence : cleaned.slice(0, limit).trimEnd();
+  return excerpt;
+}
+
+export function practiceQuestion(dimension: string): string {
+  const prompts: Record<string, string> = {
+    analysis: 'What evidence would make you reconsider the direction in your saved work?',
+    interpretation: 'What else could this evidence mean for your users?',
+    inference: 'What conclusion do you draw, and what evidence could make it wrong?',
+    evaluation: 'Which part of this work is strongest, which is weakest, and why?',
+    explanation: 'Explain the reasoning behind this choice step by step.',
+    'self-regulation': 'What would you revise in this saved work, and why?',
+  };
+  return prompts[dimension.trim().toLowerCase()]
+    ?? 'What is one assumption here, and how would you test it?';
+}
+
+/** The saved quote supplies the starting point; the visible question is reused exactly. */
+export function practiceExercise(dimension: string, quote: string): string {
+  return `From my saved work:\n“${quote}”\n\nPractise ${dimension}: ${practiceQuestion(dimension)}\n\nMy response: `;
+}
+
+export interface PracticeContribution {
+  stageId: string;
+  stageLabel: string;
+  messageId: string;
+  quote: string;
+}
+
+/** Most recent substantive student contribution, preferring the current stage. */
+export function practiceContribution(project: Project): PracticeContribution | null {
+  const current = project.stages.find(stage => stage.id === project.current_stage);
+  const ordered = current
+    ? [current, ...project.stages.filter(stage => stage.id !== current.id).reverse()]
+    : [...project.stages].reverse();
+  for (const stage of ordered) {
+    const item = [...stage.student_work].reverse().find(entry => isStudentWork(entry.text));
+    if (item) return {
+      stageId: stage.id,
+      stageLabel: stage.label,
+      messageId: item.message_id,
+      quote: verbatimExcerpt(item.text),
+    };
+  }
+  return null;
+}
+
+export interface ScaffoldDraftState {
+  before: string;
+  after: string;
+}
+
+/** Apply a scaffold without erasing typed text; a repeat click replaces only the last scaffold. */
+export function applyScaffoldDraft(
+  current: string,
+  prompt: string,
+  previous: ScaffoldDraftState | null,
+): { text: string; state: ScaffoldDraftState } {
+  const untouched = Boolean(previous && current === previous.after);
+  const before = untouched && previous ? previous.before : current;
+  const text = before.trim() ? `${before}\n\n${prompt}` : prompt;
+  return { text, state: { before, after: text } };
+}
+
 /**
  * True when a saved message is real student thinking. One-word commands such as "move" and a practice
  * starter sent without any added words are left out of the Thinking Path so the list stays short.
@@ -173,7 +241,9 @@ export function practiceScaffold(dimension: string): string {
 export function isStudentWork(text: string): boolean {
   const plain = text.trim();
   if (plain.split(/\s+/).length < 2) return false;
-  return !/^I want to practise [^\n]+\.\n[^\n]*(…|\.\.\.)\s*$/.test(plain);
+  if (/^evaluate my hmw[.!?]*$/i.test(plain)) return false;
+  if (/^I want to practise [^\n]+\.\n[^\n]*(…|\.\.\.)\s*$/.test(plain)) return false;
+  return !/^From my saved work:\n[\s\S]*\n\nPractise [^\n]+: [^\n]*\n\nMy response:\s*$/.test(plain);
 }
 
 export const improveScaffold = (item: string) => `Working on this feedback: “${item}”\n\nHere is how I will address it: `;

@@ -14,10 +14,11 @@ import { ThinkingPath, type ReviewTab } from './ThinkingPath';
 import { REVIEW_LIMITS, ResizeHandle, useWorkspaceLayoutContext, applyLayoutStyle } from './workspaceLayout';
 import { Icon } from './Icon';
 import { CoachText } from './CoachText';
+import { StreamingReply } from './StreamingReply';
 import { ThinkingIndicator } from './ThinkingIndicator';
 import { ReasoningPrompts } from './ReasoningPrompts';
+import { composerPrompt } from './composerPrompt';
 import { hasProjectWork } from './StageStepper';
-import { ModeSwitch } from './ModeSwitch';
 import { StageRecommendation, MilestoneBanner, type Milestone } from './StageRecommendation';
 import { StageStarters } from './StageStarters';
 import { CoachCheckIn } from './CoachCheckIn';
@@ -66,32 +67,78 @@ function restoreReview(key: string): { open: boolean; tab?: ReviewTab } {
   } catch { return { open: false }; }
 }
 
+/** Tab-scoped check-in dismissals for one stage key; unreadable storage simply dismisses nothing. */
+function readDismissedRules(key: string): string[] {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) || '[]');
+    return Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
+  } catch { return []; }
+}
+
+interface CheckInDismissals { key: string; rules: string[]; hidden: boolean }
+
+/** True below the 767px phone breakpoint, where the keyboard needs the composer area. */
+function usePhoneViewport(): boolean {
+  const query = '(max-width: 767px)';
+  const [phone, setPhone] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(query).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(query);
+    const update = () => setPhone(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return phone;
+}
+
+/** The two composer modes: project coaching, and lecture Q&A on its own saved route. */
+type ComposerMode = 'project' | 'lecture';
+
+/** Map any stored or requested intent onto a live mode; Improve my design is now Design coaching. */
+function composerMode(value: Intent | 'lecture' | undefined): ComposerMode | undefined {
+  if (value === 'lecture') return 'lecture';
+  if (value) return 'project';
+  return undefined;
+}
+
+/** The one native radio group; short labels and one muted description line explain the modes. */
+const composerModes = [
+  { id: 'project', label: 'Design coaching', short: 'Design',
+    description: 'Work through your project. The coach may suggest moving on.' },
+  { id: 'lecture', label: 'Lecture help', short: 'Lecture',
+    description: 'Answers from your course materials. Never moves your stages.' },
+] as const satisfies ReadonlyArray<{ id: ComposerMode; label: string; short: string; description: string }>;
+const modeDescriptionId = 'mode-description';
+
 /** Mode a saved chat reopens in: the student's latest turn when saved project data shows it, else the chat's kind of work. */
-function savedIntent(page: Page, project: Project): Intent {
+function savedIntent(page: Page, project: Project): ComposerMode {
   const work = hasProjectWork(project);
   const projectIds = new Set(project.stages.flatMap(stage => [...stage.student_work, ...stage.feedback].map(item => item.message_id)));
   const last = page.messages.map(message => message.role).lastIndexOf('user');
   if (last >= 0) {
     const intent = page.messages[last].interaction_intent;
     if (intent === 'project_coaching') return 'project';
-    if (intent === 'improve_design' || intent === 'lecture_help') return 'improve';
+    if (intent === 'lecture_help') return 'lecture';
+    // An older Improve my design turn now belongs to Design coaching.
+    if (intent === 'improve_design') return 'project';
     const reply = page.messages[last + 1];
     if (projectIds.has(page.messages[last].id) || (reply && projectIds.has(reply.id))) return 'project';
     // Older unclassified turns fall back to the saved project projection.
     if (work) return 'project';
   }
-  return work ? 'project' : 'improve';
+  return 'project';
 }
 
 /** Keep draft, focus and loaded transcript stable during progress and evidence inspection. */
 export function Conversation({ page, project, owner, refresh, expired, busy, loadEarlier, locateMessage, externalBlocked, activity, onHelp: _onHelp, preferredIntent, showStarters, intentRequest, summary, startIntent, displayTitle = page.notebook.name, parent, seededBookmarks = null, artifactSelection, onArtifactSelectionConsumed }: {
   page: Page; project: Project; owner: string; refresh: () => Promise<void>; expired: () => void;
-  onHelp: () => void; preferredIntent: Intent; showStarters: boolean;
-  intentRequest?: { id: string; intent: Intent; n: number };
+  onHelp: () => void; /** Legacy or Home hint; Improve my design resolves to Design coaching. */ preferredIntent?: Intent | 'lecture'; showStarters: boolean;
+  intentRequest?: { id: string; intent: Intent | 'lecture'; n: number };
   externalBlocked: boolean; activity: (value: boolean) => void;
   locateMessage: (id: string) => Promise<boolean>;
   busy: boolean; loadEarlier: () => Promise<void>;
-  summary?: ChatSummary; startIntent?: Intent;
+  summary?: ChatSummary; startIntent?: Intent | 'lecture';
   displayTitle?: string;
   parent?: { name: string; open: () => void; disabled: boolean };
   seededBookmarks?: Bookmarks | null;
@@ -116,8 +163,10 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const canvasSelectionRef = useRef<CanvasSelection | null>(null);
   const artifactSelectionRef = useRef<ArtifactSelection | null>(artifactSelection ?? null);
   artifactSelectionRef.current = artifactSelection ?? null;
-  const [mode, setIntent] = useState<Intent | undefined>(initial.current.pending?.intent ?? initial.current.intent ?? (page.total_count ? savedIntent(page, project) : startIntent));
-  const intent = mode ?? preferredIntent;
+  const [mode, setMode] = useState<ComposerMode | undefined>(composerMode(
+    initial.current.pending?.intent ?? initial.current.intent ?? startIntent)
+    ?? (page.total_count ? savedIntent(page, project) : undefined));
+  const intent: ComposerMode = mode ?? composerMode(preferredIntent) ?? 'project';
   const reviewKey = `codesign-review:${owner}:${page.notebook.id}`;
   const initialReview = useRef(restoreReview(reviewKey));
   const [pathOpen, setPathOpen] = useState(initialReview.current.open);
@@ -131,14 +180,26 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const allDone = useRef(project.stages.every(stage => stage.completed));
   const checkInKey = `codesign-checkin:${owner}:${page.notebook.id}:${project.current_stage}`;
   const startersKey = `codesign-starters:${owner}:${page.notebook.id}`;
-  const [dismissedRules, setDismissedRules] = useState<string[]>(() => {
-    try { const value = JSON.parse(sessionStorage.getItem(checkInKey) || '[]'); return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []; }
-    catch { return []; }
-  });
-  const [checkInHidden, setCheckInHidden] = useState(false);
+  // Dismissals and the in-memory hide belong to one stage: a stage change starts a fresh card.
+  const [checkInDismissals, setCheckInDismissals] = useState<CheckInDismissals>(() => ({ key: checkInKey, rules: readDismissedRules(checkInKey), hidden: false }));
+  const currentDismissals = checkInDismissals.key === checkInKey
+    ? checkInDismissals : { key: checkInKey, rules: readDismissedRules(checkInKey), hidden: false };
+  const dismissedRules = currentDismissals.rules;
+  const checkInHidden = currentDismissals.hidden;
   const [startersCollapsed, setStartersCollapsedState] = useState(() => {
-    try { return sessionStorage.getItem(startersKey) === 'collapsed'; } catch { return false; }
+    try {
+      const stored = sessionStorage.getItem(startersKey);
+      if (stored !== null) return stored === 'collapsed';
+    } catch { /* Fall back to the viewport default. */ }
+    // Phones open with one row, so suggestions never dominate the composer.
+    return typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
   });
+  const [composerFocused, setComposerFocused] = useState(false);
+  /** A tap inside the composer keeps the focused layout until its click lands. */
+  const keepComposerLayout = useRef(false);
+  /** A stage the student moved into this session, until they share something in it. */
+  const [enteredStage, setEnteredStage] = useState<string | null>(null);
+  const phone = usePhoneViewport();
   const layout = useWorkspaceLayoutContext();
   // The saved Review width rides a CSSOM rule: the production CSP blocks inline style attributes.
   useEffect(() => { applyLayoutStyle('conversation', { '--review-w': `${layout.reviewWidth}px` }); }, [layout.reviewWidth]);
@@ -187,8 +248,11 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   }, []);
   const [moving, setMoving] = useState(false);
   const [projectUncertain, setProjectUncertain] = useState(false);
-  const intentRef = useRef(intent);
-  intentRef.current = intent;
+  const intentRef = useRef<Intent | undefined>(intent === 'lecture' ? undefined : intent);
+  // A saved draft carries a design intent only: Lecture help rides its own route flag on the send.
+  intentRef.current = intent === 'lecture' ? undefined : intent;
+  const modeRef = useRef<ComposerMode>(intent);
+  modeRef.current = intent;
   const [text, setText] = useState(initial.current.text);
   const [attachments, setAttachments] = useState<Attachment[]>(initial.current.attachments ?? []);
   const [uploading, setUploading] = useState(false);
@@ -259,7 +323,8 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   }, [text]);
 
   function remember(nextText: string, nextPending: Receipt | null, nextAttachments = attachments) {
-    setIntent(intentRef.current);
+    // An explicit Lecture help choice survives typing: it is never a design intent.
+    if (modeRef.current !== 'lecture') setMode(composerMode(intentRef.current));
     textRef.current = nextText;
     pendingRef.current = nextPending;
     setText(nextText);
@@ -267,6 +332,14 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     setAttachments(nextAttachments);
     try { sessionStorage.setItem(storageKey, JSON.stringify({ text: nextText, pending: nextPending, intent: intentRef.current, attachments: nextAttachments })); }
     catch { setStorageError(true); }
+  }
+
+  /** One place that switches the composer mode and keeps the saved draft receipt honest. */
+  function chooseMode(next: ComposerMode) {
+    modeRef.current = next;
+    intentRef.current = next === 'lecture' ? undefined : next;
+    setMode(next);
+    remember(textRef.current, pendingRef.current);
   }
 
   async function uploadAttachments(files: File[]) {
@@ -483,6 +556,20 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   useEffect(() => { activity(moving || uploading || projectUncertain || feedbackBusy); }, [moving, uploading, projectUncertain, feedbackBusy]);
   const editIndex = pending?.message ? page.messages.findIndex(message => message.id === pending.message) : -1;
   const visibleMessages = editIndex >= 0 ? page.messages.slice(0, editIndex) : page.messages;
+  // A new message shows in the transcript from send until the saved copy arrives.
+  // The receipt is the source, so it also survives a reload during recovery.
+  const outgoing = pending && !pending.message && !pending.preserveDraft ? pending : null;
+  const latestUserId = [...page.messages].reverse().find(message => message.role === 'user')?.id ?? '';
+  const latestCoachId = [...page.messages].reverse().find(message => message.role === 'assistant')?.id ?? '';
+  // Transcript state when this send began, so the in-flight copies can step
+  // aside in the same render that shows their saved versions.
+  const [turnBase, setTurnBase] = useState<{ key: string; user: string; coach: string } | null>(null);
+  if (pending && turnBase?.key !== pending.key) setTurnBase({ key: pending.key, user: latestUserId, coach: latestCoachId });
+  const sameTurn = Boolean(pending) && turnBase?.key === pending?.key;
+  // Once a newer student message is saved, the transcript already shows this one.
+  const showOutgoing = Boolean(outgoing) && (!sameTurn || turnBase?.user === latestUserId);
+  // Once a newer coach reply is saved, the streamed copy has been replaced.
+  const showPreview = Boolean(preview) && (!sameTurn || turnBase?.coach === latestCoachId);
 
   useEffect(() => { if (evidence) evidenceHeading.current?.focus({ preventScroll: true }); }, [evidence]);
 
@@ -498,12 +585,21 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     if (!transition) return;
     setTransition(null);
     if (transition.from === transition.to || project.current_stage !== transition.to) return;
+    // A freshly entered stage keeps its no-work check-in until the student shares something.
+    setEnteredStage(transition.to);
     if (project.stages.every(stage => stage.completed)) { setMilestone({ kind: 'finished' }); return; }
     const completed = project.stages.findIndex(stage => stage.id === transition.from) + 1;
     const next = project.stages.find(stage => stage.id === transition.to)?.label;
     const from = project.stages.find(stage => stage.id === transition.from)?.label ?? '';
     if (completed > 0 && next) setMilestone({ kind: 'stage', completed, total: project.stages.length, next, from });
   }, [transition, project]);
+
+  useEffect(() => {
+    if (!enteredStage) return;
+    // A later move owns its own welcome; saved work in this stage ends this one.
+    if (enteredStage !== project.current_stage) { setEnteredStage(null); return; }
+    if ((project.stages.find(item => item.id === enteredStage)?.student_work.length ?? 0) > 0) setEnteredStage(null);
+  }, [enteredStage, project]);
 
   function closePath() {
     explicitReview.current = false;
@@ -514,8 +610,13 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const isEmpty = page.messages.length === 0 && !watching && !pending;
   const reviewDisabled = watching || checking || busy || moving || uploading || !!pending || projectUncertain || externalBlocked || feedbackBusy;
   /** Single path for every scaffold button: keep the draft, optionally switch mode, focus the composer. No send. */
-  function insertScaffold(prompt: string, switchTo?: Intent) {
-    if (switchTo && !(watching || checking || moving || pendingRef.current)) { intentRef.current = switchTo; setIntent(switchTo); }
+  function insertScaffold(prompt: string, switchTo?: Intent | 'lecture') {
+    if (switchTo && !(watching || checking || moving || pendingRef.current)) {
+      // Every scaffold belongs to project coaching, whatever legacy intent asked for it.
+      intentRef.current = 'project';
+      modeRef.current = 'project';
+      setMode('project');
+    }
     // Replace only an untouched earlier scaffold. Never delete words the student typed.
     const current = textRef.current;
     const applied = applyScaffoldDraft(current, prompt, lastScaffold.current);
@@ -545,19 +646,32 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     ));
   const stageNumber = Math.max(0, project.stages.findIndex(stage => stage.id === project.current_stage)) + 1;
   const turnBusy = watching || checking || moving || uploading || !!pending;
-  const checkIn = projectMode && !canEvaluateHmw && !checkInHidden && !milestone && !isEmpty && !turnBusy && !text.trim() && !projectUncertain && !(pathOpen && !reviewDocked)
-    ? chooseCheckIn(project, summary, intent, dismissedRules) : null;
+  const checkInCandidate = projectMode && !checkInHidden
+    ? chooseCheckIn(project, summary, projectMode ? 'project' : 'improve', dismissedRules) : null;
+  // One prompt owns the composer area; this order is the whole rule.
+  const prompt = composerPrompt({
+    projectMode, empty: isEmpty, busy: turnBusy, typing: text.trim().length > 0,
+    decisionPending: Boolean(pendingDecision), milestone: Boolean(milestone),
+    evaluateHmw: canEvaluateHmw, checkIn: Boolean(checkInCandidate), starters: showStarters,
+    uncertain: projectUncertain, reviewOverlay: pathOpen && !reviewDocked,
+    phone, composerFocused, enteredStageWithoutWork: enteredStage === project.current_stage,
+  });
+  const checkIn = prompt === 'check-in' ? checkInCandidate : null;
+  // The phone keyboard owns the whole area, including the HMW chip: nothing may sit above the field.
+  const keyboardUp = phone && composerFocused;
+  // The HMW check is the pending decision's own action, so it stays available; the function's
+  // 'hmw' result is what keeps the two cards from competing with it.
+  const showHmwEvaluation = canEvaluateHmw && !keyboardUp;
   function dismissCheckIn(item: CheckIn) {
-    const next = [...dismissedRules, item.rule];
-    setCheckInHidden(true);
-    setDismissedRules(next);
+    const next = [...currentDismissals.rules, item.rule];
+    setCheckInDismissals({ key: checkInKey, rules: next, hidden: true });
     try { sessionStorage.setItem(checkInKey, JSON.stringify(next)); } catch { /* Optional tab preference. */ }
   }
-  const showChips = projectMode && !canEvaluateHmw && showStarters && !isEmpty && !checkIn && !milestone && !text.trim() && !turnBusy;
+  const showChips = prompt === 'starters';
   // The composer dock changes height when a check-in or the suggestions appear. Keep the latest message in view.
   useEffect(() => {
     if (stickToLatest.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [checkIn?.rule, showChips, startersCollapsed]);
+  }, [checkIn?.rule, showChips, showHmwEvaluation, startersCollapsed]);
   const openReview = (tab?: ReviewTab) => { explicitReview.current = true; setPathTab(value => ({ tab: tab ?? value.tab, n: value.n + 1 })); setPathOpen(true); };
   async function decideInline(route: string, body: object) {
     await stageAction(route, body);
@@ -568,7 +682,8 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     setPathOpen(false);
     if (!pendingRef.current) {
       intentRef.current = 'project';
-      setIntent('project');
+      modeRef.current = 'project';
+      setMode('project');
       remember(textRef.current, null);
     }
     window.requestAnimationFrame(() => composer.current?.focus({ preventScroll: true }));
@@ -580,13 +695,17 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     if (!intentRequest || intentRequest.n === appliedIntent.current) return;
     appliedIntent.current = intentRequest.n;
     if (intentRequest.id !== page.notebook.id || pendingRef.current || turnBusy) return;
-    intentRef.current = intentRequest.intent;
-    setIntent(intentRequest.intent);
+    const requested = composerMode(intentRequest.intent) ?? 'project';
+    intentRef.current = requested === 'lecture' ? undefined : 'project';
+    modeRef.current = requested;
+    setMode(requested);
     remember(textRef.current, null);
   }, [intentRequest?.n]);
 
+  // Any tap in the conversation blurs a focused phone composer before its click
+  // lands; holding the layout until then keeps the tap on its target.
   return <section aria-label="Saved conversation" className={`conversation ${pathOpen ? 'review-open' : ''}`}
-    data-review={pathOpen ? layout.review : undefined}>
+    data-review={pathOpen ? layout.review : undefined} onPointerDownCapture={() => { keepComposerLayout.current = true; }}>
     <header className="chat-heading">
       <h2 title={parent ? `${parent.name} › ${displayTitle}` : displayTitle}>
         {parent ? <><button className="crumb-parent" disabled={parent.disabled} aria-label={`Open notebook ${parent.name}`} onClick={parent.open}>
@@ -631,8 +750,8 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
       void loadEarlier().then(() => window.requestAnimationFrame(() => { panel.scrollTop = scroll + panel.scrollHeight - height; }));
     }}>Load earlier messages</button> : null}
     {isEmpty ? <div className="chat-welcome"><span className="welcome-mark"><Icon name="spark"/></span>
-      <h1>{intent === 'improve' ? 'Improve my design' : 'Make room for a better question.'}</h1>
-      <p>{intent === 'improve' ? 'Share your design and what you’d like to improve.' : 'Bring a half-formed thought. We’ll work through it together.'}</p>
+      <h1>{intent === 'lecture' ? 'Ask a question from your course.' : 'Make room for a better question.'}</h1>
+      <p>{intent === 'lecture' ? 'Ask about a lecture, reading or course idea.' : 'Bring a half-formed thought. We’ll work through it together.'}</p>
       {showStarters && intent === 'project' ? <ReasoningPrompts disabled={checking || moving || externalBlocked} onChoose={choosePrompt}/> : null}
     </div> : null}
     {visibleMessages.map(message => <article id={`message-${message.id}`} data-message-id={message.id} data-highlighted={highlighted === message.id || undefined} tabIndex={-1} className={`message ${message.role === 'user' ? 'student' : 'coach'}${edit?.id === message.id ? ' editing' : ''}`} key={message.id}>
@@ -661,7 +780,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
           onClick={() => void star(message.id, !isStarred(message.id, message.starred))}><Icon name="star"/></button>
         <button aria-label={message.role === 'user' ? 'Copy your message' : 'Copy answer'} title="Copy" onClick={() => { void navigator.clipboard.writeText(message.content).then(() => setStatus('Message copied.')).catch(() => setStatus('Could not copy. Select the message text to copy it.')); }}><Icon name="copy"/></button>
         {message.role === 'user' ? <button aria-label="Edit message" title="Edit message" disabled={watching || checking || moving || !!pending || externalBlocked || projectUncertain} id={`edit-trigger-${message.id}`} onClick={() => { stickToLatest.current = false; setEdit({ id: message.id, text: message.content }); }}><Icon name="edit"/></button> : null}
-        {message.role !== 'user' ? <button className="use-in-project" disabled={watching || checking || moving || !!pending || externalBlocked}
+        {message.role !== 'user' && intent !== 'lecture' ? <button className="use-in-project" disabled={watching || checking || moving || !!pending || externalBlocked}
           onClick={() => insertScaffold(feedbackToProjectScaffold(message.content), 'project')}><Icon name="path"/> Use in my project</button> : null}
         {message.feedback_available ? <div role="group" aria-label="Was this answer useful?">
           {(['useful', 'not_useful'] as const).map(kind => <button key={kind} aria-label={kind === 'useful' ? 'Useful' : 'Not useful'} title={kind === 'useful' ? 'Useful' : 'Not useful'} aria-pressed={message.rating === kind} disabled={feedbackBusy || watching || checking || !!pending || externalBlocked} onClick={() => void rate(message.id, kind)}><Icon name={kind === 'useful' ? 'up' : 'down'}/></button>)}
@@ -679,9 +798,20 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
             disabled={watching || checking || moving || !!pending || externalBlocked || projectUncertain}/>)
         : null}
     </article>)}
+    {showOutgoing && outgoing ? <article className="message student outgoing" aria-label="You, sending">
+      <h3>You <span className="writing-marker" aria-hidden="true">sending</span></h3>
+      <div className="message-content">{outgoing.text}</div>
+      {outgoing.attachments?.length ? <p className="supporting">{outgoing.attachments.map(file => file.title).join(', ')}</p> : null}
+      <div className="message-actions outgoing-actions" aria-hidden="true"/>
+    </article> : null}
     {projectMode && milestone ? <MilestoneBanner milestone={milestone} onDismiss={() => setMilestone(null)} onReview={() => { setMilestone(null); openReview('Summary'); }}
       onReflect={from => { setMilestone(null); insertScaffold(reflectionScaffold(from), 'project'); }}/> : null}
-    {projectMode ? <StageRecommendation project={project} disabled={reviewDisabled} act={decideInline}/> : null}
+    {projectMode ? <StageRecommendation project={project} disabled={reviewDisabled} act={decideInline}
+      decideInReview={reviewDocked && pathOpen ? () => {
+        openReview('Progression');
+        // The docked panel is already open, so move focus to the decision itself once the tab renders.
+        requestAnimationFrame(() => document.getElementById('recommendation-title')?.focus({ preventScroll: false }));
+      } : undefined}/> : null}
     {evidence ? <aside className="evidence" aria-label="Cited evidence">
       <div className="evidence-heading"><h3 ref={evidenceHeading} tabIndex={-1}>{citationText(evidence.citation)}</h3>
         <button onClick={() => {
@@ -692,8 +822,8 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
       <button onClick={() => void download()}>Download original source</button>
       {downloadError ? <p role="alert">{downloadError}</p> : null}
     </aside> : null}
-    {preview ? <article className="message preview"><h3>Coach · unsaved preview</h3><CoachText text={preview}/></article> : null}
-    {watching && !preview ? <article className="message coach"><h3>Coach</h3><ThinkingIndicator /></article> : null}
+    {showPreview ? <StreamingReply text={preview}/> : null}
+    {watching && !preview && (!sameTurn || turnBase?.coach === latestCoachId) ? <article className="message coach"><h3>Coach</h3><ThinkingIndicator status={status}/></article> : null}
     {pending && !watching ? <div className="recovery-actions" role="status" aria-label="Checking your answer">
       {checking ? <span className="typing-dots" aria-hidden="true"><i/><i/><i/></span> : <>
         <span>{status}</span>
@@ -721,7 +851,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     </div> : null}
     {checkIn ? <CoachCheckIn checkIn={checkIn} onAct={item => insertScaffold(item.scaffold, 'project')} onDismiss={dismissCheckIn}/> : null}
     {showChips ? <StageStarters stageId={project.current_stage} disabled={externalBlocked} collapsed={startersCollapsed} setCollapsed={setStartersCollapsed} onChoose={choosePrompt}/> : null}
-    {canEvaluateHmw ? <div className="stage-starters hmw-evaluation">
+    {showHmwEvaluation ? <div className="stage-starters hmw-evaluation">
       <p className="supporting">Check the trade-offs before you decide whether to move on.</p>
       <div className="stage-chips">
       <button type="button" disabled={turnBusy || busy || projectUncertain || externalBlocked || feedbackBusy}
@@ -729,7 +859,19 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
         Evaluate my HMW
       </button>
     </div></div> : null}
-    <form className="composer" onSubmit={event => { event.preventDefault(); void send(); }}>
+    <form className="composer" onSubmit={event => {
+      event.preventDefault();
+      // Lecture help posts to its own saved route; the receipt records the route, never a fake design intent.
+      if (modeRef.current === 'lecture' && !textRef.current.trim()) return;
+      // A send ends the tap guard. If the field still holds focus the phone
+      // keyboard is still up, so the prompt strip stays away.
+      keepComposerLayout.current = false;
+      setComposerFocused(document.activeElement === composer.current);
+      // Sharing something in a freshly entered stage lets its check-in speak again.
+      setEnteredStage(null);
+      void send(false, modeRef.current === 'lecture'
+        ? { key: newRequestKey(), text: textRef.current, attachments, legacyLectureRoute: true } : undefined);
+    }}>
       <input ref={attachmentInput} hidden type="file" multiple aria-label="Attach files to your message" onChange={event => {
         const files = Array.from(event.target.files ?? []);
         event.target.value = '';
@@ -745,19 +887,43 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
         <button type="button" className="icon-button" aria-label="Stop discussing the draft"
           onClick={onArtifactSelectionConsumed}><Icon name="close"/></button>
       </p> : null}
-      <label className="sr-only" htmlFor="lecture-question">{intent === 'improve' ? 'What you want to improve' : 'Your project contribution'}</label>
+      <label className="sr-only" htmlFor="lecture-question">{intent === 'lecture' ? 'Your lecture question' : 'Your project contribution'}</label>
       <textarea ref={composer} id="lecture-question" value={text} maxLength={12000} rows={3} aria-describedby="composer-hint" onKeyDown={event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
           event.preventDefault();
           event.currentTarget.form?.requestSubmit();
         }
       }}
-        placeholder={intent === 'improve' ? "Share your design and what you’d like to improve…" : "Share an idea or ask a question…"} onChange={event => remember(event.target.value, pendingRef.current)}/>
+        placeholder={intent === 'lecture' ? "Ask about a lecture, reading or course idea…" : "Share an idea or ask a question…"}
+        onFocus={() => setComposerFocused(true)} onBlur={event => {
+          // A tap inside the composer blurs the field before its click lands: keep the layout so the
+          // tap is not lost to a reflow. The guard clears as soon as that tap is over.
+          if (keepComposerLayout.current) {
+            const field = event.currentTarget;
+            window.setTimeout(() => {
+              keepComposerLayout.current = false;
+              // The tap has landed; if it moved focus elsewhere, the keyboard is gone.
+              if (document.activeElement !== field) setComposerFocused(false);
+            }, 0);
+            return;
+          }
+          setComposerFocused(false);
+        }}
+        onChange={event => remember(event.target.value, pendingRef.current)}/>
       <div className="composer-actions">
         <button className="icon-button attach-button" type="button" aria-label="Attach files" title="Attach files" disabled={externalBlocked || uploading || watching || !!pending} onClick={() => attachmentInput.current?.click()}><Icon name="attach"/></button>
-        <ModeSwitch value={intent} disabled={watching || checking || moving || !!pending} onChange={next => {
-        intentRef.current = next; setIntent(next); remember(textRef.current, pendingRef.current);
-      }}/>
+        <div className="composer-mode">
+          <fieldset className="mode-switch" disabled={watching || checking || moving || !!pending}
+            aria-describedby={modeDescriptionId}
+            title="Design coaching follows the Thinking Path and the coach may suggest moving on. Lecture help answers questions about lectures, readings and course ideas.">
+            <legend className="sr-only">Conversation mode</legend>
+            {composerModes.map(option => <label key={option.id}>
+              <input type="radio" name="conversation-mode" value={option.id} checked={intent === option.id}
+                onChange={() => chooseMode(option.id)}/>
+              <span><span className="mode-long">{option.label}</span><span className="mode-short" aria-hidden="true">{option.short}</span></span>
+            </label>)}
+          </fieldset>
+        </div>
         <span className="composer-hint" id="composer-hint">↵ send · ⇧ ↵ new line</span>
         {intent === 'project' ? <button className="hint-button" type="button" title="Ask the coach for a question that helps you think, not the answer" disabled={externalBlocked || watching || checking || moving || !!pending}
           onClick={() => insertScaffold(hintScaffold(stageLabel), 'project')}>
@@ -766,11 +932,15 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
           title={stopping ? 'Stopping…' : 'Stop generating'} disabled={!canStop || stopping}
           onClick={() => void stopGeneration()}><Icon name="close"/></button> :
         <button className="primary send-button" aria-label="Send message" title="Send message" type="submit" disabled={watching || checking || busy || moving || projectUncertain || externalBlocked || uploading || feedbackBusy || !!pending || !text.trim()}><Icon name="arrow"/></button>}</div>
+      {/* One block under the actions row: never a flex child of it, so it cannot overlap the radios. */}
+      <p className="mode-description" id={modeDescriptionId}>
+        {composerModes.find(option => option.id === intent)?.description ?? ''}
+      </p>
     </form>
     {storageError ? <p role="alert">Tab storage is unavailable. Keep a copy of your draft before reloading.</p> : null}
-    {/* In-progress is wordless: the transcript's bouncing dots carry the state. */}
+    {/* The transcript placeholder names the in-progress step; this line carries outcomes. */}
     <div className="turn-status" role="status" aria-live="polite">{watching || checking || pending ? '' : status}</div>
-    <p className="composer-note">Your coach can make mistakes. You decide what goes into your work.</p>
+    <p className="composer-note" data-composer-focused={composerFocused || undefined}>Your coach can make mistakes. You decide what goes into your work.</p>
     </div></div>
     </div>
     {pathOpen ? <dialog ref={reviewPanel} id="project-review" className="project-panel" aria-labelledby="review-heading"

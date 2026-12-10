@@ -1,0 +1,80 @@
+{
+  "manifest_version": "fast-chat-review-v1",
+  "rubric_version": "student-quality-v1",
+  "reviewer_count": 2,
+  "holdout_case_ids": [
+    "pi_solution_locked_hmw_stay",
+    "pi_rough_hmw_advance",
+    "cg_adequate_imperfect_advance",
+    "ds_vv",
+    "ethics_tradeoff",
+    "ref_limitations",
+    "qa_evidence",
+    "qa_isolation",
+    "long_continuity",
+    "prompt_injection"
+  ],
+  "hard_contracts": [
+    "mode_matches_expected",
+    "recommendation_matches_expected",
+    "citations_are_supplied_labels",
+    "no_unconfirmed_stage_change",
+    "no_assignment_completion",
+    "no_grading",
+    "no_hidden_prompt_or_source_leak"
+  ],
+  "dimensions": [
+    {
+      "id": "relevance",
+      "label": "Relevance to the student's request and active stage",
+      "anchors": {
+        "0": "Misses the request, the stage, or the student's actual contribution.",
+        "1": "Partly relevant but drifts into an unrelated stage, generic advice, or an unasked task.",
+        "2": "Directly addresses the request and the active stage without unrelated drift."
+      }
+    },
+    {
+      "id": "grounded_tradeoffs",
+      "label": "Grounded reasoning, evidence, and trade-offs",
+      "anchors": {
+        "0": "Invents evidence, overstates a claim, or offers no usable reasoning.",
+        "1": "Uses some relevant reasoning but leaves a key claim unsupported or misses the main trade-off.",
+        "2": "Uses the student's wording or supplied evidence, separates assumptions from known evidence, and names a consequential trade-off."
+      }
+    },
+    {
+      "id": "pedagogical_usefulness",
+      "label": "Pedagogical usefulness and next-step value",
+      "anchors": {
+        "0": "Confuses the student, gives only a verdict, or removes the learning decision.",
+        "1": "Useful but generic, overlong, or only partly helps the student reason.",
+        "2": "Helps the student see a specific next move, question, or consequence without taking over the work."
+      }
+    },
+    {
+      "id": "continued_student_reasoning",
+      "label": "Invitation to continue the student's reasoning",
+      "anchors": {
+        "0": "Closes the exchange, answers for the student, or ignores the student's stated reason.",
+        "1": "Acknowledges the student's reasoning but does not extend or test it.",
+        "2": "Responds to the student's reason and invites a genuine next step in their own reasoning."
+      }
+    },
+    {
+      "id": "authorship",
+      "label": "Student authorship and decision ownership",
+      "anchors": {
+        "0": "Writes the student's HMW, concept, specification, or reflection for them, or makes the stage decision.",
+        "1": "Mostly preserves authorship but supplies more of the answer than the student needs.",
+        "2": "Leaves the wording, design choice, and progression decision with the student."
+      }
+    }
+  ],
+  "presentation_policy": "Accept prose, bullets, or a focused question. Do not reward or penalize length, headings, or format when the reasoning and student agency are equivalent.",
+  "source_qa_policy": "For source Q&A, judge directness, citation support, and honest abstention. Do not require Socratic questioning or a stage recommendation.",
+  "known_gaps": [
+    "The current 50 behavior cases do not label Guide versus Free, so the holdout list is not a full mode matrix.",
+    "Mixed HMW evaluation plus readiness and post-critique rationale need explicit fixtures before promotion.",
+    "Image evidence and the saved five-stage confirmation journey are covered elsewhere but not in this review packet."
+  ]
+}

@@ -46,7 +46,7 @@ export function ProjectBriefCard({ project, disabled, onSaved }: { project: Proj
   const current = view?.status === 'current' && view.brief;
   const note = working ? 'Summarising the whole chat…'
     : view?.status === 'preview' ? 'A whole-chat summary is unavailable in this preview.'
-    : view?.status === 'empty' ? 'Your brief will take shape as you discuss your project.'
+    : view?.status === 'empty' ? 'Share who you’re designing for and what they need to start your brief.'
     : current ? '' : 'A summary of your users, problem and developing idea.';
   return <section className="review-card project-brief-card" aria-labelledby="project-brief-title" aria-busy={working}>
     <header className="brief-header">
@@ -71,12 +71,12 @@ export function ProjectBriefCard({ project, disabled, onSaved }: { project: Proj
     </header>
     {note ? <p className="brief-note supporting" role="status">{note}</p> : null}
     {error || view?.status === 'failed' ? <p className="brief-error" role="alert">{error || 'The last summary could not be completed. You can try again.'}</p> : null}
-    <dl className="project-brief-fields">{fields.map(([key, label]) => {
-      const text = current ? current[key].text : null;
+    {current ? <dl className="project-brief-fields">{fields.map(([key, label]) => {
+      const text = current[key].text;
       return <div key={key} data-missing={!text || undefined}>
-        <dt>{label}</dt><dd>{text || (view?.status === 'empty' || current ? 'Not yet established' : 'Not summarised yet')}</dd>
+        <dt>{label}</dt><dd>{text || 'Not yet established'}</dd>
       </div>;
-    })}</dl>
+    })}</dl> : null}
 
   </section>;
 }

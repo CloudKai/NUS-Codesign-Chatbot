@@ -63,4 +63,3 @@ it('opens a popover with a labelled field and closes it on Escape', async () => 
   fireEvent.keyDown(field, { key: 'Escape' });
   await waitFor(() => expect(screen.queryByLabelText('Title')).toBeNull());
 });
-

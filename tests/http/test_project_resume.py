@@ -57,7 +57,7 @@ def test_resume_tracks_confirmation_revisit_and_restart(tmp_path: Path, monkeypa
     pending = sent.json()['pending_transition']
     before = client.get(f'{path}/learning-state').json()['project_resume']['stages'][0]
     assert before['decision'] == 'pending'
-    assert 'Confirm next stage' in before['next_action']
+    assert 'decide whether to move on or stay here' in before['next_action']
     assert client.post(f"{path}/phase-transitions/{pending['id']}/resolve", json={'accepted': True}).status_code == 200
     assert client.post(f'{path}/learning-state/select-stage', json={'stage_id': 'problem_identification'}).status_code == 200
     restored = TestClient(create_app(StudentStore(database), auto_advance_stages=False))

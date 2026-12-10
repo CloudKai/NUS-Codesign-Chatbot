@@ -539,3 +539,111 @@ def test_stream_error_after_partial_text_is_a_provider_failure():
     with coach_progress(None, None, lambda text: None):
         with pytest.raises(ProviderUnavailableError):
             _provider(client).assess(_request())
+
+
+def _over_long_payload() -> dict[str, Any]:
+    """A coach payload whose prose is fine but whose list fields run long."""
+    return {
+        "response_text": "Who has the hardest time crossing, and when?",
+        "assessment": {
+            "current_stage": "problem_identification",
+            "recommendation": "advance",
+            "recommendation_rationale": "Workable student HMW.",
+            "guidance_questions": ["One?", "Two?", "Three?", "Four?", "Five?"],
+            "review_strengths": ["a", "b", "c", "d", "e", "f"],
+            "review_improvements": ["a", "b", "c", "d", "e"],
+            "critical_understanding_level": "x" * 300,
+            "confidence": 1.4,
+        },
+    }
+
+
+def test_over_long_optional_assessment_fields_do_not_lose_a_paid_reply() -> None:
+    """Long optional lists or labels are trimmed so a valid reply is still saved."""
+    from backend.bedrock_provider import _validated_result
+
+    result = _validated_result(_over_long_payload(), _request(current_stage="problem_identification"))
+    assert result.response_text == "Who has the hardest time crossing, and when?"
+    assert result.assessment.recommendation is StageDecision.ADVANCE
+    assert len(result.assessment.guidance_questions) == 3
+    assert len(result.assessment.review_strengths) == 4
+    assert len(result.assessment.review_improvements) == 4
+    assert len(result.assessment.critical_understanding_level) <= 120
+    assert result.assessment.confidence == 1.0
+
+
+def test_a_reply_without_text_or_stage_decision_still_fails_closed() -> None:
+    """Repair never invents the reply or the recommendation."""
+    from backend.bedrock_provider import _validated_result
+
+    payload = _over_long_payload()
+    payload["response_text"] = ""
+    with pytest.raises(ProviderUnavailableError):
+        _validated_result(payload, _request(current_stage="problem_identification"))
+    payload = _over_long_payload()
+    payload["assessment"]["recommendation"] = "skip"
+    with pytest.raises(ProviderUnavailableError):
+        _validated_result(payload, _request(current_stage="problem_identification"))
+
+
+def test_a_rejected_reply_logs_field_names_but_not_student_text(caplog: pytest.LogCaptureFixture) -> None:
+    """The failure log names the invalid fields and never copies reply text."""
+    import logging
+
+    from backend.bedrock_provider import _validated_result
+
+    payload = _over_long_payload()
+    payload["response_text"] = ""
+    payload["assessment"]["working_conclusion"] = "PRIVATE STUDENT WORDS"
+    with caplog.at_level(logging.WARNING), pytest.raises(ProviderUnavailableError):
+        _validated_result(payload, _request(current_stage="problem_identification"))
+    logged = " ".join(record.getMessage() for record in caplog.records)
+    assert "response_text" in logged
+    assert "PRIVATE STUDENT WORDS" not in logged
+
+
+def test_an_interrupted_stream_records_estimated_tokens_not_metered_ones(caplog: pytest.LogCaptureFixture) -> None:
+    """A stopped or broken stream still bills: record a labelled estimate, keep real meters null."""
+    import logging
+
+    from backend.coaching.progress import coach_progress
+
+    events = _stream_pieces(_output(response_text="Who has the hardest time crossing, and when?"))[:6]
+    client = FakeBedrockRuntime(stream_events=events)
+    with caplog.at_level(logging.INFO), coach_progress(None, None, lambda text: None):
+        with pytest.raises(ProviderUnavailableError):
+            _provider(client).assess(_request())
+    usage = [json.loads(record.getMessage()) for record in caplog.records
+             if '"generation_usage"' in record.getMessage()]
+    assert usage, "a generation_usage event is emitted for the failed attempt"
+    event = usage[-1]
+    assert event["success"] is False
+    assert event["input_tokens"] is None and event["output_tokens"] is None
+    assert event["estimated_input_tokens"] > 0
+    assert event["estimated_output_tokens"] > 0
+
+
+def test_a_completed_stream_keeps_metered_tokens_and_no_estimate(caplog: pytest.LogCaptureFixture) -> None:
+    import logging
+
+    from backend.coaching.progress import coach_progress
+
+    events = _stream_pieces(_output()) + [{"metadata": {"usage": {"inputTokens": 900, "outputTokens": 120}}}]
+    client = FakeBedrockRuntime(stream_events=events)
+    with caplog.at_level(logging.INFO), coach_progress(None, None, lambda text: None):
+        _provider(client).assess(_request())
+    event = [json.loads(r.getMessage()) for r in caplog.records if '"generation_usage"' in r.getMessage()][-1]
+    assert (event["input_tokens"], event["output_tokens"]) == (900, 120)
+    assert event["estimated_input_tokens"] is None and event["estimated_output_tokens"] is None
+
+
+def test_guidance_that_is_not_a_question_is_dropped_not_fatal() -> None:
+    """A statement among optional guidance prompts must not lose a billed reply."""
+    from backend.bedrock_provider import _validated_result
+
+    payload = _over_long_payload()
+    payload["assessment"]["guidance_questions"] = [
+        "Who has the hardest time crossing?", "Compare the two options.", "  ",
+    ]
+    result = _validated_result(payload, _request(current_stage="problem_identification"))
+    assert result.assessment.guidance_questions == ["Who has the hardest time crossing?"]

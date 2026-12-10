@@ -53,8 +53,9 @@ from backend.learning.journey import (
     normalize_journey,
     selectable_stage_ids,
 )
-from backend.learning.resume import StageResume, project_resume
+from backend.learning.hmw import HMW_SCAFFOLD_STAGE_ID, hmw_evaluation_available
 from backend.learning.recaps import MilestoneRecap
+from backend.learning.resume import StageResume, project_resume
 from backend.learning.stages import THINKING_STAGES
 from backend.owner_context import OwnerServices
 from backend.operational_metrics import record_stage_transition
@@ -340,6 +341,7 @@ class ReaderProject(BaseModel):
     current_stage: str
     stages: list[ReaderStage]
     pending: ReaderPending | None
+    hmw_evaluation_available: bool = False
     review: ReaderReview
     # Persisted confirmed-milestone recaps: read-only history that never
     # completes or advances a stage; malformed saved entries are dropped.
@@ -505,6 +507,11 @@ def reader_project_view(thread_id: str, owner: OwnerServices) -> ReaderProject:
             id=pending.id, from_stage=pending.from_stage, to_stage=pending.to_stage,
             rationale=pending.assessment.recommendation_rationale,
         ) if pending else None,
+        hmw_evaluation_available=(
+            resume.current_stage == HMW_SCAFFOLD_STAGE_ID
+            and HMW_SCAFFOLD_STAGE_ID not in journey["completed_stages"]
+            and hmw_evaluation_available(messages)
+        ),
         review=ReaderReview(
             project_brief=owner.coach.project_brief.read(thread_id),
             summary=review["saved_summary"] or str(metadata.get("learning_summary") or "").strip(),
@@ -527,6 +534,21 @@ class ReaderStopTurn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     idempotency_key: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
+
+
+class ReaderCoachTurnStatus(BaseModel):
+    """Read-only recovery state for one exact browser coach request identity.
+
+    ``pending`` means a live reservation may still save the turn, ``saved``
+    means the reply is durable and can be adopted, and ``absent`` means no turn
+    will arrive for this key. Polling never writes or generates, and the saved
+    reply itself stays on the legacy saved-turn lookup so this contract does not
+    widen the browser's coaching schema surface.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["pending", "saved", "absent"]
+    retry_after_seconds: int | None = Field(default=None, ge=1, le=3600)
 
 
 def register_notebook_reader(
@@ -870,6 +892,31 @@ def register_notebook_reader(
         if owner.workspace.get_thread(thread_id) is None:
             raise HTTPException(status_code=404, detail="Notebook not found")
         return owner.coach.completed_turn(thread_id, idempotency_key)
+
+    @app.get(
+        "/api/v1/reader/threads/{thread_id}/coach-turn/status",
+        response_model=ReaderCoachTurnStatus, operation_id="readerCoachTurnStatus",
+        responses={401: {"model": ReaderError}, 403: {"model": ReaderError}, 404: {"model": ReaderError}},
+    )
+    def coach_turn_status(
+        thread_id: str,
+        idempotency_key: str = Query(min_length=1, max_length=128),
+        owner: OwnerServices = Depends(reader_owner),
+    ) -> ReaderCoachTurnStatus:
+        """Report pending, saved or absent for one owned request identity.
+
+        This is the read-only seam a browser uses after a dropped stream. It
+        never reserves a key, promotes a marker, invokes a provider or writes
+        history, so the original turn keeps its own lease and identity. The
+        legacy ``CoachTurn | None`` lookup remains for prior callers.
+        """
+        if owner.workspace.get_thread(thread_id) is None:
+            raise HTTPException(status_code=404, detail="Notebook not found")
+        state = owner.coach.request_status(thread_id, idempotency_key)
+        return ReaderCoachTurnStatus(
+            status=state.status,
+            retry_after_seconds=state.retry_after_seconds,
+        )
 
     @app.get("/api/v1/reader/threads/{thread_id}/messages/{message_id}/citations/{source_id}/content")
     def cited_content(

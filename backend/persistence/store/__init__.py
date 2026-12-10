@@ -7,6 +7,7 @@ from backend.persistence.store.contracts import (
     CoachRequestInProgressError,
     CoachRequestLeaseLostError,
     CoachRequestReservation,
+    CoachRequestStatus,
     ConversationRevisionConflictError,
     ConversationRevisionResult,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "CoachRequestInProgressError",
     "CoachRequestLeaseLostError",
     "CoachRequestReservation",
+    "CoachRequestStatus",
     "ConversationRevisionConflictError",
     "ConversationRevisionResult",
 ]

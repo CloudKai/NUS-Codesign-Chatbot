@@ -52,6 +52,7 @@ async page => {
   await page.getByRole('tab', { name: 'Summary', exact: true }).click();
   const summary = page.getByRole('tabpanel', { name: 'Summary', exact: true });
   const headings = await summary.getByRole('heading').allTextContents();
+  assert(headings[0] === 'Your next step', 'Lead with one actionable next step');
   assert(fixture.current_stage === 'reflection' && fixture.stages.every(stage => stage.student_work.length), 'Fixture must contain work in all five stages');
   assert(headings.findIndex(text => text.startsWith('Problem identification')) > 0, 'Summary must show ordered stage feedback after its project summary');
   let last = 0;
@@ -68,7 +69,7 @@ async page => {
       for (const text of items) assert((await section.innerText()).includes(text), `Saved feedback changed: ${text}`);
     }
   }
-  assert(headings.indexOf('How your idea scores') > last, 'Facione must follow all stage feedback');
+  assert(headings.indexOf('Your critical-thinking skills') > last, 'Facione must follow all stage feedback');
   const summaryText = summary.getByRole('heading', { name: 'Your project so far', exact: true });
   await summaryText.waitFor();
   const writes = [];
@@ -87,7 +88,7 @@ async page => {
     const positiveBox = await summary.getByRole('region', { name: 'Going well in Problem identification', exact: true }).boundingBox();
     const nextBox = await summary.getByRole('region', { name: 'To work on in Problem identification', exact: true }).boundingBox();
     assert(nextBox.y - positiveBox.y - positiveBox.height >= 12, 'Separate strengths and next steps so wrapped feedback stays readable');
-    const scoreSection = summary.getByRole('region', { name: 'How your idea scores' });
+    const scoreSection = summary.getByRole('region', { name: 'Your critical-thinking skills' });
     const detail = scoreSection.locator('details').filter({ has: page.getByText('All six skill scores', { exact: true }) });
     if (!await detail.evaluate(element => element.open)) await detail.locator('summary').click();
     for (const score of fixture.review.facione_scores.filter(item => item.score !== null)) {

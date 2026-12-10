@@ -337,6 +337,10 @@ def test_production_edge_allows_the_built_reader_contract_and_keeps_internal_rou
                     continue
                 pattern = {"get": get_re, "post": post_re, "put": put_re}[method]
                 assert re.fullmatch(pattern, path), (name, method.upper(), path)
+        # The Thinking map read is part of the shipped student contract.
+        assert re.fullmatch(get_re, "/api/v1/reader/threads/T/thinking-map"), (name, "thinking-map")
+        # The developer-only demo seed stays unreachable through every edge.
+        assert re.fullmatch(post_re, "/api/v1/reader/threads/T/example-chats") is None, name
         # Schema-less browser routes the built frontend calls directly.
         for path in ("/api/v1/reader/threads/T/artifacts/A/export",
                      "/api/v1/reader/threads/T/canvases/C/export",

@@ -156,6 +156,14 @@ describe('notebook lifecycle through the generated contracts', () => {
     expect(cached.notebooks.map(item => item.id)).toEqual(['new', 'nb', 'chat']);
   });
 
+  it('has no Default mode control, so new chats open in Design coaching', async () => {
+    renderTools();
+    expect(await screen.findByText('Preferences are saved to your workspace.')).toBeTruthy();
+    expect(screen.queryByText('Default mode for new chats')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Default mode' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Improve my design' })).toBeNull();
+  });
+
   it('settings omit the model name and current-chat rename, assignment and delete controls', async () => {
     const client = createReaderQueryClient();
     seedNotebooks(client, 'a', list);

@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
+from backend.learning.hmw import is_hmw_evaluation_request
 from backend.learning.stages import THINKING_STAGES
 
 if TYPE_CHECKING:
@@ -597,6 +598,10 @@ def classify_workflow_intent(
     # 6. Named move
     named = _target_from_named_move(text)
     if named is not None:
+        if named == "concept_generation" and is_hmw_evaluation_request(message):
+            # A mixed critique and move request needs coaching and a readiness
+            # decision, even when it names the destination explicitly.
+            return WorkflowIntent(kind="readiness", progression_effect="evaluate")
         return WorkflowIntent(
             kind="move_stage",
             target_stage_id=named,
@@ -608,6 +613,12 @@ def classify_workflow_intent(
         return WorkflowIntent(kind="move_next", progression_effect="evaluate")
     if _EMBEDDED_READINESS_OR_NEXT.search(text):
         return WorkflowIntent(kind="readiness", progression_effect="evaluate")
+    if is_hmw_evaluation_request(message):
+        clauses = re.split(r"[.!?]\s+|\band(?:\s+tell\s+me\s+if)?\s+", text, flags=re.IGNORECASE)
+        for clause in clauses:
+            request = normalize_workflow_text(clause)
+            if _MOVE_NEXT.fullmatch(request) or _READINESS.fullmatch(request):
+                return WorkflowIntent(kind="readiness", progression_effect="evaluate")
 
     # 8. Prior-stage review
     prior = _prior_stage_review_target(text, current_stage=stage_key)
