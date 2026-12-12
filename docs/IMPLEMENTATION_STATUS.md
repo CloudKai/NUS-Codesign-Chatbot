@@ -2,6 +2,17 @@
 
 ## Current status
 
+### Review Summary visual polish (2026-12-12 SGT)
+
+The Summary now leads with an indigo card containing the next-step text.
+The practice question leads a separate card with the saved quote
+and both actions in the footer. Project details groups the closed disclosures.
+Native disclosure,
+draft insertion, message jump, and conditional content behavior are retained.
+The React production build, lint, 19 focused frontend unit tests, and 11 mock
+browser cases passed. The browser cases cover both appearances,
+390 px phones, and desktop docks down to 320 px. There are no backend or data
+changes.
 ### Review Summary redesign (2026-12-11 SGT)
 
 The React Review Summary is now one flat reading column rather than a stack of

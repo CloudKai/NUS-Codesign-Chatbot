@@ -40,7 +40,7 @@ const project: Project = {
 
 function renderReview() {
   return render(<ThinkingPath project={project} title="Crossing" disabled={false}
-    act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
+    act={async () => {}} onClose={() => {}} status=""
     insertScaffold={() => {}} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
     refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={() => {}}>
     {null}
@@ -65,7 +65,7 @@ it('shows the saved work and criteria for the pending decision in Review', () =>
       rationale: 'Your problem statement now names who is affected.' },
   };
   render(<ThinkingPath project={pendingProject} title="Crossing" disabled={false}
-    act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
+    act={async () => {}} onClose={() => {}} status=""
     insertScaffold={() => {}} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
     refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={() => {}}>
     {null}
@@ -97,7 +97,7 @@ it('puts the Review decision controls before the work excerpt and criteria', () 
       rationale: 'Your problem statement now names who is affected.' },
   };
   render(<ThinkingPath project={pendingProject} title="Crossing" disabled={false}
-    act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
+    act={async () => {}} onClose={() => {}} status=""
     insertScaffold={() => {}} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
     refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={() => {}}>
     {null}
@@ -194,7 +194,7 @@ it('keeps one saved excerpt beside the next step and links the practice question
     ] },
   };
   render(<ThinkingPath project={savedProject} title="Crossing" disabled={false}
-    act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
+    act={async () => {}} onClose={() => {}} status=""
     insertScaffold={insertScaffold} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
     refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={jumpToMessage}>
     {null}
@@ -225,7 +225,7 @@ it('shows the saved excerpt and its link even when no skill is assessed', () => 
     stages: [{ ...project.stages[0], student_work: [{ message_id: 'm7', text: 'People wait at the curb, then hurry across.' }] }, project.stages[1]],
   };
   render(<ThinkingPath project={savedProject} title="Crossing" disabled={false}
-    act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
+    act={async () => {}} onClose={() => {}} status=""
     insertScaffold={() => {}} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
     refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={jumpToMessage}>
     {null}
@@ -252,7 +252,7 @@ it('falls back to an attributed earlier excerpt only when an assessed skill can 
     review: { summary: '', strengths: [], improvements: [], facione_scores: [{ dimension: 'Analysis', score: 2 }] },
   };
   render(<ThinkingPath project={savedProject} title="Crossing" disabled={false}
-    act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
+    act={async () => {}} onClose={() => {}} status=""
     insertScaffold={() => {}} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
     refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={() => {}}>
     {null}
@@ -273,7 +273,7 @@ it('offers a clearly general exercise that never talks about saved work when no 
     ] },
   };
   render(<ThinkingPath project={scoredProject} title="Crossing" disabled={false}
-    act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
+    act={async () => {}} onClose={() => {}} status=""
     insertScaffold={insertScaffold} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
     refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={() => {}}>
     {null}
@@ -301,7 +301,7 @@ const recap = (id: string, stage_label: string, confirmed_at: string, messageId?
 function renderSummary(extra: Partial<Project> = {}, jumpToMessage = vi.fn()) {
   const savedProject: Project = { ...project, ...extra };
   render(<ThinkingPath project={savedProject} title="Crossing" disabled={false}
-    act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
+    act={async () => {}} onClose={() => {}} status=""
     insertScaffold={() => {}} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
     refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={jumpToMessage}>
     {null}
@@ -417,7 +417,7 @@ it('shows stage feedback only for stages with items, and the skill levels inside
 function renderStageDetail(stage: Project['stages'][number], jumpToMessage = vi.fn(), disabled = false) {
   const savedProject: Project = { ...project, stages: [stage, project.stages[1]] };
   render(<ThinkingPath project={savedProject} title="Crossing" disabled={disabled}
-    act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
+    act={async () => {}} onClose={() => {}} status=""
     insertScaffold={() => {}} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
     refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={jumpToMessage}>
     {null}

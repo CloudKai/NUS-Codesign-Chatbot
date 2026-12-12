@@ -612,6 +612,8 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
 
   function closePath() {
     explicitReview.current = false;
+    // A manual close returns focus to Review even after jumping to a saved message.
+    setHighlighted('');
     setPathOpen(false);
     window.requestAnimationFrame(() => pathToggle.current?.focus({ preventScroll: true }));
   }
@@ -684,20 +686,6 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const openReview = (tab?: ReviewTab) => { explicitReview.current = true; setPathTab(value => ({ tab: tab ?? value.tab, n: value.n + 1 })); setPathOpen(true); };
   async function decideInline(route: string, body: object) {
     await stageAction(route, body);
-    window.requestAnimationFrame(() => composer.current?.focus({ preventScroll: true }));
-  }
-
-  function startDesignChat() {
-    setPathOpen(false);
-    // An explicit Continue in chat owns the handoff: drop a saved-message highlight so its
-    // restore-focus effect cannot take the composer focus in the same frame.
-    setHighlighted('');
-    if (!pendingRef.current) {
-      intentRef.current = 'project';
-      modeRef.current = 'project';
-      setMode('project');
-      remember(textRef.current, null);
-    }
     window.requestAnimationFrame(() => composer.current?.focus({ preventScroll: true }));
   }
 
@@ -973,7 +961,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
         refreshBookmarks={() => { void readBookmarks().catch(() => setBookmarkError('Could not load bookmarks. Try again.')); }}
         jumpToMessage={id => void jumpToMessage(id)} removeStar={id => void star(id, false)} key={pathTab.n} project={project} title={displayTitle} initialTab={pathTab.tab} onTabChange={tab => setPathTab(value => ({ ...value, tab }))} insertScaffold={insertScaffold}
         disabled={reviewDisabled}
-        act={stageAction} startInChat={startDesignChat} onClose={closePath} status={reviewStatus}>
+        act={stageAction} onClose={closePath} status={reviewStatus}>
         {projectUncertain && !moving ? <p className="review-recovery" role="alert">Check saved project before another action. <button disabled={busy} onClick={() => void refreshProject()}>Refresh saved project</button></p> : null}
       </ThinkingPath>
     </dialog> : null}

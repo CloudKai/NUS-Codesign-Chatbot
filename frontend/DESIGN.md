@@ -213,17 +213,19 @@ read-only check in between; only a failed or interrupted stream uses recovery.
   the suggestion chip style and keeps a 44px target on phones.
 - **Reasoning starters:** short labeled buttons append editable scaffolds while
   preserving existing text. Mobile shows two starters and expands the rest on request.
-- **Review Summary:** a single reading column starts with **Your next step**
-  and one primary **Continue in chat** action. One attributed saved excerpt and
-  **Find this message** provide context. **Practice this** shares that excerpt
+- **Review Summary:** a single reading column starts with a high-contrast
+  **Your next step** card with the recommended action in text.
+  The practice card leads with its question, then shows one saved excerpt.
+  **Find this message** and **Practice this** share the card footer. The practice action shares the excerpt
   and inserts the visible question as an editable draft. The question suits a
   proposal or question as well as an observation. A clearly labelled general
   exercise appears when skill feedback is available without suitable saved work.
-  The action hierarchy and flat layout hold in the 320 px dock and phone modal.
+  The action hierarchy and single-column layout hold in the 320 px dock and phone modal.
   Text links and disclosures retain visible focus and 44px phone targets.
   The available **Project brief**, **Confirmed decisions**, **Stage feedback**,
-  and **Critical-thinking skills** sections use closed native disclosures with
-  thin separators. Empty sections are omitted. The brief keeps its five
+  and **Critical-thinking skills** sections sit under **Project details** as
+  closed native disclosures in one bordered group with outline icons. Empty
+  sections are omitted. The brief keeps its five
   categories, explicit generation and retry, and version-bound saved result.
   Confirmed decisions stay newest first, with dates and saved-message links.
   Stage feedback only lists stages with saved items. Critical-thinking skills

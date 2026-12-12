@@ -103,11 +103,10 @@ Open **Review** from the chat header. On a phone it opens full screen.
 - **Progression**: the five stages, your next step, and any decision waiting
   for you. Expand a stage to see its criteria and **Your latest work for this
   stage**, with **Find this message**.
-- **Summary** starts with **Your next step**. Use **Continue in chat** to
-  return to the message box or **Find this message** to revisit the saved
-  contribution shown. When a practice question is available, **Practice this**
+- **Summary** starts with **Your next step**. Use **Find this message** to
+  revisit the saved contribution shown. When a practice question is available, **Practice this**
   adds it to your draft for you to answer and send.
-  Open **Project brief** to summarise the whole chat. **Confirmed decisions**
+  Under **Project details**, open **Project brief** to summarise the whole chat. **Confirmed decisions**
   shows your stage moves, **Stage feedback** shows saved coaching comments,
   and **Critical-thinking skills** shows your detailed feedback and tips.
   Those sections appear as your project gains the relevant information.

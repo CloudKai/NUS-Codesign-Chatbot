@@ -367,7 +367,8 @@ for (const combo of COMBOS) {
       const summary = dialog.getByRole('tabpanel', { name: 'Summary' });
       const nextStep = summary.getByRole('region', { name: 'Your next step' });
       const confirmed = summary.locator('summary').filter({ hasText: /^Confirmed decisions$/ });
-      await expect(nextStep.getByRole('button', { name: 'Continue in chat' })).toBeVisible();
+      await expect(nextStep.getByRole('heading', { name: 'Your next step' })).toBeVisible();
+      await expect(summary.getByRole('button', { name: 'Continue in chat' })).toHaveCount(0);
       await expect(confirmed).toHaveCount(0);
       await expect(summary.getByText('No saved feedback yet')).toHaveCount(0);
       await page.screenshot({ path: `${SHOTS}/${prefix}-summary-before-decision.png` });
@@ -394,7 +395,7 @@ for (const combo of COMBOS) {
       }));
       expect(layout.horizontalOverflow).toBe(false);
       expect(layout.quoteCount).toBe(1);
-      for (const control of [nextStep.getByRole('button', { name: 'Continue in chat' }), excerptLink, practiceButton, confirmed]) {
+      for (const control of [excerptLink, practiceButton, confirmed]) {
         if (!docked) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
       const quoteContrast = contrastRatio(await readStyle(nextStep.locator('blockquote')));
@@ -486,9 +487,9 @@ for (const combo of COMBOS) {
       const practiceQuote = await nextStep.locator('blockquote').innerText();
       const practiceQuestion = await nextStep.locator('.review-practice-question').innerText();
       await practiceButton.click();
-      await nextStep.getByRole('button', { name: 'Continue in chat' }).click();
+      await dialog.getByRole('button', { name: 'Close Review' }).click();
       await expect(draft).toHaveValue(/^I still need to measure the crossing time\.[\s\S]*Practise .+[\s\S]*My response:/);
-      await expect(draft).toBeFocused();
+      await expect(page.locator('.path-toggle')).toBeFocused();
       expect(await draft.inputValue()).toContain(practiceQuote);
       expect(await draft.inputValue()).toContain(practiceQuestion);
       await expect(studentMessages).toHaveCount(savedCount);

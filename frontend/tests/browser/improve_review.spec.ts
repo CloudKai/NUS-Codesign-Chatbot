@@ -129,18 +129,14 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
     await review.getByRole('tab', { name: 'Summary' }).click();
     await expect(review.getByRole('heading', { name: 'Your next step' })).toBeVisible();
     await expect(review.getByText('Evaluate your HMW in chat', { exact: false })).toBeVisible();
-    await review.getByRole('button', { name: 'Continue in chat' }).click();
+    await review.getByRole('button', { name: 'Close Review' }).click();
 
     // The HMW evaluation keeps an unsent draft and clears the inline card.
     const evaluate = page.getByRole('button', { name: 'Evaluate my HMW' });
-    // The handoff focuses the composer on its own frame; wait for that to land so a
-    // later re-focus cannot race the phone keyboard dismissal below.
-    await expect(projectDraft).toBeFocused();
+    await expect(page.getByRole('button', { name: /^Review/ })).toBeFocused();
     await projectDraft.fill('This is my draft to keep.');
     if (viewport.width < 767) {
-      // On a phone the keyboard owns the composer area: Continue in chat focuses the
-      // field, so the chip returns only once the keyboard is dismissed. The typed
-      // draft must survive both the focus and the blur.
+      // The phone hides the chip while the composer has focus.
       await expect(evaluate).toHaveCount(0);
       await projectDraft.blur();
     }

@@ -19,11 +19,11 @@ function shortDate(value: string): string {
 }
 
 /** Show saved feedback and the explicit Thinking Path actions for this chat. */
-export function ThinkingPath({ projectMode = true, project, title, disabled, act, startInChat, onClose, status, children, insertScaffold, initialTab, onTabChange, bookmarks, bookmarkError, bookmarksReady, refreshBookmarks, removeStar, jumpToMessage }: {
+export function ThinkingPath({ projectMode = true, project, title, disabled, act, onClose, status, children, insertScaffold, initialTab, onTabChange, bookmarks, bookmarkError, bookmarksReady, refreshBookmarks, removeStar, jumpToMessage }: {
   jumpToMessage: (id: string) => void; bookmarks: Bookmark[]; bookmarkError: string; bookmarksReady: boolean; refreshBookmarks: () => void; removeStar: (id: string) => void;
   projectMode?: boolean;
   project: Project; title: string; disabled: boolean; insertScaffold: (text: string, switchTo?: 'project') => void; initialTab?: ReviewTab; onTabChange: (tab: ReviewTab) => void; act: (route: string, body: object) => Promise<void>;
-  startInChat: () => void; onClose: () => void; status: string; children: ReactNode;
+  onClose: () => void; status: string; children: ReactNode;
 }) {
   const [activeTab, setActiveTab] = useState<ReviewTab>(initialTab ?? 'Progression');
   const tabButtons = useRef<Array<HTMLButtonElement | null>>([]);
@@ -164,43 +164,46 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
     <section id="review-panel-summary" role="tabpanel" aria-labelledby="review-tab-summary"
       hidden={activeTab !== 'Summary'} tabIndex={0} className="review-summary">
       <section className="review-next" aria-labelledby="review-next-step">
-        <h3 id="review-next-step">Your next step</h3>
-        <p className="review-next-action">{nextAction}</p>
-        <button type="button" className="primary review-next-continue" disabled={disabled} onClick={startInChat}>Continue in chat</button>
+        <div className="review-next-card">
+          <h3 id="review-next-step">Your next step</h3>
+          <p className="review-next-action">{nextAction}</p>
+        </div>
         {excerpt || skills ? <div className="review-practice">
-          {skills ? <p className="review-practice-label">Practise <strong>{skills.grow}</strong></p> : null}
-          {excerpt ? <>
+          {skills ? <h4>Practise {skills.grow}</h4> : null}
+          {!excerpt ? <p className="review-practice-general">General exercise for any stage.</p> : null}
+          {skills ? <p className="review-practice-question">{practicePrompt}</p> : null}
+          {excerpt ? <figure className="review-practice-source">
             <blockquote className="review-excerpt">{excerpt}</blockquote>
-            {excerptSource ? <p className="review-excerpt-source">From {excerptSource}</p> : null}
-            <button type="button" className="card-link" disabled={disabled}
-              onClick={() => jumpToMessage(excerptId)}>Find this message</button>
-          </> : <p className="review-practice-general">General exercise for any stage.</p>}
-          {skills ? <>
-            <p className="review-practice-question">{practicePrompt}</p>
-            <button type="button" className="card-link" disabled={disabled}
-              onClick={() => insertScaffold(practiceAction, 'project')}>Practice this</button>
-          </> : null}
+            {excerptSource ? <figcaption className="review-excerpt-source">From {excerptSource}</figcaption> : null}
+          </figure> : null}
+          <footer className="review-practice-actions">
+            {excerpt ? <button type="button" className="review-find-message" disabled={disabled}
+              onClick={() => jumpToMessage(excerptId)}>Find this message</button> : null}
+            {skills ? <button type="button" className="review-practice-button" disabled={disabled}
+              onClick={() => insertScaffold(practiceAction, 'project')}><Icon name="edit"/> Practice this</button> : null}
+          </footer>
         </div> : null}
       </section>
       <div className="review-details">
+        {showBrief || recaps.length || feedbackStages.length || skills ? <h3>Project details</h3> : null}
         {showBrief ? <details className="review-detail" data-detail="project-brief">
-          <summary>Project brief</summary>
+          <summary><Icon name="document"/><span>Project brief</span><Icon name="chevronDown"/></summary>
           <ProjectBriefCard project={project} disabled={disabled} onSaved={setGeneratedBrief}/>
         </details> : null}
         {recaps.length ? <details className="review-detail" data-detail="confirmed-decisions">
-          <summary>Confirmed decisions</summary>
+          <summary><Icon name="check"/><span>Confirmed decisions</span><Icon name="chevronDown"/></summary>
           <ol className="recap-list" aria-label="Confirmed stage decisions">
             {recaps.map(recap => <RecapEntry key={recap.id} recap={recap} disabled={disabled} jumpToMessage={jumpToMessage}/>)}
           </ol>
         </details> : null}
         {feedbackStages.length ? <details className="review-detail" data-detail="stage-feedback">
-          <summary>Stage feedback</summary>
+          <summary><Icon name="chat"/><span>Stage feedback</span><Icon name="chevronDown"/></summary>
           <div className="summary-feedback-list">
             {feedbackStages.map(stage => <StageFeedback key={stage.id} stage={stage} review={review}/>)}
           </div>
         </details> : null}
         {skills ? <details className="review-detail" data-detail="skills">
-          <summary>Critical-thinking skills</summary>
+          <summary><Icon name="path"/><span>Critical-thinking skills</span><Icon name="chevronDown"/></summary>
           <p className="review-detail-note">Feedback on your critical thinking, not a grade. Tips are a general guide for each score.</p>
           <dl className="review-skill-list">
             {scores.map(item => <div key={item.dimension} data-unassessed={item.score === null || undefined}>
