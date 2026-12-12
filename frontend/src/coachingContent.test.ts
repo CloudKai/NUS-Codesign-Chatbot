@@ -5,6 +5,8 @@ import {
   isStudentWork,
   practiceContribution,
   practiceExercise,
+  practiceGeneralExercise,
+  practiceQuestion,
   verbatimExcerpt,
 } from './coachingContent';
 
@@ -52,13 +54,38 @@ describe('saved practice contribution', () => {
     const contribution = practiceContribution(project);
     expect(contribution?.messageId).toBe('m1');
     expect(contribution?.quote).toContain('**observed**');
+    expect(contribution?.truncated).toBe(true);
     expect(verbatimExcerpt('I **observed** people hurrying. More.')).toBe('I **observed** people hurrying.');
   });
 
-  it('phrases Analysis without assuming a priority was chosen', () => {
+  it('skips a stage when the caller excludes it, and flags an untruncated quote', () => {
+    const project = projectWithWork('One clean sentence.');
+    expect(practiceContribution(project)?.truncated).toBe(false);
+    expect(practiceContribution(project, { excludeStageId: 'problem_identification' })).toBeNull();
+  });
+
+  it('phrases the saved Analysis question without assuming a priority was chosen', () => {
     const text = practiceExercise('Analysis', 'I observed people hurrying.');
     expect(text).toContain('I observed people hurrying.');
-    expect(text).toContain('What evidence would make you reconsider the direction');
+    expect(text).toContain('Which part of what you saved matters most, and why?');
+    expect(text).not.toMatch(/evidence|\bchoice\b/i);
     expect(text).not.toContain('You picked a priority');
+  });
+
+  it('keeps the general question free of saved-work references and reuses it exactly', () => {
+    const text = practiceGeneralExercise('Analysis');
+    expect(text).toContain(practiceQuestion('Analysis', 'general'));
+    expect(text).not.toMatch(/saved work|what you wrote/i);
+    expect(practiceExercise('Interpretation', 'How might we help older people cross?')).toContain(
+      'Practise Interpretation: What does this suggest your users need? What else could it mean?',
+    );
+    expect(practiceQuestion('Interpretation', 'general')).toBe(
+      'What might this problem suggest your users need? What else could it mean?',
+    );
+  });
+
+  it('treats an unchanged general practice starter as a control, not student work', () => {
+    expect(isStudentWork(practiceGeneralExercise('Analysis'))).toBe(false);
+    expect(isStudentWork('From my saved work:\n“I observed…”\n\nPractise Analysis: Which part matters?\n\nMy response: ')).toBe(false);
   });
 });

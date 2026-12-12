@@ -133,8 +133,19 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
 
     // The HMW evaluation keeps an unsent draft and clears the inline card.
     const evaluate = page.getByRole('button', { name: 'Evaluate my HMW' });
-    await expect(evaluate).toBeVisible();
+    // The handoff focuses the composer on its own frame; wait for that to land so a
+    // later re-focus cannot race the phone keyboard dismissal below.
+    await expect(projectDraft).toBeFocused();
     await projectDraft.fill('This is my draft to keep.');
+    if (viewport.width < 767) {
+      // On a phone the keyboard owns the composer area: Continue in chat focuses the
+      // field, so the chip returns only once the keyboard is dismissed. The typed
+      // draft must survive both the focus and the blur.
+      await expect(evaluate).toHaveCount(0);
+      await projectDraft.blur();
+    }
+    await expect(evaluate).toBeVisible();
+    await expect(projectDraft).toHaveValue('This is my draft to keep.');
     await evaluate.click();
     await expect(replies).toHaveCount(3);
     await expect(projectDraft).toHaveValue('This is my draft to keep.');

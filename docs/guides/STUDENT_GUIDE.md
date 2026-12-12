@@ -103,17 +103,14 @@ Open **Review** from the chat header. On a phone it opens full screen.
 - **Progression**: the five stages, your next step, and any decision waiting
   for you. Expand a stage to see its criteria and **Your latest work for this
   stage**, with **Find this message**.
-- **Summary**: **Summarise chat** builds **Your project so far** from the
-  whole chat: who and why, the problem, your current idea, what matters and
-  what is still to explore. **Stage feedback** shows what is going well and
-  what to work on in each stage.
-  **Decisions you confirmed** lists your stage moves; older ones are under
-  **Earlier decisions**. **Your critical-thinking skills** shows the skill the
-  coach saw most and one to grow, each with a level out of 4 based on your
-  saved coaching turns. It is feedback for you, not a course mark. **Grow
-  next** suggests one skill to practise, and
-  **Practice this** puts a practice question in the message box without
-  sending it.
+- **Summary** starts with **Your next step**. Use **Continue in chat** to
+  return to the message box or **Find this message** to revisit the saved
+  contribution shown. When a practice question is available, **Practice this**
+  adds it to your draft for you to answer and send.
+  Open **Project brief** to summarise the whole chat. **Confirmed decisions**
+  shows your stage moves, **Stage feedback** shows saved coaching comments,
+  and **Critical-thinking skills** shows your detailed feedback and tips.
+  Those sections appear as your project gains the relevant information.
 - **My work**: messages you starred, with **Jump to message**.
 
 ![Review Summary](img/student-review-summary-1440.png)

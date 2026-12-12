@@ -174,17 +174,40 @@ export function verbatimExcerpt(text: string, limit = 240): string {
   return excerpt;
 }
 
-export function practiceQuestion(dimension: string): string {
-  const prompts: Record<string, string> = {
-    analysis: 'What evidence would make you reconsider the direction in your saved work?',
-    interpretation: 'What else could this evidence mean for your users?',
-    inference: 'What conclusion do you draw, and what evidence could make it wrong?',
-    evaluation: 'Which part of this work is strongest, which is weakest, and why?',
-    explanation: 'Explain the reasoning behind this choice step by step.',
-    'self-regulation': 'What would you revise in this saved work, and why?',
-  };
-  return prompts[dimension.trim().toLowerCase()]
-    ?? 'What is one assumption here, and how would you test it?';
+/** Where a practice question comes from: a quoted saved excerpt, or a general exercise. */
+export type PracticeSource = 'saved' | 'general';
+
+/** One short question per skill, worded for its source; it never calls the text evidence or a choice. */
+const PRACTICE_QUESTIONS: Record<string, Record<PracticeSource, string>> = {
+  analysis: {
+    saved: 'Which part of what you saved matters most, and why?',
+    general: 'Which part of your idea matters most, and why?',
+  },
+  interpretation: {
+    saved: 'What does this suggest your users need? What else could it mean?',
+    general: 'What might this problem suggest your users need? What else could it mean?',
+  },
+  inference: {
+    saved: 'What do you conclude, and what would make it wrong?',
+    general: 'What do you conclude, and what would make it wrong?',
+  },
+  evaluation: {
+    saved: 'Which part is strongest, which weakest, and why?',
+    general: 'Which part is strongest, which weakest, and why?',
+  },
+  explanation: {
+    saved: 'Walk through your reasoning step by step.',
+    general: 'Walk through your reasoning step by step.',
+  },
+  'self-regulation': {
+    saved: 'What would you revise, and why?',
+    general: 'What would you revise, and why?',
+  },
+};
+const GENERAL_PRACTICE_QUESTION = 'What is one assumption here, and how would you test it?';
+
+export function practiceQuestion(dimension: string, source: PracticeSource = 'saved'): string {
+  return PRACTICE_QUESTIONS[dimension.trim().toLowerCase()]?.[source] ?? GENERAL_PRACTICE_QUESTION;
 }
 
 /** The saved quote supplies the starting point; the visible question is reused exactly. */
@@ -192,27 +215,38 @@ export function practiceExercise(dimension: string, quote: string): string {
   return `From my saved work:\n“${quote}”\n\nPractise ${dimension}: ${practiceQuestion(dimension)}\n\nMy response: `;
 }
 
+/** The same question without a saved excerpt, for an assessed skill with no suitable quote yet. */
+export function practiceGeneralExercise(dimension: string): string {
+  return `Practise ${dimension}: ${practiceQuestion(dimension, 'general')}\n\nMy response: `;
+}
+
 export interface PracticeContribution {
   stageId: string;
   stageLabel: string;
   messageId: string;
   quote: string;
+  /** True when the quote is a shortened excerpt of the saved message. */
+  truncated: boolean;
 }
 
 /** Most recent substantive student contribution, preferring the current stage. */
-export function practiceContribution(project: Project): PracticeContribution | null {
+export function practiceContribution(project: Project, options: { excludeStageId?: string } = {}): PracticeContribution | null {
   const current = project.stages.find(stage => stage.id === project.current_stage);
-  const ordered = current
+  const ordered = (current
     ? [current, ...project.stages.filter(stage => stage.id !== current.id).reverse()]
-    : [...project.stages].reverse();
+    : [...project.stages].reverse()).filter(stage => stage.id !== options.excludeStageId);
   for (const stage of ordered) {
     const item = [...stage.student_work].reverse().find(entry => isStudentWork(entry.text));
-    if (item) return {
-      stageId: stage.id,
-      stageLabel: stage.label,
-      messageId: item.message_id,
-      quote: verbatimExcerpt(item.text),
-    };
+    if (item) {
+      const quote = verbatimExcerpt(item.text);
+      return {
+        stageId: stage.id,
+        stageLabel: stage.label,
+        messageId: item.message_id,
+        quote,
+        truncated: quote.length < item.text.trim().length,
+      };
+    }
   }
   return null;
 }
@@ -243,6 +277,7 @@ export function isStudentWork(text: string): boolean {
   if (plain.split(/\s+/).length < 2) return false;
   if (/^evaluate my hmw[.!?]*$/i.test(plain)) return false;
   if (/^I want to practise [^\n]+\.\n[^\n]*(…|\.\.\.)\s*$/.test(plain)) return false;
+  if (/^Practise [^\n]+: [^\n]*\n\nMy response:\s*$/.test(plain)) return false;
   return !/^From my saved work:\n[\s\S]*\n\nPractise [^\n]+: [^\n]*\n\nMy response:\s*$/.test(plain);
 }
 

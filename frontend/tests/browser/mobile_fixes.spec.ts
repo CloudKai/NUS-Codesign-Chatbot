@@ -291,7 +291,7 @@ for (const combo of COMBOS) {
       // The card: actions immediately reachable, criteria closed behind a summary.
       const card = page.locator('.stage-card').first();
       await expect(card).toBeVisible();
-      const actions = await page.evaluate(() => {
+      const readActions = () => page.evaluate(() => {
         const card = document.querySelector('.stage-card');
         const buttons = [...(card?.querySelectorAll('.stage-actions button') ?? [])];
         return buttons.map((button) => {
@@ -304,6 +304,10 @@ for (const combo of COMBOS) {
           };
         });
       });
+      await expect.poll(async () => (await readActions()).filter(action => action.inViewport).length, {
+        message: 'Both decisions settle in the viewport without a user scroll',
+      }).toBe(2);
+      const actions = await readActions();
       report.actions = actions;
       expect(actions.length, 'two decisions on the card').toBe(2);
       for (const action of actions) {
@@ -357,14 +361,15 @@ for (const combo of COMBOS) {
       expect(afterDismiss.overflow).toBe(false);
       await page.screenshot({ path: `${SHOTS}/${prefix}-07-after-move.png` });
 
-      // The newest decision is listed directly; earlier ones stay folded away.
+      // Confirmed decisions are available without filling the initial Summary.
       await page.locator('.path-toggle').click();
       const dialog = page.getByRole('dialog', { name: 'Review' });
       await expect(dialog).toBeVisible();
       await dialog.getByRole('tab', { name: 'Summary' }).click();
       const recaps = dialog.getByRole('list', { name: 'Confirmed stage decisions' });
+      await expect(recaps).toBeHidden();
+      await dialog.locator('summary').filter({ hasText: /^Confirmed decisions$/ }).click();
       await expect(recaps.locator('.recap-entry')).toHaveCount(1);
-      await expect(dialog.getByText(/^Earlier decisions \(\d+\)$/)).toHaveCount(0);
       const summaryOverflow = await dialog.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
       expect(summaryOverflow, 'the Review dialog does not scroll sideways').toBe(false);
       await page.screenshot({ path: `${SHOTS}/${prefix}-08-summary.png` });

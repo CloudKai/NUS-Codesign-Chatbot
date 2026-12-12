@@ -2,6 +2,11 @@
 
 ## Behavior
 
+> Historical handoff. The Summary layout described below was later replaced by
+> the Review Summary redesign; see
+> [Review Summary redesign](../IMPLEMENTATION_STATUS.md#review-summary-redesign-2026-12-11-sgt).
+> The brief's generation, evidence and cache guarantees still hold.
+
 Summary now leads with **Your project so far**, replacing both recent prompts and
 the separate coach recap. Five concise passages describe Who and why, Problem,
 Current idea, What matters, and Still to explore. Missing facts remain **Not yet

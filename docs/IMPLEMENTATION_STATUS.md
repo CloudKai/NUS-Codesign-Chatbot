@@ -2,6 +2,47 @@
 
 ## Current status
 
+### Review Summary redesign (2026-12-11 SGT)
+
+The React Review Summary is now one flat reading column rather than a stack of
+cards. **Your next step** leads with the authoritative stage action and a single
+primary **Continue in chat**. One quiet practice group below it holds one saved
+excerpt, **Find this message**, a skill-named question (**Practise Interpretation**
+and so on) and a secondary **Practice this** that inserts that same excerpt and
+question as an editable draft without sending or replacing typed text. The
+excerpt renders with or without an assessed skill; an earlier stage is quoted
+only when an assessed skill can practise on it and is attributed. Without a
+suitable excerpt the prompt is a clearly general exercise and never refers to
+saved work. A question or proposal is never called evidence or a choice.
+
+Four plain native disclosures follow, all closed on mount and omitted when they
+have nothing real: **Project brief**, **Confirmed decisions** (one newest-first
+list with dates and message links), **Stage feedback** (only stages and groups
+with saved items) and **Critical-thinking skills** (level, score and tips behind
+the row). The default face shows no scores, counts, pip charts or empty
+placeholders. The layout holds at a 320 px dock, a 390 px modal and a wide
+desktop dock, keeps 44 px phone targets and removes the Grow next card that
+could squeeze its question to a few characters per line. The handoff clears a
+saved-message highlight so its restore-focus cannot take the composer focus.
+
+Docs: [React design guide](../frontend/DESIGN.md),
+[student guide](guides/STUDENT_GUIDE.md) and [Review surfaces](REVIEWS.md).
+The browser slice also proved two test-side fixes: the summary handoff is
+awaited before the phone keyboard is dismissed, and the HMW chip is treated as
+hidden while a phone composer holds focus.
+
+Frontend unit tests passed 257 with two skips; type checking, lint and the
+production build passed. The browser slice passed 83 tests with no failures, run
+over 20 specs and excluding the pre-existing unloadable
+`editor_components.spec.ts`. Terraform formatting, backend-disabled
+initialization and validation still pass with the local provider cache.
+
+No backend, schema, data or API change. To roll back, restore the six frontend
+files in the change set (`ThinkingPath.tsx`, `styles.css`, `coachingContent.ts`,
+`Conversation.tsx` and their two unit specs). The next iteration should judge
+the new question wording against saved excerpts in the browser captures and
+record whether a general exercise ever appears in a real student journey.
+
 ### Round 3: readiness and Review features, draft feedback, openings (2026-12-10 SGT)
 
 Changed behavior, each built test-first:

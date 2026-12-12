@@ -22,7 +22,7 @@ flowchart TD
   P --> D{Student decides}
   D -->|Stay here| K
   D -->|Move to next stage| M[Stage changes in one transaction]
-  M --> R[Decisions you confirmed: recap saved, no model call]
+  M --> R[Confirmed decisions: recap saved, no model call]
   M --> Q[Stage feedback job queued]
   Q --> F[Background model call]
   F --> S[Review: stage feedback in Summary and Progression]
@@ -38,10 +38,10 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- |
 | **Stage suggestion** | Every Design coaching turn | The same single coach call as the reply | Assessment metadata on the reply; a pending transition when the coach recommends advance | A card: "Your work", Move to … and Stay here, and "What you're confirming (N)" | The suggestion and the decision in the student workspace view | The reply is not saved; the student's text returns to the composer |
 | **Student confirmation** | The student clicks Move to … or Stay here | None | Journey metadata and transition status, atomically | The stage changes, or the coach keeps coaching the current stage | The decision and its time | A conflict (409) asks the student to refresh |
-| **Decisions you confirmed** | Each confirmed move | None | One recap per confirmed stage in `milestone_recaps` | Review Summary: the newest decision, older ones under "Earlier decisions (N)", with Find this message when the saved work is known | Not shown separately | Malformed saved recaps are dropped from the view |
+| **Confirmed decisions** | Each confirmed move | None | One recap per confirmed stage in `milestone_recaps` | A closed section in Review Summary, newest first, with Find this message when the saved work is known | Not shown separately | Malformed saved recaps are dropped from the view |
 | **Stage feedback** | After a move or a revisit, as a durable background job | One background call per job (`stage_checkpoint` usage) | Strengths and areas to revisit per stage | Review Summary and Progression feedback for that stage | Review for the student's workspace | The job fails without changing the stage; the feedback does not appear |
-| **Review panel** | Opened by the student | None to open | Nothing; it reads saved data | Progression (stages, next action, decision card), Summary (brief, decisions, skills, Grow next and Practice this), My work (starred messages) | Similar Progression and Review tabs in the workspace view | Shows the last saved data |
-| **Project brief** | The student clicks **Summarise chat** in Summary; reading a saved brief never starts one | One call; the result is cached until the active chat changes | A cached brief keyed to the active messages | "Your project so far" in Summary: who and why, problem, current idea, what matters, still to explore | Not shown separately | "Could not summarise this chat. Try again." with an explicit retry |
+| **Review panel** | Opened by the student | None to open | Nothing; it reads saved data | Progression (stages and decisions), Summary (next step, linked work, practice and optional details), My work (starred messages) | Similar Progression and Review tabs in the workspace view | Shows the last saved data |
+| **Project brief** | The student opens **Project brief** in Summary and clicks **Summarise chat** | One call; the result is cached until the active chat changes | A cached brief keyed to the active messages | Who and why, problem, current idea, what matters and still to explore | Not shown separately | "Could not summarise this chat. Try again." with an explicit retry |
 | **Evaluate my HMW** | The student asks, by button or typed request | Part of that turn's single call | The reply only; it never opens a pending move on its own | Pros and cons of the student's draft and a question about their choice | The turn in the transcript | Same as any turn |
 | **Deep Review** | Started explicitly after the Thinking Path is complete, including Reflection. The React workspace does not show it (`DeepReview.tsx` exists but is not rendered); it is reachable from the Streamlit panel and the API | One background call on a separate model (`review_deep`) | A Deep Review snapshot | In Streamlit: status while it runs and the full review when it completes | Whether a Deep Review ran | Job states below |
 
@@ -68,8 +68,9 @@ re-runs an ambiguous job silently; the student starts a new one. Code:
   state it in chat. Prompt rules:
   [`problem_identification.md`](../agentcore_runtime/prompts/stages/problem_identification.md)
   and [`backend/prompts/composer.py`](../backend/prompts/composer.py).
-- **No grades.** Research codes such as CLEAR and Facione tags are provisional
-  observations for lecturers and never shown as scores to students. See
+- **No grades.** Summary shows formative skill feedback in its
+  **Critical-thinking skills** section. Research codes such as CLEAR and
+  lecturer Facione tags remain in the research workbench. See
   [learning measures](LEARNING_BASELINE.md).
 - **One workflow.** Every stage runs through the same LangGraph workflow; there
   is no agent per stage. See the [architecture](LOCAL_DEMO_IMPLEMENTATION.md).
@@ -78,7 +79,7 @@ re-runs an ambiguous job silently; the student starts a new one. Code:
 
 1. The student clicks **Move to Concept generation**.
 2. The app saves the new stage and the transition status together.
-3. A recap is saved for "Decisions you confirmed". No model call.
+3. A recap is saved for **Confirmed decisions**. No model call.
 4. A stage feedback job is queued and runs in the background. Its result
    appears in Review when it finishes.
 5. The chat shows a short briefing for the new stage. Entering Reflection,

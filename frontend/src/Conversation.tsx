@@ -689,6 +689,9 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
 
   function startDesignChat() {
     setPathOpen(false);
+    // An explicit Continue in chat owns the handoff: drop a saved-message highlight so its
+    // restore-focus effect cannot take the composer focus in the same frame.
+    setHighlighted('');
     if (!pendingRef.current) {
       intentRef.current = 'project';
       modeRef.current = 'project';

@@ -77,6 +77,8 @@ test('authored work, confirmed progress and saved Review feedback survive a rest
   const openReview = page.getByRole('button', { name: /^Review \d/ });
   await openReview.click();
   await page.getByRole('tab', { name: 'Summary' }).click();
+  const feedbackToggle = page.getByRole('tabpanel', { name: 'Summary' }).locator('summary').filter({ hasText: /^Stage feedback$/ });
+  await feedbackToggle.click();
   const feedback = page.locator('#review-panel-summary .summary-feedback-list');
   await expect(feedback).toBeVisible();
   const savedFeedback = (await feedback.innerText()).trim();
@@ -117,6 +119,7 @@ test('authored work, confirmed progress and saved Review feedback survive a rest
   await expect(page.locator('.path-toggle')).toContainText('5/5');
   await openReview.click();
   await page.getByRole('tab', { name: 'Summary' }).click();
+  await feedbackToggle.click();
   // The saved stage feedback comes back after the restart (a background stage
   // checkpoint can still append to later stages, so the first stage is the stable slice).
   await expect(page.locator('#review-panel-summary .summary-feedback-list')).toBeVisible();

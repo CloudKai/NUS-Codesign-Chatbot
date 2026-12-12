@@ -6,7 +6,7 @@ import { CoachText } from './CoachText';
 import { Icon } from './Icon';
 import { downloadProject } from './projectExport';
 import { latestStageWork, workExcerpt } from './stageWork';
-import { isStudentWork, practiceContribution, practiceExercise, practiceQuestion, practiceScaffold, courseTools, skillExplanation, skillLevel, skillSummary, skillTip } from './coachingContent';
+import { isStudentWork, practiceContribution, practiceExercise, practiceGeneralExercise, practiceQuestion, verbatimExcerpt, courseTools, skillExplanation, skillLevel, skillSummary, skillTip } from './coachingContent';
 
 const reviewTabs = ['Progression', 'Summary', 'My work'] as const;
 export type ReviewTab = (typeof reviewTabs)[number];
@@ -33,19 +33,20 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
   const savedTimer = useRef(0);
   // A newer project status, or a new action starting, replaces the short-lived download note.
   useEffect(() => { window.clearTimeout(savedTimer.current); setSaved(''); }, [status, disabled]);
-  const [showTips, setShowTips] = useState(false);
   const current = project.stages.find(stage => stage.id === project.current_stage)!;
   const pending = project.pending;
   const destination = project.stages.find(stage => stage.id === pending?.to_stage)?.label ?? 'the next stage';
   const review = project.review;
   const recentWork = latestStageWork(current);
-  const openQuestion = review?.improvements.find(group => group.stage_id === current.id)?.items[0];
   const nextAction = project.hmw_evaluation_available
     ? 'Evaluate your HMW in chat or share which trade-off matters to you and why.'
     : current.next_action;
-  const feedbackStages = project.stages.filter(stage => stage.id === current.id
-    || review?.strengths.some(group => group.stage_id === stage.id && group.items.length)
-    || review?.improvements.some(group => group.stage_id === stage.id && group.items.length));
+  // Only stages with real saved items earn a Stage feedback row; the default face shows no placeholders.
+  const feedbackStages = project.stages.filter(stage => {
+    const strengths = review?.strengths.find(group => group.stage_id === stage.id)?.items ?? [];
+    const improvements = review?.improvements.find(group => group.stage_id === stage.id)?.items ?? [];
+    return [...strengths, ...improvements].some(item => item.trim());
+  });
   const [generatedBrief, setGeneratedBrief] = useState<ProjectBriefResult | null>(null);
   const downloadView = generatedBrief && review && generatedBrief.version === review.project_brief?.version
     ? { ...project, review: { ...review, project_brief: generatedBrief } } : project;
@@ -53,7 +54,20 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
   // Confirmed decisions are saved history: newest first, never a progress claim.
   const recaps = [...(project.recaps ?? [])].sort((a, b) => b.confirmed_at.localeCompare(a.confirmed_at));
   const skills = skillSummary(scores);
-  const growPractice = skills ? practiceContribution(project) : null;
+  // One saved excerpt shared by the quote, the question and the draft. Current stage first;
+  // an earlier stage only when an assessed skill can use it, and always attributed then.
+  const currentQuote = recentWork ? verbatimExcerpt(recentWork.text, 200) : '';
+  const earlier = skills && !recentWork ? practiceContribution(project, { excludeStageId: current.id }) : null;
+  const excerpt = recentWork
+    ? `${currentQuote}${currentQuote.length < recentWork.text.trim().length ? '…' : ''}`
+    : earlier ? `${earlier.quote}${earlier.truncated ? '…' : ''}` : '';
+  const excerptId = recentWork?.message_id ?? earlier?.messageId ?? '';
+  const excerptSource = recentWork ? '' : earlier?.stageLabel ?? '';
+  const practicePrompt = skills ? practiceQuestion(skills.grow, excerpt ? 'saved' : 'general') : '';
+  const practiceAction = skills ? (excerpt ? practiceExercise(skills.grow, excerpt) : practiceGeneralExercise(skills.grow)) : '';
+  // A missing or failed brief still needs its explicit generate/retry action; an empty or preview-only brief is omitted.
+  const savedBrief = review?.project_brief;
+  const showBrief = Boolean(savedBrief && (savedBrief.status === 'current' ? savedBrief.brief : savedBrief.status === 'missing' || savedBrief.status === 'failed'));
   async function decide(route: string, body: object) {
     await act(route, body);
     document.getElementById('review-heading')?.focus({ preventScroll: true });
@@ -148,91 +162,57 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
       </section>
     </section>
     <section id="review-panel-summary" role="tabpanel" aria-labelledby="review-tab-summary"
-      hidden={activeTab !== 'Summary'} tabIndex={0}>
-      <section className="review-card review-next" aria-labelledby="review-next-step">
+      hidden={activeTab !== 'Summary'} tabIndex={0} className="review-summary">
+      <section className="review-next" aria-labelledby="review-next-step">
         <h3 id="review-next-step">Your next step</h3>
-        {recentWork ? <div className="stage-block">
-          <h4>From your chat</h4>
-          <blockquote>{recentWork.text.length > 240 ? `${recentWork.text.slice(0, 240).trimEnd()}…` : recentWork.text}</blockquote>
-          <button type="button" className="card-link" disabled={disabled}
-            onClick={() => jumpToMessage(recentWork.message_id)}>Find this message</button>
+        <p className="review-next-action">{nextAction}</p>
+        <button type="button" className="primary review-next-continue" disabled={disabled} onClick={startInChat}>Continue in chat</button>
+        {excerpt || skills ? <div className="review-practice">
+          {skills ? <p className="review-practice-label">Practise <strong>{skills.grow}</strong></p> : null}
+          {excerpt ? <>
+            <blockquote className="review-excerpt">{excerpt}</blockquote>
+            {excerptSource ? <p className="review-excerpt-source">From {excerptSource}</p> : null}
+            <button type="button" className="card-link" disabled={disabled}
+              onClick={() => jumpToMessage(excerptId)}>Find this message</button>
+          </> : <p className="review-practice-general">General exercise for any stage.</p>}
+          {skills ? <>
+            <p className="review-practice-question">{practicePrompt}</p>
+            <button type="button" className="card-link" disabled={disabled}
+              onClick={() => insertScaffold(practiceAction, 'project')}>Practice this</button>
+          </> : null}
         </div> : null}
-        {openQuestion ? <div className="stage-block"><h4>Still to check</h4><p>{openQuestion}</p></div> : null}
-        <p>{nextAction}</p>
-        <button type="button" className="card-link" disabled={disabled} onClick={startInChat}>Continue in chat</button>
       </section>
-      <ProjectBriefCard project={project} disabled={disabled} onSaved={setGeneratedBrief}/>
-      <section className="review-card recap-card" aria-labelledby="review-recaps-title">
-        <h3 id="review-recaps-title">Decisions you confirmed</h3>
-        {recaps.length ? <>
-          <ol className="recap-list" aria-label="Confirmed stage decisions">
-            <RecapEntry recap={recaps[0]} disabled={disabled} jumpToMessage={jumpToMessage}/>
-          </ol>
-          {recaps.length > 1 ? <details className="review-disclosure recap-earlier">
-            <summary>Earlier decisions ({recaps.length - 1})</summary>
-            <ol className="recap-list" aria-label="Earlier confirmed stage decisions">
-              {recaps.slice(1).map(recap => <RecapEntry key={recap.id} recap={recap} disabled={disabled} jumpToMessage={jumpToMessage}/>)}
-            </ol>
-          </details> : null}
-        </> : <p className="supporting">Confirmed stage decisions will appear here.</p>}
-      </section>
-      <section className="review-card summary-feedback-list" aria-labelledby="summary-feedback-title">
-        <h3 id="summary-feedback-title">Stage feedback</h3>
-        {feedbackStages.map(stage => <StageFeedback key={stage.id} stage={stage} review={review}/>)}
-      </section>
-      <section className="review-card" aria-labelledby="review-facione">
-        <header className="card-head">
-          <span className="card-icon" aria-hidden="true"><Icon name="spark"/></span>
-          <h3 id="review-facione">Your critical-thinking skills</h3>
-        </header>
-        <p className="supporting">Feedback on your critical thinking, not a grade.{skills ? ' Tips are a general guide for each score.' : ''}</p>
-        {skills ? <div className="skill-highlights">
-          {skills.strongest !== skills.grow ? <p className="skill-strong-line">
-            <span className="skill-tile-label">Strongest</span>
-            <strong>{skills.strongest}</strong>
-            <span className="skill-tile-score">{skillLevel(skills.strongestScore)} · {skills.strongestScore}/4</span>
-          </p> : null}
-          <div className="skill-tile grow">
-            <div className="skill-grow-main">
-              <span className="skill-tile-label">{skills.strongest !== skills.grow ? 'Grow next' : 'Keep building'}</span>
-              <strong>{skills.grow}</strong>
-              <span className="skill-tile-score">{skillLevel(skills.growScore)} · {skills.growScore}/4</span>
-              {growPractice
-                ? <span className="skill-tile-tip"><strong>Your practice question:</strong> {practiceQuestion(skills.grow)}</span>
-                : <span className="skill-tile-tip"><strong>General tip:</strong> {skillTip(skills.grow, skills.growScore)}</span>}
-            </div>
-            {growPractice ? <div className="skill-practice-source" aria-label="Saved work for practice">
-              <span className="skill-tile-label">From {growPractice.stageLabel}</span>
-              <blockquote>{growPractice.quote}</blockquote>
-              <button type="button" className="card-link" onClick={() => jumpToMessage(growPractice.messageId)}>Find this message</button>
-            </div> : null}
-            <button disabled={disabled} onClick={() => insertScaffold(
-              growPractice ? practiceExercise(skills.grow, growPractice.quote) : practiceScaffold(skills.grow),
-              'project',
-            )}>Practice this</button>
-          </div>
-        </div> : <p className="skill-empty">Your skill scores will appear here as you share your thinking with the coach.</p>}
-        {scores.length ? skills ? <details className="review-disclosure skill-detail-disclosure">
-          <summary>All six skill scores</summary>
-          <button className="card-link" aria-pressed={showTips} onClick={() => setShowTips(show => !show)}>{showTips ? 'Hide tips' : 'Show tips'}</button>
-          <ul className="skill-list">
-          {scores.map(item => <li key={item.dimension} className="skill-row" data-unassessed={item.score === null || undefined}>
-            <div className="skill-head">
-              <strong>{item.dimension}</strong>
-              {item.score === null ? <span className="skill-value"><span aria-hidden="true">–</span><span className="sr-only">Not yet assessed</span></span>
-                : <span className="skill-value"><span className="skill-level">{skillLevel(item.score)}</span> {item.score}/4</span>}
-            </div>
-            <div className="skill-pips" aria-hidden="true">{[1, 2, 3, 4].map(step => <span key={step} data-on={(item.score ?? 0) >= step || undefined}/>)}</div>
-            {showTips ? <p className="skill-note" title={skillExplanation(item.dimension) || undefined}>
-              {item.score !== null ? skillTip(item.dimension, item.score) : skillExplanation(item.dimension)}</p> : null}
-          </li>)}
-        </ul></details> : <details className="review-disclosure">
-          <summary>The six skills</summary>
-          <ul className="skill-glossary">
-            {scores.map(item => <li key={item.dimension}><strong>{item.dimension}</strong>{skillExplanation(item.dimension) ? <span>{skillExplanation(item.dimension)}</span> : null}</li>)}
-          </ul>
+      <div className="review-details">
+        {showBrief ? <details className="review-detail" data-detail="project-brief">
+          <summary>Project brief</summary>
+          <ProjectBriefCard project={project} disabled={disabled} onSaved={setGeneratedBrief}/>
         </details> : null}
-      </section>
+        {recaps.length ? <details className="review-detail" data-detail="confirmed-decisions">
+          <summary>Confirmed decisions</summary>
+          <ol className="recap-list" aria-label="Confirmed stage decisions">
+            {recaps.map(recap => <RecapEntry key={recap.id} recap={recap} disabled={disabled} jumpToMessage={jumpToMessage}/>)}
+          </ol>
+        </details> : null}
+        {feedbackStages.length ? <details className="review-detail" data-detail="stage-feedback">
+          <summary>Stage feedback</summary>
+          <div className="summary-feedback-list">
+            {feedbackStages.map(stage => <StageFeedback key={stage.id} stage={stage} review={review}/>)}
+          </div>
+        </details> : null}
+        {skills ? <details className="review-detail" data-detail="skills">
+          <summary>Critical-thinking skills</summary>
+          <p className="review-detail-note">Feedback on your critical thinking, not a grade. Tips are a general guide for each score.</p>
+          <dl className="review-skill-list">
+            {scores.map(item => <div key={item.dimension} data-unassessed={item.score === null || undefined}>
+              <dt>{item.dimension}</dt>
+              <dd>
+                <span className="review-skill-score">{item.score === null ? 'Not yet assessed' : `${skillLevel(item.score)} · ${item.score}/4`}</span>
+                <span className="review-skill-tip">{item.score === null ? skillExplanation(item.dimension) : skillTip(item.dimension, item.score)}</span>
+              </dd>
+            </div>)}
+          </dl>
+        </details> : null}
+      </div>
     </section>
     </> : null}
     <div id="review-panel-my-work" role={projectMode ? 'tabpanel' : undefined} aria-labelledby={projectMode ? 'review-tab-my-work' : undefined}
@@ -242,7 +222,7 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
   </section>;
 }
 
-/** One confirmed decision; the newest stays visible and older ones sit behind a disclosure. */
+/** One confirmed decision; every saved decision sits newest-first inside the Confirmed decisions disclosure. */
 function RecapEntry({ recap, disabled, jumpToMessage }: {
   recap: NonNullable<Project['recaps']>[number]; disabled: boolean; jumpToMessage: (id: string) => void;
 }) {
@@ -256,41 +236,25 @@ function RecapEntry({ recap, disabled, jumpToMessage }: {
   </li>;
 }
 
-/** Independently disclose saved stage feedback without changing its wording or assessment. */
+/** One stage's saved feedback, showing only the groups that actually hold items. */
 function StageFeedback({ stage, review }: { stage: Stage; review: Project['review'] }) {
-  const [open, setOpen] = useState(false);
-  const [groups, setGroups] = useState({ strengths: true, improvements: true });
-  const feedback = {
-    strengths: review?.strengths.find(group => group.stage_id === stage.id)?.items ?? [],
-    improvements: review?.improvements.find(group => group.stage_id === stage.id)?.items ?? [],
-  };
-  const caption = feedback.strengths.length || feedback.improvements.length
-    ? <><span className="feedback-count tone-strength">{feedback.strengths.length} going well</span>{' · '}<span className="feedback-count tone-improve">{feedback.improvements.length} to work on</span></>
-    : 'No saved feedback yet';
-  return <section className="stage-feedback" aria-labelledby={`summary-stage-${stage.id}`}>
-    <h4><button id={`summary-stage-${stage.id}`} className="feedback-toggle" aria-label={stage.label} aria-describedby={`summary-feedback-count-${stage.id}`} aria-expanded={open}
-      aria-controls={`summary-feedback-${stage.id}`} onClick={() => setOpen(value => !value)}>
-      <span className="feedback-stage-label"><span>{stage.label}</span><small id={`summary-feedback-count-${stage.id}`}>{caption}</small></span><Icon name={open ? 'chevronDown' : 'chevronRight'}/>
-    </button></h4>
-    <div id={`summary-feedback-${stage.id}`} hidden={!open}>
-      {(['strengths', 'improvements'] as const).map(field => {
-        const label = field === 'strengths' ? 'Going well' : 'To work on';
-        const tone = field === 'strengths' ? 'strength' : 'improve';
-        const items = feedback[field];
-        const id = `summary-${field}-${stage.id}`;
-        return <div className="feedback-group" key={field}>
-          <h5><button className={`feedback-toggle journey-label tone-${tone}`} aria-expanded={groups[field]}
-            aria-controls={id} onClick={() => setGroups(value => ({ ...value, [field]: !value[field] }))}>
-            <span>{label}</span><Icon name={groups[field] ? 'chevronDown' : 'chevronRight'}/>
-          </button></h5>
-          <section id={id} hidden={!groups[field]} aria-label={`${label} in ${stage.label}`}>
-            {items.length ? <ul className={`journey-points tone-${tone}`}>{items.map(item => <li key={item}>
-              <Icon name={field === 'strengths' ? 'check' : 'arrow'}/><span>{item}</span>
-            </li>)}</ul> : <p className="supporting">No saved {label} feedback for this stage yet.</p>}
-          </section>
-        </div>;
-      })}
-    </div>
+  const groups = ([
+    { field: 'strengths', label: 'Going well', tone: 'strength' },
+    { field: 'improvements', label: 'To work on', tone: 'improve' },
+  ] as const).map(group => ({
+    ...group,
+    items: (review?.[group.field].find(entry => entry.stage_id === stage.id)?.items ?? []).filter(item => item.trim()),
+  })).filter(group => group.items.length);
+  return <section className="stage-feedback" aria-label={stage.label}>
+    <h4>{stage.label}</h4>
+    {groups.map(group => <div className="feedback-group" key={group.field}>
+      <h5 className={`journey-label tone-${group.tone}`}>{group.label}</h5>
+      <ul className={`journey-points tone-${group.tone}`} aria-label={`${group.label} in ${stage.label}`}>
+        {group.items.map(item => <li key={item}>
+          <Icon name={group.field === 'strengths' ? 'check' : 'arrow'}/><span>{item}</span>
+        </li>)}
+      </ul>
+    </div>)}
   </section>;
 }
 

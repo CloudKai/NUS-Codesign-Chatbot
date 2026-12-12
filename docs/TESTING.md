@@ -182,13 +182,20 @@ the unit specs:
 
 ## Saved Summary browser regression (#30)
 
-The approved test boundary is the rendered React workspace backed by disposable
-mock data. These scripts create their own guest-owned chats through the reader
-HTTP API, complete the five-stage mock journey and verify the visible saved
-feedback. They do not use Cognito or paid providers. Run outside CI with a local
-Playwright CLI installation. Build first with `npm run build --prefix frontend`.
+The current Summary checks boot a disposable mock stack from the Playwright
+specs. They cover scan order, the single linked excerpt, closed details,
+keyboard disclosure, practice drafts, and saved feedback after a real restart.
+Run from the repository root:
 
-Start an isolated backend in a separate terminal (never use a personal database):
+```sh
+npm run build --prefix frontend
+npm run test:browser --prefix frontend -- \
+  tests/browser/review_features.spec.ts tests/browser/workspace_journey.spec.ts
+```
+
+The Playwright CLI fixtures in the ticket handoffs describe earlier Summary
+layouts. The manual mock stack below remains available for bookmark checks and
+other fixtures that need a standalone backend.
 
 ```sh
 SUMMARY_TEST_ROOT="$(mktemp -d /private/tmp/codesign-summary-XXXXXX)"
@@ -207,25 +214,9 @@ CO_DESIGN_UI_URL=http://127.0.0.1:8093 \
 .venv/bin/python -m uvicorn backend.http.app:app --host 127.0.0.1 --port 8093
 ```
 
-Then run from the repository root:
-
-```sh
-mkdir -p output/playwright/summary-30
-PWCLI="$HOME/.codex/skills/playwright/scripts/playwright_cli.sh"
-"$PWCLI" -s=summary30 open http://127.0.0.1:8093 --headed
-"$PWCLI" -s=summary30 run-code --filename tests/browser/stage_review_summary.js
-"$PWCLI" -s=summary30 run-code --filename tests/browser/stage_review_summary_empty.js
-"$PWCLI" -s=summary30 close
-```
-
-The main regression checks exact saved wording and stage order, full-width summary,
-mobile wrapping and spacing, scores/tips/practice, keyboard tab navigation, reload
-recovery and absence of Review writes or browser errors. The empty-state regression
-checks the missing summary, all five unassessed stages and absent score actions.
-Screenshots are written under ignored `output/playwright/summary-30/`. Stop the test
-backend afterward. The temporary rate allowance is test-only; no production setting
-changes. Use unique request keys for every fixture chat because idempotency is
-owner-scoped, and validate NDJSON `done` events rather than HTTP 200 alone.
+Stop the manual backend after checking it. The temporary rate allowance applies
+to the test process. Use unique request keys for every fixture chat because
+idempotency is owner-scoped, and validate NDJSON `done` events to confirm saving.
 
 ## Whole-chat project brief and clean Summary
 
@@ -243,25 +234,10 @@ for 8093, adding `PYTHONPATH="$PWD"`, and replacing the server command with:
   --host 127.0.0.1 --port 8095
 ```
 
-The fixture refuses databases outside `/private/tmp`, delegates ordinary chat to
-its deterministic provider and supplies a known brief only for the explicit test
-conversation. It is a test app, never a production startup target. Run after building:
-
-```sh
-"$PWCLI" -s=brief open http://127.0.0.1:8095 --headed
-"$PWCLI" -s=brief run-code --filename tests/browser/project_brief.js
-"$PWCLI" -s=brief run-code --filename tests/browser/project_brief_qa.js
-"$PWCLI" -s=brief run-code --filename tests/browser/summary_design_qa.js
-"$PWCLI" -s=brief run-code --filename tests/browser/summary_hierarchy.js
-```
-
-These cover the whole-chat brief, click-to-generate and tooltip, immediate download, explicit unknowns, clean
-collapsed defaults, actual saved feedback counts, skill detail/tips, error recovery,
-keyboard/touch/overflow and desktop/phone Light/Dark. Screenshot/export output is
-under ignored `output/playwright/project-brief/`. Rerun existing Summary, Review
-and bookmark scripts against this API using temporary copies with 8093/8094 replaced
-by 8095. `review_restart.js` runs twice around a real disposable API restart without
-navigating between calls. Do not use personal data or a paid provider for this setup.
+The fixture uses disposable data in `/private/tmp` and supplies a known brief
+for the explicit test conversation. In the current UI, open **Project brief**
+before generating or reading it. `frontend/src/ProjectBrief.test.tsx` tests
+explicit generation and retry at the component boundary.
 
 Normal mock app responses report an unavailable preview instead of inventing a
 semantic summary. A real configured AgentCore model needs the updated Review runtime
@@ -270,13 +246,12 @@ contract as well as the app. Full evidence and limits:
 
 ## Review refinements and restoration
 
-Use the disposable mock stack on **8093** above; keep personal servers/databases separate.
-After building, run the following through the same Playwright CLI session. The first
-script signs in a disposable guest; the others reuse that browser identity and selected
-chat. Run the two existing Summary scripts too, then the existing bookmark regression
-(substitute 8093 for 8094 in a temporary copy when sharing this test stack).
+For current automated checks of the Summary, use the Playwright test command
+above. The following CLI sequence belongs to the older Review refinement
+handoff. Its selectors describe that historical layout.
 
 ```sh
+PWCLI="$HOME/.codex/skills/playwright/scripts/playwright_cli.sh"
 "$PWCLI" -s=review open http://127.0.0.1:8093 --headed
 "$PWCLI" -s=review run-code --filename tests/browser/review_refinements.js
 "$PWCLI" -s=review run-code --filename tests/browser/review_overview.js

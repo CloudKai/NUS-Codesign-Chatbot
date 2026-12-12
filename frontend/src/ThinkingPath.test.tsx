@@ -181,7 +181,7 @@ it('shows only saved work in Lecture help Review and restores the pending decisi
   expect(screen.getAllByRole('button', { name: 'Move to Concept generation' })).toHaveLength(1);
 });
 
-it('links Grow next practice to saved work and preserves the exercise for the composer', () => {
+it('keeps one saved excerpt beside the next step and links the practice question to it', () => {
   const insertScaffold = vi.fn();
   const jumpToMessage = vi.fn();
   const savedProject: Project = {
@@ -200,18 +200,71 @@ it('links Grow next practice to saved work and preserves the exercise for the co
     {null}
   </ThinkingPath>);
   fireEvent.click(screen.getByRole('tab', { name: 'Summary' }));
-  expect(screen.getByText('From Problem identification')).toBeTruthy();
-  expect(screen.getByText(/What evidence would make you reconsider the direction in your saved work\?/)).toBeTruthy();
-  const practiceSource = within(screen.getByLabelText('Saved work for practice'));
-  expect(practiceSource.getByText(/observed people hurrying/)).toBeTruthy();
-  fireEvent.click(practiceSource.getByRole('button', { name: 'Find this message' }));
+  const summary = screen.getByRole('tabpanel', { name: 'Summary' });
+  const nextStep = within(summary).getByRole('region', { name: 'Your next step' });
+  // One excerpt, one link, and the assessed skill's question in the same quiet group.
+  expect(nextStep.querySelectorAll('blockquote')).toHaveLength(1);
+  expect(nextStep.textContent).toContain('I observed people hurrying');
+  expect(nextStep.textContent).toContain('Practise');
+  expect(nextStep.textContent).toContain('Analysis');
+  expect(nextStep.textContent).toContain('Which part of what you saved matters most, and why?');
+  fireEvent.click(within(nextStep).getByRole('button', { name: 'Find this message' }));
   expect(jumpToMessage).toHaveBeenCalledWith('m1');
-  fireEvent.click(screen.getByRole('button', { name: 'Practice this' }));
-  expect(insertScaffold).toHaveBeenCalledWith(expect.stringContaining('What evidence would make you reconsider the direction in your saved work?'), 'project');
-  expect(insertScaffold).toHaveBeenCalledWith(expect.stringContaining('observed people hurrying'), 'project');
+  fireEvent.click(within(nextStep).getByRole('button', { name: 'Practice this' }));
+  expect(insertScaffold).toHaveBeenCalledTimes(1);
+  const [exercise, mode] = insertScaffold.mock.calls[0];
+  expect(mode).toBe('project');
+  expect(exercise).toContain('I observed people hurrying');
+  expect(exercise).toContain('Which part of what you saved matters most, and why?');
 });
 
-it('uses a clearly labelled general tip when no saved contribution is suitable', () => {
+it('shows the saved excerpt and its link even when no skill is assessed', () => {
+  const jumpToMessage = vi.fn();
+  const savedProject: Project = {
+    ...project,
+    stages: [{ ...project.stages[0], student_work: [{ message_id: 'm7', text: 'People wait at the curb, then hurry across.' }] }, project.stages[1]],
+  };
+  render(<ThinkingPath project={savedProject} title="Crossing" disabled={false}
+    act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
+    insertScaffold={() => {}} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
+    refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={jumpToMessage}>
+    {null}
+  </ThinkingPath>);
+  fireEvent.click(screen.getByRole('tab', { name: 'Summary' }));
+  const nextStep = within(screen.getByRole('tabpanel', { name: 'Summary' })).getByRole('region', { name: 'Your next step' });
+  expect(nextStep.querySelectorAll('blockquote')).toHaveLength(1);
+  expect(nextStep.textContent).toContain('People wait at the curb');
+  expect(nextStep.textContent).not.toContain('Practise');
+  expect(within(nextStep).queryByRole('button', { name: 'Practice this' })).toBeNull();
+  fireEvent.click(within(nextStep).getByRole('button', { name: 'Find this message' }));
+  expect(jumpToMessage).toHaveBeenCalledWith('m7');
+});
+
+it('falls back to an attributed earlier excerpt only when an assessed skill can practise on it', () => {
+  const savedProject: Project = {
+    ...project,
+    current_stage: 'concept_generation',
+    stages: [
+      { ...project.stages[0], completed: true, student_work: [{ message_id: 'm3',
+        text: 'Older residents need a safer pause point at the crossing. I did not time the signal, so this is an observation.' }] },
+      { ...project.stages[1], student_work: [] },
+    ],
+    review: { summary: '', strengths: [], improvements: [], facione_scores: [{ dimension: 'Analysis', score: 2 }] },
+  };
+  render(<ThinkingPath project={savedProject} title="Crossing" disabled={false}
+    act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
+    insertScaffold={() => {}} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
+    refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={() => {}}>
+    {null}
+  </ThinkingPath>);
+  fireEvent.click(screen.getByRole('tab', { name: 'Summary' }));
+  const nextStep = within(screen.getByRole('tabpanel', { name: 'Summary' })).getByRole('region', { name: 'Your next step' });
+  expect(nextStep.textContent).toContain('safer pause point');
+  expect(nextStep.querySelector('blockquote')?.textContent?.endsWith('…')).toBe(true);
+  expect(nextStep.textContent).toContain('From Problem identification');
+});
+
+it('offers a clearly general exercise that never talks about saved work when no excerpt exists', () => {
   const insertScaffold = vi.fn();
   const scoredProject: Project = {
     ...project,
@@ -226,9 +279,15 @@ it('uses a clearly labelled general tip when no saved contribution is suitable',
     {null}
   </ThinkingPath>);
   fireEvent.click(screen.getByRole('tab', { name: 'Summary' }));
-  expect(screen.getByText('General tip:')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Practice this' }));
-  expect(insertScaffold).toHaveBeenCalledWith(expect.stringContaining('I want to practise Analysis.'), 'project');
+  const nextStep = within(screen.getByRole('tabpanel', { name: 'Summary' })).getByRole('region', { name: 'Your next step' });
+  expect(nextStep.querySelectorAll('blockquote')).toHaveLength(0);
+  expect(nextStep.textContent).not.toContain('Find this message');
+  expect(nextStep.textContent).toContain('General exercise');
+  expect(nextStep.textContent).toContain('Which part of your idea matters most, and why?');
+  fireEvent.click(within(nextStep).getByRole('button', { name: 'Practice this' }));
+  const [exercise] = insertScaffold.mock.calls[0];
+  expect(exercise).toContain('Which part of your idea matters most, and why?');
+  expect(exercise).not.toMatch(/saved work|what you wrote/i);
 });
 
 const recap = (id: string, stage_label: string, confirmed_at: string, messageId?: string) => ({
@@ -239,8 +298,8 @@ const recap = (id: string, stage_label: string, confirmed_at: string, messageId?
   confirmed_at,
 });
 
-function renderSummary(recaps: ReturnType<typeof recap>[], jumpToMessage = vi.fn()) {
-  const savedProject: Project = { ...project, recaps };
+function renderSummary(extra: Partial<Project> = {}, jumpToMessage = vi.fn()) {
+  const savedProject: Project = { ...project, ...extra };
   render(<ThinkingPath project={savedProject} title="Crossing" disabled={false}
     act={async () => {}} startInChat={() => {}} onClose={() => {}} status=""
     insertScaffold={() => {}} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
@@ -248,67 +307,111 @@ function renderSummary(recaps: ReturnType<typeof recap>[], jumpToMessage = vi.fn
     {null}
   </ThinkingPath>);
   fireEvent.click(screen.getByRole('tab', { name: 'Summary' }));
-  return screen.getByRole('region', { name: 'Decisions you confirmed' });
+  return screen.getByRole('tabpanel', { name: 'Summary' }) as HTMLElement;
 }
 
-it('explains the confirmed decisions section when no decision is saved yet', () => {
-  const section = renderSummary([]);
-  expect(section.textContent).toContain('Confirmed stage decisions will appear here.');
+const detail = (summary: HTMLElement, label: string) => Array.from(summary.querySelectorAll('details.review-detail'))
+  .find(node => node.querySelector(':scope > summary')?.textContent === label) as HTMLDetailsElement | undefined;
+const detailLabels = (summary: HTMLElement) => Array.from(summary.querySelectorAll('details.review-detail'))
+  .map(node => node.querySelector(':scope > summary')?.textContent ?? '');
+const brief = (text: string) => ({ status: 'current' as const, version: 'v1', brief: {
+  who_and_why: { text, evidence: [] }, problem: { text: 'Crossing', evidence: [] },
+  current_idea: { text: 'Island', evidence: [] }, what_matters: { text: 'Time', evidence: [] },
+  still_to_explore: { text: 'Cost', evidence: [] },
+} });
+
+it('omits the Confirmed decisions row until a decision is saved', () => {
+  const summary = renderSummary();
+  expect(detail(summary, 'Confirmed decisions')).toBeUndefined();
+  expect(summary.textContent).not.toContain('Confirmed stage decisions will appear here.');
 });
 
-it('lists a confirmed decision with its next action, date and message link', () => {
+it('lists every confirmed decision newest first inside one closed row', () => {
   const jumpToMessage = vi.fn();
-  const section = renderSummary([recap('r1', 'Problem identification', '2026-03-04T10:00:00Z', 'm9')], jumpToMessage);
-  expect(section.textContent).toContain('Problem identification');
-  expect(section.textContent).toContain('Describe two different concepts.');
-  expect(section.textContent).toContain('2026');
-  fireEvent.click(within(section).getByRole('button', { name: 'Find this message' }));
-  expect(jumpToMessage).toHaveBeenCalledWith('m9');
-});
-
-it('lists three confirmed decisions newest first and links only the ones with a saved message', () => {
-  const section = renderSummary([
+  const summary = renderSummary({ recaps: [
     recap('r1', 'Problem identification', '2026-01-02T10:00:00Z'),
     recap('r2', 'Concept generation', '2026-03-04T10:00:00Z', 'm9'),
     recap('r3', 'Evaluation', '2026-02-03T10:00:00Z', 'm12'),
-  ]);
-  const entries = within(section).getAllByRole('listitem').map(item => item.textContent ?? '');
+  ] }, jumpToMessage);
+  const row = detail(summary, 'Confirmed decisions')!;
+  expect(row).toBeTruthy();
+  expect(row.open).toBe(false);
+  const entries = Array.from(row.querySelectorAll('.recap-entry')).map(item => item.textContent ?? '');
   expect(entries).toHaveLength(3);
   expect(entries[0]).toContain('Concept generation');
   expect(entries[1]).toContain('Evaluation');
   expect(entries[2]).toContain('Problem identification');
-  const links = within(section).getAllByRole('button', { name: 'Find this message' });
+  expect(entries[0]).toContain('2026');
+  expect(entries[0]).toContain('Describe two different concepts.');
+  expect(row.textContent).not.toMatch(/complete|grade|score/i);
+  fireEvent.click(row.querySelector('summary') as HTMLElement);
+  expect(row.open).toBe(true);
+  const links = within(row).getAllByRole('button', { name: 'Find this message' });
   expect(links).toHaveLength(2);
-  // Read-only history: no completion, grade or progress wording beyond "confirmed".
-  expect(section.textContent).not.toMatch(/complete|grade|score/i);
+  fireEvent.click(links[0]);
+  expect(jumpToMessage).toHaveBeenCalledWith('m9');
 });
 
-it('keeps only the newest confirmed decision visible and discloses the older ones', () => {
-  const section = renderSummary([
-    recap('r1', 'Problem identification', '2026-01-02T10:00:00Z'),
-    recap('r2', 'Concept generation', '2026-03-04T10:00:00Z', 'm9'),
-    recap('r3', 'Evaluation', '2026-02-03T10:00:00Z', 'm12'),
-  ]);
-  const direct = Array.from(section.querySelectorAll(':scope > ol.recap-list > li.recap-entry'));
-  expect(direct).toHaveLength(1);
-  expect(direct[0].textContent).toContain('Concept generation');
-  const disclosure = within(section).getByText('Earlier decisions (2)').closest('details') as HTMLDetailsElement;
-  expect(disclosure).toBeTruthy();
-  expect(disclosure.open).toBe(false);
-  expect(direct[0].textContent).not.toContain('Evaluation');
-  const older = within(disclosure).getAllByRole('listitem').map(item => item.textContent ?? '');
-  expect(older).toHaveLength(2);
-  expect(older[0]).toContain('Evaluation');
-  expect(older[1]).toContain('Problem identification');
-  fireEvent.click(disclosure.querySelector('summary') as HTMLElement);
-  expect(disclosure.open).toBe(true);
+it('orders the plain detail rows and starts them all closed', () => {
+  const summary = renderSummary({
+    recaps: [recap('r1', 'Problem identification', '2026-03-04T10:00:00Z', 'm9')],
+    review: { summary: '', strengths: [{ stage_id: 'problem_identification', items: ['Names the affected people.'] }],
+      improvements: [], facione_scores: [{ dimension: 'Analysis', score: 2 }],
+      project_brief: brief('Older residents') },
+  });
+  expect(detailLabels(summary)).toEqual(['Project brief', 'Confirmed decisions', 'Stage feedback', 'Critical-thinking skills']);
+  expect(Array.from(summary.querySelectorAll('details')).every(node => !(node as HTMLDetailsElement).open)).toBe(true);
+  // The visible face carries no scores, counts, charts or empty placeholders.
+  const nextStep = within(summary).getByRole('region', { name: 'Your next step' });
+  const faces = [nextStep, ...Array.from(summary.querySelectorAll('details.review-detail > summary'))];
+  expect(faces.map(node => node.textContent).join(' ')).not.toMatch(/[1-4]\/4/);
+  expect(summary.textContent).not.toContain('No saved feedback yet');
+  expect(summary.querySelector('.skill-pips')).toBeNull();
+  expect(summary.querySelector('details[open]')).toBeNull();
 });
 
-it('shows no earlier-decisions disclosure when only one decision is confirmed', () => {
-  const section = renderSummary([recap('r1', 'Problem identification', '2026-03-04T10:00:00Z', 'm9')]);
-  expect(within(section).queryByText(/Earlier decisions/)).toBeNull();
-  expect(section.querySelector('details')).toBeNull();
-  expect(within(section).getAllByRole('listitem')).toHaveLength(1);
+it('omits the detail rows that have nothing real to show', () => {
+  const summary = renderSummary({ review: { summary: '', strengths: [], improvements: [], facione_scores: [
+    { dimension: 'Analysis', score: null }], project_brief: { status: 'empty', version: 'v1', brief: null } } });
+  expect(detailLabels(summary)).toEqual([]);
+  expect((summary.querySelector('.review-details') as HTMLElement).childElementCount).toBe(0);
+});
+
+it('keeps the brief generate action for a missing brief and the cached brief when current', () => {
+  const missing = renderSummary({ review: { summary: '', strengths: [], improvements: [], facione_scores: [],
+    project_brief: { status: 'missing', version: 'v1', brief: null } } });
+  const missingRow = detail(missing, 'Project brief')!;
+  expect(missingRow).toBeTruthy();
+  expect(within(missingRow).getByRole('button', { name: /Summarise chat/ })).toBeTruthy();
+  cleanup();
+
+  const current = renderSummary({ review: { summary: '', strengths: [], improvements: [], facione_scores: [],
+    project_brief: brief('Older residents') } });
+  const cached = detail(current, 'Project brief')!;
+  fireEvent.click(cached.querySelector('summary') as HTMLElement);
+  expect(cached.textContent).toContain('Older residents');
+  expect(within(cached).getByText('Who and why')).toBeTruthy();
+});
+
+it('shows stage feedback only for stages with items, and the skill levels inside their row', () => {
+  const summary = renderSummary({ review: { summary: '', strengths: [
+    { stage_id: 'problem_identification', items: ['Names the affected people.', '   '] },
+    { stage_id: 'concept_generation', items: [] },
+  ], improvements: [{ stage_id: 'problem_identification', items: ['Offer one more concept.'] },
+    { stage_id: 'concept_generation', items: [] }],
+  facione_scores: [{ dimension: 'Analysis', score: 2 }, { dimension: 'Evaluation', score: 4 }] } });
+  const feedback = detail(summary, 'Stage feedback')!;
+  const stages = feedback.querySelectorAll('.summary-feedback-list section.stage-feedback');
+  expect(stages).toHaveLength(1);
+  expect(stages[0].textContent).toContain('Names the affected people.');
+  expect(stages[0].textContent).toContain('Offer one more concept.');
+  expect(stages[0].textContent).not.toContain('No saved');
+
+  const skills = detail(summary, 'Critical-thinking skills')!;
+  fireEvent.click(skills.querySelector('summary') as HTMLElement);
+  expect(skills.textContent).toContain('not a grade');
+  expect(skills.textContent).toContain('Analysis');
+  expect(skills.textContent).toContain('Developing · 2/4');
 });
 
 function renderStageDetail(stage: Project['stages'][number], jumpToMessage = vi.fn(), disabled = false) {

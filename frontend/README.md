@@ -408,23 +408,18 @@ revision-bound pagination lifecycle.
   only when the student explicitly asks.
 - **Drafts and Review.** Scope the tab's draft and pending request to the verified
   owner and chat. Keep the composer mounted during navigation within the chat.
-  Summary starts with **Your project so far**: Who and why, Problem, Current idea,
-  What matters, Still to explore. It synthesises the complete active saved chat,
-  including earlier pages and lecture questions, rather than displaying recent
-  prompts or stage-progress prose. Unknown facts stay explicitly unestablished;
-  tentative ideas remain tentative. The course materials guide the categories.
-  The compact **Summarise chat** button in the card header requests a missing whole-chat brief. The brief reads the saved journey stage, including an earlier revisit, and does not change stage progress. Unchanged results are
-  reused from owner-scoped server metadata; edits/new turns invalidate the brief.
-  Failures are retained and require explicit retry. Mock mode honestly states
-  that a whole-chat summary is unavailable, instead of inventing demo facts.
-  Stage feedback is one compact section: all five rows start collapsed, show
-  saved feedback counts (green Going well / yellow To work on) or a neutral
-  unreviewed caption, and disclose Going well / To
-  work on independently. Facione's strongest/grow/Practice stay visible; the six
-  detailed scores and tips are available under All six skill scores. Assessment
-  and stage progression never change merely from opening or navigating Review.
-  Downloads include a newly generated brief immediately, then existing saved work.
-  The **Grow next** practice tile links one substantive saved contribution, shows the exact exercise question, and inserts that question with a verbatim excerpt into the composer without sending or replacing typed text. With no suitable contribution it shows a labelled general tip. Review's open/closed choice and selected view survive visibility resets,
+  Summary leads with **Your next step**, one linked student excerpt, and one
+  optional practice question based on the same excerpt. Practice adds an
+  editable question and preserves typed text. The **Project brief** disclosure
+  contains five categories from the complete saved chat: Who and why, Problem,
+  Current idea, What matters, and Still to explore. **Summarise chat** explicitly
+  requests it. New turns and edits invalidate it. Failures require explicit
+  retry, and opening a disclosure only reads saved data.
+  **Confirmed decisions**, **Stage feedback**, and **Critical-thinking skills**
+  open on demand when there is content. The skills section contains detailed
+  scores and tips. Opening Review and its sections does not change assessment
+  or stage progression. Downloads include a newly generated brief immediately.
+  Review's open/closed choice and selected view survive visibility resets,
   navigation and reload in this browser tab, scoped to verified owner/chat.
   Only display choices enter session storage; private summaries are fetched again.
   Close, the header toggle, Escape and the drawer backdrop dismiss it. Jump to

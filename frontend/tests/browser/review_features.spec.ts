@@ -1,5 +1,5 @@
 /**
- * Review feature QA for Tasks 2–5 against the disposable mock stack.
+ * Review decisions, saved work and Summary layout against the disposable mock stack.
  *
  * Placement matrix: 1280×800 and 1440×900 dock Review (the inline card defers to
  * Review), 390×844 opens it as a modal (the inline card keeps both decisions).
@@ -151,6 +151,55 @@ async function focused(page: Page): Promise<string> {
   });
 }
 
+test('project brief opens without a write and preserves explicit retry', async ({ page }) => {
+  const errors = watchErrors(page);
+  const version = 'summary-browser-fixture';
+  await page.route('**/api/v1/reader/threads/*/workspace', async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.project.review.project_brief = { status: 'missing', version, brief: null };
+    await route.fulfill({ response, json: body });
+  });
+  const retries: boolean[] = [];
+  await page.route('**/api/v1/reader/threads/*/project/brief', async route => {
+    retries.push(route.request().postDataJSON().retry);
+    if (retries.length === 1) {
+      await route.fulfill({ status: 503, json: {} });
+      return;
+    }
+    const unknown = { text: null, evidence: [] };
+    await route.fulfill({ json: {
+      status: 'current', version, brief: {
+        who_and_why: { text: 'Older residents crossing near the market.', evidence: [] },
+        problem: unknown, current_idea: unknown, what_matters: unknown, still_to_explore: unknown,
+      },
+    } });
+  });
+  await openChat(page, 390, 844);
+  await page.locator('.path-toggle').click();
+  const dialog = page.getByRole('dialog', { name: 'Review' });
+  await dialog.getByRole('tab', { name: 'Summary' }).click();
+  const summary = dialog.getByRole('tabpanel', { name: 'Summary' });
+  const disclosure = summary.locator('summary').filter({ hasText: /^Project brief$/ });
+  const summarise = summary.getByRole('button', { name: 'Summarise chat' });
+  await expect(summary.locator('blockquote')).toHaveCount(0);
+  await expect(summary.getByRole('button', { name: 'Practice this' })).toHaveCount(0);
+  await expect(summary.locator('summary')).toHaveCount(1);
+  await expect(summarise).toBeHidden();
+  await disclosure.click();
+  await expect(summarise).toBeVisible();
+  expect(retries).toEqual([]);
+  await summarise.click();
+  await expect(summary.getByRole('alert')).toContainText('Try again');
+  await disclosure.click();
+  await disclosure.click();
+  expect(retries).toEqual([false]);
+  await summarise.click();
+  await expect(summary.getByText('Older residents crossing near the market.')).toBeVisible();
+  expect(retries).toEqual([false, true]);
+  expect(errors).toEqual([]);
+});
+
 for (const combo of COMBOS) {
   const { appearance, width, height, docked } = combo;
   const prefix = `${appearance}-${width}`;
@@ -300,7 +349,7 @@ for (const combo of COMBOS) {
 
     });
 
-    test('a confirmed decision is listed with a working link and latest work jumps', async ({ page }) => {
+    test('Summary shows confirmed decisions and usable practice linked to saved work', async ({ page }) => {
       const errors = watchErrors(page);
       const report: Record<string, unknown> = { appearance, width, docked };
       await openChat(page, width, height);
@@ -315,10 +364,13 @@ for (const combo of COMBOS) {
       }
       await dialog.getByRole('tab', { name: 'Summary' }).click();
 
-      // Requirement 3 (empty state) before any confirmation.
-      await expect(dialog.getByRole('heading', { name: 'Decisions you confirmed' })).toBeVisible();
-      await expect(dialog.getByText('Confirmed stage decisions will appear here.')).toBeVisible();
-      await page.screenshot({ path: `${SHOTS}/${prefix}-4-recap-empty.png` });
+      const summary = dialog.getByRole('tabpanel', { name: 'Summary' });
+      const nextStep = summary.getByRole('region', { name: 'Your next step' });
+      const confirmed = summary.locator('summary').filter({ hasText: /^Confirmed decisions$/ });
+      await expect(nextStep.getByRole('button', { name: 'Continue in chat' })).toBeVisible();
+      await expect(confirmed).toHaveCount(0);
+      await expect(summary.getByText('No saved feedback yet')).toHaveCount(0);
+      await page.screenshot({ path: `${SHOTS}/${prefix}-summary-before-decision.png` });
 
       // Confirm the move from Progression.
       await dialog.getByRole('tab', { name: 'Progression' }).click();
@@ -326,8 +378,52 @@ for (const combo of COMBOS) {
       await expect(dialog.getByRole('status').first()).toContainText('Saved project updated.', { timeout: 30_000 });
       await expect(page.locator('.path-toggle')).toContainText('2/5', { timeout: 30_000 });
 
-      // Requirement 4: one confirmed decision, newest first, with a working link.
       await dialog.getByRole('tab', { name: 'Summary' }).click();
+      await expect(confirmed).toBeVisible();
+      await expect(summary.locator('details[open]')).toHaveCount(0);
+      await expect(summary.getByText(/\b[1-4]\/4\b/).first()).not.toBeVisible();
+      await expect(nextStep.locator('blockquote')).toHaveCount(1);
+      await expect(nextStep.locator('blockquote')).toContainText(HMW);
+      const excerptLink = nextStep.getByRole('button', { name: 'Find this message' });
+      const practiceButton = summary.getByRole('button', { name: 'Practice this' });
+      await expect(excerptLink).toBeVisible();
+      await expect(practiceButton).toBeVisible();
+      const layout = await summary.evaluate(panel => ({
+        horizontalOverflow: panel.scrollWidth > panel.clientWidth,
+        quoteCount: [...panel.querySelectorAll('blockquote')].filter(quote => quote.getClientRects().length).length,
+      }));
+      expect(layout.horizontalOverflow).toBe(false);
+      expect(layout.quoteCount).toBe(1);
+      for (const control of [nextStep.getByRole('button', { name: 'Continue in chat' }), excerptLink, practiceButton, confirmed]) {
+        if (!docked) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      const quoteContrast = contrastRatio(await readStyle(nextStep.locator('blockquote')));
+      expect(quoteContrast).toBeGreaterThanOrEqual(4.5);
+      report.summaryLayout = layout;
+      report.summaryQuoteContrast = quoteContrast;
+      await page.screenshot({ path: `${SHOTS}/${prefix}-summary-redesign.png` });
+      if (appearance === 'dark' && docked) {
+        const resize = page.getByRole('separator', { name: 'Resize Review panel' });
+        await resize.press('Shift+ArrowRight');
+        await resize.press('Shift+ArrowRight');
+        await expect(resize).toHaveAttribute('aria-valuenow', '320');
+        expect(await dialog.evaluate(panel => panel.scrollWidth > panel.clientWidth)).toBe(false);
+        await page.screenshot({ path: `${SHOTS}/${prefix}-summary-320-dock.png` });
+      }
+      await excerptLink.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator('.message.student:focus')).toContainText(HMW);
+      await page.locator('.path-toggle').click();
+      await dialog.getByRole('tab', { name: 'Summary' }).click();
+      const skills = summary.locator('summary').filter({ hasText: /^Critical-thinking skills$/ });
+      await skills.focus();
+      await page.keyboard.press('Enter');
+      await expect(summary.getByText(/\b[1-4]\/4\b/).first()).toBeVisible();
+      await page.keyboard.press('Enter');
+      await expect(summary.locator('details[open]')).toHaveCount(0);
+
+      // The confirmed decision is still available with its date and a working link.
+      await confirmed.click();
       const recaps = dialog.getByRole('list', { name: 'Confirmed stage decisions' });
       await expect(recaps).toBeVisible();
       const entries = recaps.locator('.recap-entry');
@@ -335,8 +431,6 @@ for (const combo of COMBOS) {
       await expect(entries.first()).toContainText('Problem identification');
       await expect(entries.first().locator('time')).toHaveCount(1);
       await expect(entries.first().locator('.recap-next')).not.toHaveText('');
-      await expect(dialog.getByText('Confirmed stage decisions will appear here.')).toHaveCount(0);
-      await page.screenshot({ path: `${SHOTS}/${prefix}-5-recap.png` });
 
       await entries.first().getByRole('button', { name: 'Find this message' }).click();
       await expect(dialog).toHaveCount(0, { timeout: 15_000 });
@@ -382,6 +476,22 @@ for (const combo of COMBOS) {
       report.latestWorkJump = jumped;
       expect(jumped.id, 'the newest student message owns focus').toBe(jumped.newest);
       expect(jumped.visible, 'the focused message is scrolled into view').toBe(true);
+
+      const draft = page.getByRole('textbox', { name: 'Your project contribution', exact: true });
+      await draft.fill('I still need to measure the crossing time.');
+      const studentMessages = page.locator('.message.student:not(.outgoing)');
+      const savedCount = await studentMessages.count();
+      await page.locator('.path-toggle').click();
+      await dialog.getByRole('tab', { name: 'Summary' }).click();
+      const practiceQuote = await nextStep.locator('blockquote').innerText();
+      const practiceQuestion = await nextStep.locator('.review-practice-question').innerText();
+      await practiceButton.click();
+      await nextStep.getByRole('button', { name: 'Continue in chat' }).click();
+      await expect(draft).toHaveValue(/^I still need to measure the crossing time\.[\s\S]*Practise .+[\s\S]*My response:/);
+      await expect(draft).toBeFocused();
+      expect(await draft.inputValue()).toContain(practiceQuote);
+      expect(await draft.inputValue()).toContain(practiceQuestion);
+      await expect(studentMessages).toHaveCount(savedCount);
 
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       expect(errors).toEqual([]);

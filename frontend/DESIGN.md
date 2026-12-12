@@ -213,34 +213,21 @@ read-only check in between; only a failed or interrupted stream uses recovery.
   the suggestion chip style and keeps a 44px target on phones.
 - **Reasoning starters:** short labeled buttons append editable scaffolds while
   preserving existing text. Mobile shows two starters and expands the rest on request.
-- **Review:** Summary starts with **Your next step**, the student's latest
-  relevant contribution, and one saved area to check when available.
-  **Your project so far** is the full-width brief with five short labeled passages: Who and why, Problem,
-  Current idea, What matters, Still to explore. Its title has no extra top margin;
-  14px top padding, restrained accent labels and thin separators establish hierarchy
-  without nested cards or decoration. The compact Summarise chat action uses
-  a tinted button beside the title and retains a 44px target and focus tooltip.
-  Unknowns use subdued explicit wording once a brief is saved.
-  The brief synthesises the entire active saved chat, not just loaded/recent turns.
-  Lecture materials guide the structure; no lecture-connections block is added.
-  **Decisions you confirmed** lists saved milestone recaps newest first, each with its stage label,
-  the next action, the confirmed date and Find this message when the saved work is known. The newest
-  decision stays visible; older recaps sit behind a native disclosure reading "Earlier decisions (N)",
-  shown only when N > 0, so the newest decision is not pushed down. Nothing is removed. It is
-  read-only history with no completion, grade or progress wording; before the first confirmed
-  decision it says "Confirmed stage decisions will appear here."
-  **Stage feedback** is one flat accordion group in canonical order, showing
-  the current stage and stages with saved feedback. Rows start
-  collapsed and show actual Going well / To work on counts, or No saved feedback
-  yet. Outer count phrases use the same green/yellow semantic tones as their
-  expanded groups; the separator and unassessed caption remain neutral. Expanding retains independent group toggles and exact saved feedback.
-  No stage progress is duplicated here. **Your critical-thinking skills** retains compact
-  strongest/grow-next feedback and Practice; All six skill scores reveals the
-  detailed rows and tips on demand. Scores remain feedback, not a grade.
-  Missing brief generation has a live loading note; failures have an explicit
-  retry. No partial, stale or unsupported summary substitutes for a complete one.
-  Server-cached summaries are bound to every active message; failed attempts do
-  not automatically replay on remount. Preview mode never fabricates summaries.
+- **Review Summary:** a single reading column starts with **Your next step**
+  and one primary **Continue in chat** action. One attributed saved excerpt and
+  **Find this message** provide context. **Practice this** shares that excerpt
+  and inserts the visible question as an editable draft. The question suits a
+  proposal or question as well as an observation. A clearly labelled general
+  exercise appears when skill feedback is available without suitable saved work.
+  The action hierarchy and flat layout hold in the 320 px dock and phone modal.
+  Text links and disclosures retain visible focus and 44px phone targets.
+  The available **Project brief**, **Confirmed decisions**, **Stage feedback**,
+  and **Critical-thinking skills** sections use closed native disclosures with
+  thin separators. Empty sections are omitted. The brief keeps its five
+  categories, explicit generation and retry, and version-bound saved result.
+  Confirmed decisions stay newest first, with dates and saved-message links.
+  Stage feedback only lists stages with saved items. Critical-thinking skills
+  keeps the detailed score and tips accessible on demand.
   Design coaching Review first opens on Progression, then remembers view and open/closed choice
   per verified owner/chat in this browser tab. Visibility changes still clear
   private content and verify the owner before restoring it. Display preferences
@@ -302,8 +289,8 @@ read-only check in between; only a failed or interrupted stream uses recovery.
   features, prototyping plan, test questions and the story arc. Each shows the lecture week.
   In an opened Review stage the list stays folded behind a "Tools from the course" button.
   Design coaching Review has three tabs in this order: Progression (stages, next action, tools), Summary
-  (wide project summary, stage-by-stage feedback, Facione) and My work (only messages
-  the owner explicitly starred). Bookmarks keep the original saved stage and author;
+  (next step, project brief, confirmed decisions, stage feedback and critical-thinking skills)
+  and My work (only messages the owner explicitly starred). Bookmarks keep the original saved stage and author;
   only Lecture Help has a mode tag. The five stage groups stay in canonical order,
   with counts and guidance for empty groups. The current group opens first. A
   populated No stage group follows them and starts collapsed. An opened Progression stage shows its
