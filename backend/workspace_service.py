@@ -350,6 +350,10 @@ class WorkspaceService:
             cursor=cursor,
         )
 
+    def get_message_context(self, thread_id: str, message_id: str) -> list[dict[str, Any]] | None:
+        """Return a bounded excerpt around an active owned message."""
+        return self._store.get_message_context(thread_id, message_id)
+
     def get_messages_page(
         self,
         thread_id: str,

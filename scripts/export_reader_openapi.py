@@ -28,6 +28,7 @@ APPROVED_OPERATIONS = {
     ("/api/v1/reader/session", "GET"): "readerSession",
     ("/api/v1/reader/threads", "GET"): "readerNotebooks",
     ("/api/v1/reader/threads/{thread_id}/messages/page", "GET"): "readerMessages",
+    ("/api/v1/reader/threads/{thread_id}/messages/{message_id}/context", "GET"): "readerMessageContext",
     ("/api/v1/reader/threads/{thread_id}/workspace", "GET"): "readerThreadWorkspace",
     ("/api/v1/reader/preferences", "GET"): "readerPreferences",
     ("/api/v1/reader/preferences", "POST"): "readerPreferencesUpdate",

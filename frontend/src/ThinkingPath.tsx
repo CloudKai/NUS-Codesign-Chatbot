@@ -1,5 +1,5 @@
 /** Canonical saved-work view; eligibility and next actions come only from the API. */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Bookmark, Project, ProjectBriefResult, Stage } from './api';
 import { ProjectBriefCard } from './ProjectBrief';
 import { CoachText } from './CoachText';
@@ -26,6 +26,9 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
   onClose: () => void; status: string; children: ReactNode;
 }) {
   const [activeTab, setActiveTab] = useState<ReviewTab>(initialTab ?? 'Progression');
+  const summaryGroup = useId();
+  const [feedbackStageId, setFeedbackStageId] = useState('');
+  const [skillDimension, setSkillDimension] = useState('');
   const tabButtons = useRef<Array<HTMLButtonElement | null>>([]);
   const [opened, setOpened] = useState('');
   const [workFocus, setWorkFocus] = useState<{ id: string; n: number }>();
@@ -47,6 +50,9 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
     const improvements = review?.improvements.find(group => group.stage_id === stage.id)?.items ?? [];
     return [...strengths, ...improvements].some(item => item.trim());
   });
+  const feedbackStage = feedbackStages.find(stage => stage.id === feedbackStageId)
+    ?? feedbackStages.find(stage => stage.id === current.id)
+    ?? feedbackStages.at(-1);
   const [generatedBrief, setGeneratedBrief] = useState<ProjectBriefResult | null>(null);
   const downloadView = generatedBrief && review && generatedBrief.version === review.project_brief?.version
     ? { ...project, review: { ...review, project_brief: generatedBrief } } : project;
@@ -54,6 +60,8 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
   // Confirmed decisions are saved history: newest first, never a progress claim.
   const recaps = [...(project.recaps ?? [])].sort((a, b) => b.confirmed_at.localeCompare(a.confirmed_at));
   const skills = skillSummary(scores);
+  const selectedSkill = scores.find(item => item.dimension === skillDimension)
+    ?? scores.find(item => item.dimension === skills?.grow);
   // One saved excerpt shared by the quote, the question and the draft. Current stage first;
   // an earlier stage only when an assessed skill can use it, and always attributed then.
   const currentQuote = recentWork ? verbatimExcerpt(recentWork.text, 200) : '';
@@ -186,34 +194,48 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
       </section>
       <div className="review-details">
         {showBrief || recaps.length || feedbackStages.length || skills ? <h3>Project details</h3> : null}
-        {showBrief ? <details className="review-detail" data-detail="project-brief">
+        {showBrief ? <details name={summaryGroup} className="review-detail" data-detail="project-brief">
           <summary><Icon name="document"/><span>Project brief</span><Icon name="chevronDown"/></summary>
           <ProjectBriefCard project={project} disabled={disabled} onSaved={setGeneratedBrief}/>
         </details> : null}
-        {recaps.length ? <details className="review-detail" data-detail="confirmed-decisions">
+        {recaps.length ? <details name={summaryGroup} className="review-detail" data-detail="confirmed-decisions">
           <summary><Icon name="check"/><span>Confirmed decisions</span><Icon name="chevronDown"/></summary>
           <ol className="recap-list" aria-label="Confirmed stage decisions">
             {recaps.map(recap => <RecapEntry key={recap.id} recap={recap} disabled={disabled} jumpToMessage={jumpToMessage}/>)}
           </ol>
         </details> : null}
-        {feedbackStages.length ? <details className="review-detail" data-detail="stage-feedback">
+        {feedbackStage ? <details name={summaryGroup} className="review-detail" data-detail="stage-feedback">
           <summary><Icon name="chat"/><span>Stage feedback</span><Icon name="chevronDown"/></summary>
-          <div className="summary-feedback-list">
-            {feedbackStages.map(stage => <StageFeedback key={stage.id} stage={stage} review={review}/>)}
+          <div className="review-feedback-panel">
+            {feedbackStages.length > 1 ? <label className="review-stage-picker">
+              Stage
+              <select value={feedbackStage.id} onChange={event => setFeedbackStageId(event.currentTarget.value)}>
+                {feedbackStages.map(stage => <option key={stage.id} value={stage.id}>{stage.label}</option>)}
+              </select>
+            </label> : null}
+            <StageFeedback stage={feedbackStage} review={review}/>
           </div>
         </details> : null}
-        {skills ? <details className="review-detail" data-detail="skills">
+        {skills && selectedSkill ? <details name={summaryGroup} className="review-detail" data-detail="skills">
           <summary><Icon name="path"/><span>Critical-thinking skills</span><Icon name="chevronDown"/></summary>
-          <p className="review-detail-note">Feedback on your critical thinking, not a grade. Tips are a general guide for each score.</p>
-          <dl className="review-skill-list">
-            {scores.map(item => <div key={item.dimension} data-unassessed={item.score === null || undefined}>
-              <dt>{item.dimension}</dt>
+          <div className="review-feedback-panel">
+            <p className="review-detail-note">Feedback on your critical thinking, not a grade.</p>
+            {scores.length > 1 ? <fieldset className="review-skill-picker">
+              <legend className="sr-only">Skill</legend>
+              {scores.map(item => <label key={item.dimension}>
+                <input className="sr-only" type="radio" name={`${summaryGroup}-skill`} value={item.dimension}
+                  checked={item.dimension === selectedSkill.dimension} onChange={() => setSkillDimension(item.dimension)}/>
+                <span>{item.dimension}</span>
+              </label>)}
+            </fieldset> : null}
+            <dl className="review-skill-card" data-unassessed={selectedSkill.score === null || undefined}>
+              <dt>{selectedSkill.dimension}</dt>
               <dd>
-                <span className="review-skill-score">{item.score === null ? 'Not yet assessed' : `${skillLevel(item.score)} · ${item.score}/4`}</span>
-                <span className="review-skill-tip">{item.score === null ? skillExplanation(item.dimension) : skillTip(item.dimension, item.score)}</span>
+                <span className="review-skill-tip">{selectedSkill.score === null ? skillExplanation(selectedSkill.dimension) : skillTip(selectedSkill.dimension, selectedSkill.score)}</span>
+                <span className="review-skill-score">{selectedSkill.score === null ? 'Not yet assessed' : `${skillLevel(selectedSkill.score)} · ${selectedSkill.score}/4`}</span>
               </dd>
-            </div>)}
-          </dl>
+            </dl>
+          </div>
         </details> : null}
       </div>
     </section>

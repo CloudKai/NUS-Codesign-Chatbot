@@ -428,6 +428,14 @@ def _message(row: dict[str, Any]) -> ReaderMessage:
     )
 
 
+class ReaderMessageContext(BaseModel):
+    """A bounded owner-verified excerpt around a saved transcript message."""
+
+    owner_id: str
+    thread_id: str
+    messages: list[ReaderMessage]
+
+
 def reader_page_view(thread_id: str, owner: OwnerServices, limit: int = 20,
                      cursor: str | None = None) -> ReaderPage:
     """Read one revision-bound transcript page with the shared pagination authority."""
@@ -644,6 +652,22 @@ def register_notebook_reader(
     ) -> ReaderPage:
         """Read active saved history using existing revision-bound pagination."""
         return reader_page_view(thread_id, owner, limit=limit, cursor=cursor)
+
+    @app.get("/api/v1/reader/threads/{thread_id}/messages/{message_id}/context",
+             response_model=ReaderMessageContext, operation_id="readerMessageContext",
+             responses={code: {"model": ReaderError} for code in (401, 403, 404)})
+    def message_context(
+        thread_id: str,
+        message_id: str,
+        owner: OwnerServices = Depends(reader_owner),
+    ) -> ReaderMessageContext:
+        """Read surrounding turns by message ID without walking newer pages."""
+        rows = owner.workspace.get_message_context(thread_id, message_id)
+        if rows is None:
+            raise HTTPException(status_code=404, detail="Original message unavailable")
+        return ReaderMessageContext(
+            owner_id=owner.user_id, thread_id=thread_id, messages=[_message(row) for row in rows],
+        )
 
     @app.get("/api/v1/reader/threads/{thread_id}/workspace", response_model=ReaderThreadWorkspace,
              operation_id="readerThreadWorkspace",

@@ -7,7 +7,7 @@ export type WorkspaceRoute =
   | { view: 'library' }
   | { view: 'search' }
   | { view: 'settings' }
-  | { view: 'chat'; threadId: string }
+  | { view: 'chat'; threadId: string; messageId?: string }
   | { view: 'notebook'; folderId: string }
   | { view: 'artifact'; folderId: string; artifactId: string }
 
@@ -36,7 +36,7 @@ const routeTree = rootRoute.addChildren([homeRoute, chatRoute, notebookRoute, ar
 export const workspaceRouter = createRouter({ routeTree, history: createBrowserHistory() });
 
 /** Parse one recognized student view; unrecognized hosting paths render the public default. */
-export function parseWorkspaceRoute(pathname: string): WorkspaceRoute {
+export function parseWorkspaceRoute(pathname: string, search = ''): WorkspaceRoute {
   let path = pathname.length > 1 && pathname.endsWith('/') && !pathname.startsWith('/pilot/')
     ? pathname.slice(0, -1) : pathname;
   if (path === '/pilot') return { view: 'home' };
@@ -49,7 +49,10 @@ export function parseWorkspaceRoute(pathname: string): WorkspaceRoute {
     const chat = path.match(/^\/chats\/([^/]+)$/);
     if (chat) {
       const threadId = decodeURIComponent(chat[1]);
-      if (threadId && !threadId.includes('/') && !threadId.startsWith('.')) return { view: 'chat', threadId };
+      if (threadId && !threadId.includes('/') && !threadId.startsWith('.')) {
+        const messageId = new URLSearchParams(search).get('message');
+        return messageId ? { view: 'chat', threadId, messageId } : { view: 'chat', threadId };
+      }
     }
     const folder = path.match(/^\/notebooks\/([^/]+)$/);
     if (folder) {
@@ -71,7 +74,10 @@ export function parseWorkspaceRoute(pathname: string): WorkspaceRoute {
 
 /** Build one recognized view path; identities are percent-encoded exactly once. */
 export function workspacePath(route: WorkspaceRoute): string {
-  if (route.view === 'chat') return `/chats/${encodeURIComponent(route.threadId)}`;
+  if (route.view === 'chat') {
+    const path = `/chats/${encodeURIComponent(route.threadId)}`;
+    return route.messageId ? `${path}?message=${encodeURIComponent(route.messageId)}` : path;
+  }
   if (route.view === 'notebook') return `/notebooks/${encodeURIComponent(route.folderId)}`;
   if (route.view === 'artifact') {
     return `/notebooks/${encodeURIComponent(route.folderId)}/artifacts/${encodeURIComponent(route.artifactId)}`;
@@ -82,25 +88,27 @@ export function workspacePath(route: WorkspaceRoute): string {
 
 /** The current typed route of this tab. */
 export function currentWorkspaceRoute(): WorkspaceRoute {
-  return parseWorkspaceRoute(workspaceRouter.history.location.pathname);
+  const { pathname, search } = workspaceRouter.history.location;
+  return parseWorkspaceRoute(pathname, search);
 }
 
 /** Push one workspace route; same-path pushes are ignored to keep history clean. */
 export function openWorkspaceRoute(route: WorkspaceRoute, options: { replace?: boolean } = {}): void {
-  const location = workspaceRouter.history.location.pathname;
-  const base = location === '/pilot' || location.startsWith('/pilot/') ? '/pilot' : '';
+  const { pathname, search } = workspaceRouter.history.location;
+  const base = pathname === '/pilot' || pathname.startsWith('/pilot/') ? '/pilot' : '';
   const target = base + workspacePath(route);
-  if (location === target) return;
+  if (pathname + search === target) return;
   if (options.replace) workspaceRouter.history.replace(target);
   else workspaceRouter.history.push(target);
 }
 
 /** React binding: re-render on every typed URL change, including back/forward. */
 export function useWorkspaceRoute(): WorkspaceRoute {
-  const pathname = useSyncExternalStore(
+  const location = useSyncExternalStore(
     done => workspaceRouter.history.subscribe(done),
-    () => workspaceRouter.history.location.pathname,
-    () => workspaceRouter.history.location.pathname,
+    () => workspaceRouter.history.location.pathname + workspaceRouter.history.location.search,
+    () => workspaceRouter.history.location.pathname + workspaceRouter.history.location.search,
   );
-  return parseWorkspaceRoute(pathname);
+  const query = location.indexOf('?');
+  return query < 0 ? parseWorkspaceRoute(location) : parseWorkspaceRoute(location.slice(0, query), location.slice(query));
 }

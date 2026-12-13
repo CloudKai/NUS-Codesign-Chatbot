@@ -184,8 +184,8 @@ function ReaderWorkspace({ reader }: { reader: ReturnType<typeof useReader> }) {
     closeMobileList();
     window.requestAnimationFrame(() => document.getElementById('main')?.focus({ preventScroll: true }));
   }
-  function openChat(id: string) {
-    openWorkspaceRoute({ view: 'chat', threadId: id });
+  function openChat(id: string, messageId?: string) {
+    openWorkspaceRoute({ view: 'chat', threadId: id, messageId });
     setSearch('');
     closeMobileList();
     document.getElementById('main')?.focus();
@@ -324,6 +324,10 @@ function ReaderWorkspace({ reader }: { reader: ReturnType<typeof useReader> }) {
         {view === 'settings' ? <div className="settings-host" ref={setSettingsHost}/> : null}
         <div className="reading-content" hidden={view !== 'chat' || showHome}>
         {reader.page && reader.project ? <Conversation key={`${session.owner_id}:${reader.page.notebook.id}`} page={reader.page} project={reader.project} owner={session.owner_id}
+          mapMessageId={route.view === 'chat' && route.threadId === selectedChat?.id ? route.messageId : undefined}
+          clearMapMessage={() => {
+            if (route.view === 'chat') openWorkspaceRoute({ view: 'chat', threadId: route.threadId }, { replace: true });
+          }}
           artifactSelection={artifactSelection} onArtifactSelectionConsumed={() => setArtifactSelection(null)}
           seededBookmarks={reader.bookmarks}
           displayTitle={reader.page.notebook.kind === 'notebook' ? 'Original chat' : undefined}

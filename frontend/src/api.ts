@@ -160,7 +160,7 @@ export interface ArtifactVersion extends ArtifactVersionSummary {
   owner_id: string; thread_id: string; artifact_id: string; document: ArtifactDocument;
 }
 
-export interface ThinkingCard { kind: string; title: string }
+export interface ThinkingCard { kind: string; title: string; message_id?: string | null }
 export interface ThinkingColumn { stage: string; cards: ThinkingCard[] }
 export interface ThinkingLane {
   chat_id: string; chat_title: string; reaches: string; columns: ThinkingColumn[]; node_count: number;

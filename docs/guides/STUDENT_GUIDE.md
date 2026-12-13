@@ -107,14 +107,21 @@ Open **Review** from the chat header. On a phone it opens full screen.
   revisit the saved contribution shown. When a practice question is available, **Practice this**
   adds it to your draft for you to answer and send.
   Under **Project details**, open **Project brief** to summarise the whole chat. **Confirmed decisions**
-  shows your stage moves, **Stage feedback** shows saved coaching comments,
-  and **Critical-thinking skills** shows your detailed feedback and tips.
+  shows your stage moves. In **Stage feedback**, choose a stage to read its
+  **Going well** and **To work on** comments. In **Critical-thinking skills**,
+  choose a skill to see its tip, level, and score. Opening a details section
+  closes the previous one.
   Those sections appear as your project gains the relevant information.
 - **My work**: messages you starred, with **Jump to message**.
 
 ![Review Summary](img/student-review-summary-1440.png)
 
 How each of these is produced: [How reviews work](../REVIEWS.md).
+
+In a notebook's **Map**, use **Go to** on a stage note to jump to its highlighted
+message in the chat transcript. For an older note, the transcript shows nearby
+turns. Use **Go to latest** to resume at the newest messages. If the original
+message is unavailable, the chat still opens.
 
 ## Ask about the course
 

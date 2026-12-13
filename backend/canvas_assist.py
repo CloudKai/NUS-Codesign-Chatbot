@@ -94,7 +94,8 @@ def thinking_map(chats: list[dict[str, Any]]) -> dict[str, Any]:
                 headline = _headline(str(getattr(item, "text", "") or ""))
                 if headline:
                     cards.append({"kind": STAGE_POINTER_KIND.get(stage_id, "note"),
-                                  "title": headline})
+                                  "title": headline,
+                                  "message_id": getattr(item, "message_id", None) or None})
                 if len(cards) >= MAX_MAP_CARDS_PER_STAGE:
                     break
             if cards:

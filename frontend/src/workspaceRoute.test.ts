@@ -55,6 +55,17 @@ it('pushes navigation, keeps history exact and ignores same-path repeats', () =>
   expect(workspaceRouter.history.location.pathname).toBe('/chats/t1');
 });
 
+it('opens and clears a message link without changing the chat path', () => {
+  const chat = { view: 'chat', threadId: 't1' } as const;
+  openWorkspaceRoute(chat);
+  openWorkspaceRoute({ ...chat, messageId: 'saved & old' });
+  expect(workspaceRouter.history.location.search).toBe('?message=saved%20%26%20old');
+  expect(currentWorkspaceRoute()).toEqual({ ...chat, messageId: 'saved & old' });
+  openWorkspaceRoute(chat, { replace: true });
+  expect(currentWorkspaceRoute()).toEqual(chat);
+  expect(workspaceRouter.history.location.search).toBe('');
+});
+
 it('follows browser back/forward traversals through popstate', () => {
   openWorkspaceRoute({ view: 'library' });
   openWorkspaceRoute({ view: 'chat', threadId: 't1' });

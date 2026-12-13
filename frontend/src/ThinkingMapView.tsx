@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ThinkingMap } from './api';
 import { readThinkingMap } from './api/client';
+import { Icon } from './Icon';
 
 const STAGE_LABELS: Record<string, string> = {
   problem_identification: 'Problem identification',
@@ -24,8 +25,8 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 /** Render the notebook's saved chat work as lanes against the five stages. */
-export function ThinkingMapView({ threadId, onOpenMap }: {
-  threadId: string; onOpenMap?: () => void;
+export function ThinkingMapView({ threadId, onOpenMap, onOpenChat }: {
+  threadId: string; onOpenMap?: () => void; onOpenChat?: (chatId: string, messageId?: string) => void;
 }) {
   const [map, setMap] = useState<ThinkingMap | null>(null);
   const [failed, setFailed] = useState(false);
@@ -35,14 +36,15 @@ export function ThinkingMapView({ threadId, onOpenMap }: {
     controller.current.abort();
     controller.current = new AbortController();
     setFailed(false);
-    readThinkingMap(threadId, controller.current.signal)
-      .then(value => setMap(Array.isArray(value?.lanes) ? value : null))
-      .catch(() => { if (!controller.current.signal.aborted) setFailed(true); });
-    return () => controller.current.abort();
+    const request = controller.current;
+    readThinkingMap(threadId, request.signal)
+      .then(value => { if (!request.signal.aborted) setMap(Array.isArray(value?.lanes) ? value : null); })
+      .catch(() => { if (!request.signal.aborted) setFailed(true); });
+    return () => request.abort();
   }, [threadId]);
 
   if (failed) return null;
-  if (!map || !map.lanes.length) {
+  if (!map || map.thread_id !== threadId || !map.lanes.length) {
     return <section className="thinking-map" aria-label="Thinking map">
       <header className="thinking-map-head">
         <div>
@@ -99,6 +101,11 @@ export function ThinkingMapView({ threadId, onOpenMap }: {
                   <span className="thinking-map-kind">{KIND_LABELS[card.kind] ?? card.kind}</span>
                   <p>{card.title}</p>
                   <span className="thinking-map-source">({lane.chat_title})</span>
+                  {onOpenChat ? <button type="button" className="thinking-map-open-note"
+                    aria-label={`${card.message_id ? 'Go to message' : 'Open chat'}: ${card.title}`}
+                    onClick={() => onOpenChat(lane.chat_id, card.message_id ?? undefined)}>
+                    {card.message_id ? 'Go to' : 'Open chat'} <Icon name="chevronRight"/>
+                  </button> : null}
                 </div>
               </div>)}
             </div>;

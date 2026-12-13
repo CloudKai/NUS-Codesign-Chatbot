@@ -896,6 +896,26 @@ export type ReaderMessage = {
 };
 
 /**
+ * ReaderMessageContext
+ *
+ * A bounded owner-verified excerpt around a saved transcript message.
+ */
+export type ReaderMessageContext = {
+    /**
+     * Messages
+     */
+    messages: Array<ReaderMessage>;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Thread Id
+     */
+    thread_id: string;
+};
+
+/**
  * ReaderModel
  *
  * A configured model choice and supported reasoning settings.
@@ -1498,6 +1518,10 @@ export type ReaderThinkingCard = {
      * Kind
      */
     kind: string;
+    /**
+     * Message Id
+     */
+    message_id?: string | null;
     /**
      * Title
      */
@@ -2614,6 +2638,52 @@ export type ReaderMessagesResponses = {
 };
 
 export type ReaderMessagesResponse = ReaderMessagesResponses[keyof ReaderMessagesResponses];
+
+export type ReaderMessageContextData = {
+    body?: never;
+    path: {
+        /**
+         * Thread Id
+         */
+        thread_id: string;
+        /**
+         * Message Id
+         */
+        message_id: string;
+    };
+    query?: never;
+    url: '/api/v1/reader/threads/{thread_id}/messages/{message_id}/context';
+};
+
+export type ReaderMessageContextErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ReaderError;
+    /**
+     * Forbidden
+     */
+    403: ReaderError;
+    /**
+     * Not Found
+     */
+    404: ReaderError;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReaderMessageContextError = ReaderMessageContextErrors[keyof ReaderMessageContextErrors];
+
+export type ReaderMessageContextResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReaderMessageContext;
+};
+
+export type ReaderMessageContextResponse = ReaderMessageContextResponses[keyof ReaderMessageContextResponses];
 
 export type ReaderStarData = {
     body: ReaderStar;

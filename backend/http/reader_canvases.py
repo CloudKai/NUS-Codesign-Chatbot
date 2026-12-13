@@ -18,6 +18,7 @@ class ReaderThinkingCard(BaseModel):
 
     kind: str
     title: str
+    message_id: str | None = None
 
 
 class ReaderThinkingColumn(BaseModel):

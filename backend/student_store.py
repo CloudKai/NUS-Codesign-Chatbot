@@ -6046,6 +6046,38 @@ class StudentStore:
             return None
         return self._public_message_dict(row)
 
+    def get_message_context(self, thread_id: str, message_id: str) -> list[dict[str, Any]] | None:
+        """Read a saved message and nearby visible turns under one owned revision."""
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN")
+            notebook = connection.execute(
+                "SELECT conversation_revision FROM notebooks WHERE id=? AND user_id=?",
+                (thread_id, self.owner_id),
+            ).fetchone()
+            if notebook is None:
+                return None
+            revision = self._notebook_revision_value(notebook)
+            active = self._active_at_revision_sql()
+            anchor = connection.execute(
+                f"SELECT * FROM messages WHERE notebook_id=? AND id=? AND {active}",
+                (thread_id, message_id, revision, revision),
+            ).fetchone()
+            if anchor is None or not self._message_is_visible(anchor):
+                return None
+
+            def neighbours(operator: str, order: str) -> list[Any]:
+                rows = connection.execute(
+                    f"""SELECT * FROM messages WHERE notebook_id=? AND {active}
+                      AND (created_at {operator} ? OR (created_at=? AND id {operator} ?))
+                      ORDER BY created_at {order}, id {order} LIMIT 24""",
+                    (thread_id, revision, revision, anchor["created_at"], anchor["created_at"], message_id),
+                ).fetchall()
+                return [row for row in rows if self._message_is_visible(row)][:6]
+
+            before = neighbours("<", "DESC")
+            after = neighbours(">", "ASC")
+            return [self._public_message_dict(row) for row in (*reversed(before), anchor, *after)]
+
     def get_messages(self, thread_id: str) -> list[dict[str, Any]]:
         """Return messages active at the notebook's current conversation revision."""
         thread = self.get_thread(thread_id)

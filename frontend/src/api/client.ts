@@ -6,7 +6,7 @@ import {
   readerArtifactRestore,
   readerBookmarks, readerBootstrap, readerThinkingMap,
   readerDeepReview, readerDeepReviewCancel, readerDeepReviewStart,
-  readerMessages, readerNotebookSettings, readerNotebooks,
+  readerMessageContext, readerMessages, readerNotebookSettings, readerNotebooks,
   readerNotebookSettingsUpdate, readerPreferences, readerPreferencesUpdate, readerProject,
   readerProjectBrief, readerProjectResolve, readerProjectSelect, readerSession,
   readerSource, readerSourceLink, readerSourceRemove, readerSourceSelect, readerSources,
@@ -64,6 +64,12 @@ export async function readMessagePage(thread: string, signal: AbortSignal, curso
   const value = confirmed(await readerMessages({ client: browserClient, signal,
     path: { thread_id: thread }, query: { limit, ...(cursor ? { cursor } : {}) } }));
   return pageView(value);
+}
+
+/** Fetch the original and its nearby active messages in one bounded read. */
+export async function readMessageContext(threadId: string, messageId: string, signal: AbortSignal) {
+  return confirmed(await readerMessageContext({ client: browserClient, signal,
+    path: { thread_id: threadId, message_id: messageId } }));
 }
 
 /** Materialize documented server defaults for one whole-chat brief envelope. */

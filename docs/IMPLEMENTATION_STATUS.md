@@ -2,6 +2,62 @@
 
 ## Current status
 
+### Thinking map chat and message navigation (2026-12-13 SGT)
+
+Each stage note offers its own Go to action. It opens the original chat and
+scrolls to the highlighted message in the transcript. If that message is
+outside the loaded page, the same transcript shows a bounded window of nearby
+turns using one owner-scoped lookup. Go to latest restores the live transcript
+and preserved draft. Missing or superseded originals leave the chat open with
+an unavailable notice.
+
+The build, lint, 43 focused backend tests, 32 frontend unit tests, and two
+mock browser journeys passed. The browser verified both an already loaded
+message and an older note reached through a separate context request.
+Caddy validated both edge configurations.
+No data or schema migration is needed. Release the app and the matching
+Caddy configuration together so the new read route is reachable at the
+edge. The changes are local.
+
+On a running local stack, restart the API and reload Caddy when switching to
+this build. A frontend-only rebuild against the old API can open the chat
+but cannot resolve the stage note to its saved message.
+
+### Review Summary focused feedback (2026-12-13 SGT)
+
+Stage feedback shows one stage at a time and offers a picker when several
+stages have feedback. It opens on the current stage when available, otherwise
+the furthest stage with saved feedback. Critical-thinking skills starts on
+the practice skill and shows one tip and score card beneath a two-column
+selector. Project details keeps one native disclosure open at a time.
+
+The React build, lint, 19 focused unit tests, and five mock browser cases
+passed. The tests covered switching stages and skills, keyboard selection,
+exclusive disclosure, and phone and dock layouts. These changes are local.
+
+### Review Summary feedback groups (2026-12-13 SGT)
+
+Expanded Stage feedback and Critical-thinking skills use separate bordered
+groups for stages and skills, with bold titles. Stage labels use green for
+Going well and amber for To work on. Skill levels and scores use indigo when
+assessed, while unassessed states keep their muted labels. The disclosures
+stay closed by default.
+
+The production build, lint, 19 focused unit tests, and five mock browser
+cases passed. Browser checks covered light and dark themes, bold stage titles,
+feedback label contrast, and phone and dock layouts. The changes are local.
+
+### Review Summary reading hierarchy (2026-12-13 SGT)
+
+The next-step card uses the workspace's soft indigo tint. When a student opens
+Critical-thinking skills, each entry shows its tip above the existing level
+and score. The section remains closed by default and the practice actions
+keep their existing labels and behavior.
+
+The production build, lint, 27 focused unit tests and five mock browser cases
+passed. The browser cases cover both appearances, the 390 px phone and the
+320 px dock. The changes are local.
+
 ### Review Summary visual polish (2026-12-12 SGT)
 
 The Summary now leads with an indigo card containing the next-step text.

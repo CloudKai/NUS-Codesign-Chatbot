@@ -213,7 +213,7 @@ read-only check in between; only a failed or interrupted stream uses recovery.
   the suggestion chip style and keeps a 44px target on phones.
 - **Reasoning starters:** short labeled buttons append editable scaffolds while
   preserving existing text. Mobile shows two starters and expands the rest on request.
-- **Review Summary:** a single reading column starts with a high-contrast
+- **Review Summary:** a single reading column starts with a softly tinted
   **Your next step** card with the recommended action in text.
   The practice card leads with its question, then shows one saved excerpt.
   **Find this message** and **Practice this** share the card footer. The practice action shares the excerpt
@@ -224,12 +224,17 @@ read-only check in between; only a failed or interrupted stream uses recovery.
   Text links and disclosures retain visible focus and 44px phone targets.
   The available **Project brief**, **Confirmed decisions**, **Stage feedback**,
   and **Critical-thinking skills** sections sit under **Project details** as
-  closed native disclosures in one bordered group with outline icons. Empty
+  native disclosures in one bordered group with outline icons. They start
+  closed and opening one closes the previous section. Empty
   sections are omitted. The brief keeps its five
   categories, explicit generation and retry, and version-bound saved result.
   Confirmed decisions stay newest first, with dates and saved-message links.
-  Stage feedback only lists stages with saved items. Critical-thinking skills
-  keeps the detailed score and tips accessible on demand.
+  Stage feedback shows one stage at a time. It starts on the current stage
+  when feedback exists, or the furthest stage with feedback. A picker lists
+  only stages with feedback when there is more than one. Green labels mark
+  what's going well and amber labels mark what to work on. Critical-thinking
+  skills opens on the practice skill. Its two-column selector changes the
+  visible card, which puts the tip above the level and score.
   Design coaching Review first opens on Progression, then remembers view and open/closed choice
   per verified owner/chat in this browser tab. Visibility changes still clear
   private content and verify the owner before restoring it. Display preferences

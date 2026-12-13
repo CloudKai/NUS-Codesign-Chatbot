@@ -57,7 +57,9 @@ into a registered account). Code: [`backend/http/reader_workspace.py`](../backen
 
 `GET|POST /reader/threads`, `GET /reader/threads/{id}/workspace`,
 `GET|POST .../settings`, `POST .../move`, `POST .../remove`,
-`GET .../messages/page` (cursor paging), `POST .../messages/{message_id}/star`,
+`GET .../messages/page` (cursor paging), `GET .../messages/{message_id}/context`
+(the active owned message and up to six visible neighbours on each side),
+`POST .../messages/{message_id}/star`,
 `GET .../bookmarks`.
 
 ### Coach turns and streaming

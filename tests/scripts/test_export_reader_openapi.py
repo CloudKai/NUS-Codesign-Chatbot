@@ -28,7 +28,7 @@ def test_reader_contract_excludes_internal_routes_and_schemas(tmp_path: Path) ->
     assert operations == APPROVED_OPERATIONS
     assert set(schema["components"]["schemas"]) == {
         "ReaderSession", "ReaderNotebooks", "ReaderNotebook", "ReaderChatSummary",
-        "ReaderPage", "ReaderMessage", "CitationReference", "ReaderError",
+        "ReaderPage", "ReaderMessage", "ReaderMessageContext", "CitationReference", "ReaderError",
         "ReaderBootstrap", "ReaderPreferences", "ReaderPreferencesPatch",
         "ReaderNotebookSettings", "ReaderModel", "ReaderSettingsPatch",
         "ReaderCreate", "ReaderMoveChat", "ReaderRemove", "ReaderRemoved",

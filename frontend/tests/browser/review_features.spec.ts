@@ -420,8 +420,27 @@ for (const combo of COMBOS) {
       await skills.focus();
       await page.keyboard.press('Enter');
       await expect(summary.getByText(/\b[1-4]\/4\b/).first()).toBeVisible();
-      await page.keyboard.press('Enter');
-      await expect(summary.locator('details[open]')).toHaveCount(0);
+      await expect(summary.locator('.review-skill-tip + .review-skill-score').first()).toBeVisible();
+      await summary.locator('.review-skill-score').first().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${SHOTS}/${prefix}-summary-skills.png`, animations: 'disabled' });
+      const analysis = summary.getByRole('radio', { name: 'Analysis', exact: true });
+      await analysis.focus();
+      await analysis.press('Space');
+      await expect(analysis).toBeChecked();
+      await expect(summary.locator('.review-skill-card dt')).toHaveText('Analysis');
+
+      const feedback = summary.locator('[data-detail="stage-feedback"]');
+      await feedback.locator('summary').click();
+      await expect(summary.locator('[data-detail="skills"]')).not.toHaveAttribute('open');
+      await expect(summary.locator('details[open]')).toHaveCount(1);
+      const feedbackStage = feedback.getByRole('region', { name: 'Problem identification' });
+      await expect(feedbackStage.getByRole('heading', { name: 'Problem identification' })).toHaveCSS('font-weight', '700');
+      for (const label of await feedbackStage.getByRole('heading', { level: 5 }).all()) {
+        expect(contrastRatio(await readStyle(label))).toBeGreaterThanOrEqual(4.5);
+      }
+      await feedbackStage.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${SHOTS}/${prefix}-summary-stage-feedback.png`, animations: 'disabled' });
+      await feedback.locator('summary').click();
 
       // The confirmed decision is still available with its date and a working link.
       await confirmed.click();

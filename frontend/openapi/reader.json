@@ -1428,6 +1428,33 @@
         "title": "ReaderMessage",
         "type": "object"
       },
+      "ReaderMessageContext": {
+        "description": "A bounded owner-verified excerpt around a saved transcript message.",
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ReaderMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_id",
+          "thread_id",
+          "messages"
+        ],
+        "title": "ReaderMessageContext",
+        "type": "object"
+      },
       "ReaderModel": {
         "description": "A configured model choice and supported reasoning settings.",
         "properties": {
@@ -2393,6 +2420,17 @@
           "kind": {
             "title": "Kind",
             "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
           },
           "title": {
             "title": "Title",
@@ -4277,6 +4315,85 @@
           }
         },
         "summary": "Messages"
+      }
+    },
+    "/api/v1/reader/threads/{thread_id}/messages/{message_id}/context": {
+      "get": {
+        "description": "Read surrounding turns by message ID without walking newer pages.",
+        "operationId": "readerMessageContext",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "title": "Message Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderMessageContext"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Message Context"
       }
     },
     "/api/v1/reader/threads/{thread_id}/messages/{message_id}/star": {

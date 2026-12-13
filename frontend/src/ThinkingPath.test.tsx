@@ -393,25 +393,50 @@ it('keeps the brief generate action for a missing brief and the cached brief whe
   expect(within(cached).getByText('Who and why')).toBeTruthy();
 });
 
-it('shows stage feedback only for stages with items, and the skill levels inside their row', () => {
-  const summary = renderSummary({ review: { summary: '', strengths: [
+it('shows one selected stage and skill at a time, with tips before scores', () => {
+  const summary = renderSummary({ stages: [...project.stages, {
+    ...project.stages[1], id: 'design_specification', label: 'Design specification',
+  }], review: { summary: '', strengths: [
     { stage_id: 'problem_identification', items: ['Names the affected people.', '   '] },
-    { stage_id: 'concept_generation', items: [] },
-  ], improvements: [{ stage_id: 'problem_identification', items: ['Offer one more concept.'] },
-    { stage_id: 'concept_generation', items: [] }],
-  facione_scores: [{ dimension: 'Analysis', score: 2 }, { dimension: 'Evaluation', score: 4 }] } });
+    { stage_id: 'design_specification', items: ['   '] },
+  ], improvements: [{ stage_id: 'concept_generation', items: ['Offer one more concept.'] }],
+  facione_scores: [
+    { dimension: 'Analysis', score: 2 },
+    { dimension: 'Evaluation', score: 4 },
+    { dimension: 'Inference', score: null },
+  ] } });
   const feedback = detail(summary, 'Stage feedback')!;
-  const stages = feedback.querySelectorAll('.summary-feedback-list section.stage-feedback');
-  expect(stages).toHaveLength(1);
-  expect(stages[0].textContent).toContain('Names the affected people.');
-  expect(stages[0].textContent).toContain('Offer one more concept.');
-  expect(stages[0].textContent).not.toContain('No saved');
+  fireEvent.click(feedback.querySelector('summary') as HTMLElement);
+  const stagePicker = within(feedback).getByRole('combobox', { name: 'Stage' }) as HTMLSelectElement;
+  expect(stagePicker.value).toBe('problem_identification');
+  expect(Array.from(stagePicker.options).map(option => option.text)).toEqual(['Problem identification', 'Concept generation']);
+  expect(within(feedback).getByRole('region', { name: 'Problem identification' }).textContent).toContain('Names the affected people.');
+  fireEvent.change(stagePicker, { target: { value: 'concept_generation' } });
+  expect(within(feedback).getByRole('region', { name: 'Concept generation' }).textContent).toContain('Offer one more concept.');
+  expect(feedback.querySelectorAll('section.stage-feedback')).toHaveLength(1);
 
   const skills = detail(summary, 'Critical-thinking skills')!;
+  expect(skills.open).toBe(false);
   fireEvent.click(skills.querySelector('summary') as HTMLElement);
+  expect(skills.open).toBe(true);
   expect(skills.textContent).toContain('not a grade');
-  expect(skills.textContent).toContain('Analysis');
-  expect(skills.textContent).toContain('Developing · 2/4');
+  expect(skills.querySelector('table')).toBeNull();
+  expect((within(skills).getByRole('radio', { name: 'Analysis' }) as HTMLInputElement).checked).toBe(true);
+  const spans = () => Array.from(skills.querySelectorAll('.review-skill-card dd > span')).map(span => ({
+    className: span.className,
+    text: span.textContent ?? '',
+  }));
+  const analysed = spans();
+  expect(analysed.map(span => span.className)).toEqual(['review-skill-tip', 'review-skill-score']);
+  expect(analysed[0].text.length).toBeGreaterThan(0);
+  expect(analysed[1].text).toBe('Developing · 2/4');
+  fireEvent.click(within(skills).getByRole('radio', { name: 'Inference' }));
+  expect(skills.querySelectorAll('.review-skill-card')).toHaveLength(1);
+  expect(skills.querySelector('.review-skill-card dt')?.textContent).toBe('Inference');
+  const unassessed = spans();
+  expect(unassessed.map(span => span.className)).toEqual(['review-skill-tip', 'review-skill-score']);
+  expect(unassessed[0].text.length).toBeGreaterThan(0);
+  expect(unassessed[1].text).toBe('Not yet assessed');
 });
 
 function renderStageDetail(stage: Project['stages'][number], jumpToMessage = vi.fn(), disabled = false) {

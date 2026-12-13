@@ -218,6 +218,12 @@ label { font-weight: 600; }
 .reading > .error, .reading > [role=status] { padding: 8px 20px; }
 .conversation { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .conversation-chat { grid-column: 1; grid-row: 2; }
+.chat-history-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 4px 12px; padding: 4px 16px; border-bottom: 1px solid var(--line);
+  background: var(--top); color: var(--secondary); font-size: 14px;
+}
+.chat-history-toolbar button { min-height: 44px; margin-inline-start: auto; color: var(--accent); }
 .artifact-work { display: grid; gap: 12px; margin-top: 8px; overflow-wrap: anywhere; }
 .artifact-work blockquote { margin: 8px 0 0; padding-inline-start: 12px; border-inline-start: 1px solid var(--line-strong); white-space: pre-wrap; }
 .artifact-work summary { cursor: pointer; font-weight: 600; }
@@ -738,8 +744,6 @@ div.stepper { padding: 0; min-height: 0; }
 /* Review summary cards */
 .review-card { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow-wrap: anywhere; }
 .review-card .supporting { margin-top: 2px; }
-.stage-feedback h4, .stage-feedback h5 { margin: 0; }
-.feedback-group { margin-top: 14px; }
 .card-head { display: flex; align-items: center; gap: 10px; }
 .thinking-path .card-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
 .card-icon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--soft); color: var(--accent); }
@@ -1038,7 +1042,7 @@ button.brief-submit:hover:enabled {
 /* Review Summary uses one reading column at both phone and dock widths. */
 .review-summary { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 18px; padding: 18px 0 32px; }
 .review-next { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.review-next-card { display: grid; gap: 8px; padding: 16px; border-radius: 12px; background: var(--primary); color: var(--on-primary); }
+.review-next-card { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); color: var(--foreground); }
 .review-next-card h3 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -.025em; line-height: 1.15; }
 .review-next-action, .review-practice-question { max-width: 62ch; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
 .review-practice-button .icon { width: 16px; height: 16px; }
@@ -1065,19 +1069,30 @@ button.brief-submit:hover:enabled {
 .review-detail:last-child:not([open]) > summary { border-radius: 0 0 11px 11px; }
 .review-detail > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .review-detail > :not(summary) { padding: 2px 14px 16px; }
-.review-detail-note { margin-bottom: 12px; color: var(--secondary); font-size: 13px; line-height: 1.5; }
-.review-skill-list { display: grid; gap: 12px; margin: 0; }
-.review-skill-list > div { display: grid; gap: 3px; }
-.review-skill-list dt { font-size: 14px; font-weight: 600; }
-.review-skill-list dd { display: grid; gap: 2px; margin: 0; }
-.review-skill-score { color: var(--secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+.review-detail-note { color: var(--secondary); font-size: 13px; line-height: 1.5; }
+.review-feedback-panel { display: grid; gap: 10px; }
+.review-stage-picker { display: grid; gap: 4px; font-size: 13px; }
+.review-stage-picker select { min-height: 44px; }
+.review-skill-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; gap: 4px; margin: 0; padding: 0; border: 0; }
+.review-skill-picker span { display: grid; align-items: center; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; overflow-wrap: anywhere; }
+.review-skill-picker label:hover span { background: var(--hover); }
+.review-skill-picker input:checked + span { border-color: var(--accent); background: var(--soft); color: var(--accent); font-weight: 650; }
+.review-skill-picker input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.review-skill-card, .review-feedback-panel .stage-feedback {
+  display: grid; min-width: 0; gap: 8px; padding: 12px;
+  margin: 0; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--top); overflow-wrap: anywhere;
+}
+.review-skill-card dt, .review-feedback-panel .stage-feedback h4 {
+  font-size: 15px; font-weight: 700; line-height: 1.35;
+}
+.review-skill-card dd { display: grid; gap: 4px; margin: 0; }
+.review-skill-score { color: var(--accent); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.review-skill-card[data-unassessed] .review-skill-score { color: var(--secondary); font-weight: 500; }
 .review-skill-tip { font-size: 14px; line-height: 1.5; }
 .review-summary .project-brief-card { margin: 0; padding: 2px 14px 16px; border: 0; border-radius: 0; background: none; }
 .review-summary .project-brief-card h3 { font-size: 15px; font-weight: 650; }
-.review-summary .summary-feedback-list { display: grid; }
-.review-summary .summary-feedback-list .stage-feedback { padding-block: 14px; border-top: 1px solid var(--line); }
-.review-summary .summary-feedback-list .stage-feedback:first-child { padding-top: 0; border-top: 0; }
-.review-summary .stage-feedback h4 { margin-bottom: 8px; font-size: 14px; font-weight: 650; }
+.review-feedback-panel .journey-label { margin-bottom: 4px; font-size: 13px; font-weight: 700; letter-spacing: normal; text-transform: none; }
 .review-summary .recap-list { margin: 0; }
 .review-summary .recap-entry:first-child { padding-top: 0; border-top: 0; }
 @media (max-width: 767px) { .review-summary { padding-top: 14px; padding-bottom: 24px; } }
@@ -1441,6 +1456,12 @@ img.ProseMirror-separator {
 .thinking-map-lane[data-lane="2"] { --lane: var(--lane-2); }
 .thinking-map-lane[data-lane="3"] { --lane: var(--lane-3); }
 .thinking-map-lane-title span { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.thinking-map-open-note {
+  display: flex; justify-content: start; min-height: 44px; padding: 4px 6px; margin-inline-start: -6px;
+  border-color: transparent; background: transparent; color: var(--accent); text-align: start;
+  font-size: 12px; line-height: 1.35;
+}
+.thinking-map-open-note .icon { width: 14px; height: 14px; }
 
 .thinking-map-cell { display: grid; gap: 5px; min-height: 8px; }
 .thinking-map-card {

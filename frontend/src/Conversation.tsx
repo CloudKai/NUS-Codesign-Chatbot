@@ -1,7 +1,8 @@
 /** Shared composer, exact-request reconciliation and saved citation inspection. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, type Bookmarks, type ChatSummary, type Page, type Project } from './api';
-import { setStar } from './api/client';
+import { readMessageContext, setStar } from './api/client';
+import type { ReaderMessage } from './api/generated/types.gen';
 import { ArtifactFeedbackCard } from './ArtifactFeedback';
 import type { CanvasSelection, ArtifactSelection } from './chatLifecycle';
 import { selectStage, resolveTransition } from './api/client';
@@ -131,7 +132,7 @@ function savedIntent(page: Page, project: Project): ComposerMode {
 }
 
 /** Keep draft, focus and loaded transcript stable during progress and evidence inspection. */
-export function Conversation({ page, project, owner, refresh, expired, busy, loadEarlier, locateMessage, externalBlocked, activity, onHelp: _onHelp, preferredIntent, showStarters, intentRequest, summary, startIntent, displayTitle = page.notebook.name, parent, seededBookmarks = null, artifactSelection, onArtifactSelectionConsumed }: {
+export function Conversation({ page, project, owner, refresh, expired, busy, loadEarlier, locateMessage, externalBlocked, activity, onHelp: _onHelp, preferredIntent, showStarters, intentRequest, summary, startIntent, displayTitle = page.notebook.name, parent, seededBookmarks = null, artifactSelection, onArtifactSelectionConsumed, mapMessageId, clearMapMessage }: {
   page: Page; project: Project; owner: string; refresh: () => Promise<void>; expired: () => void;
   onHelp: () => void; /** Legacy or Home hint; Improve my design resolves to Design coaching. */ preferredIntent?: Intent | 'lecture'; showStarters: boolean;
   intentRequest?: { id: string; intent: Intent | 'lecture'; n: number };
@@ -145,6 +146,8 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   /** Selected artifact passage attached once to the next coaching send. */
   artifactSelection?: ArtifactSelection | null;
   onArtifactSelectionConsumed: () => void;
+  mapMessageId?: string;
+  clearMapMessage?: () => void;
 }) {
   const storageKey = `codesign-mode:${owner}:${page.notebook.id}`;
   const legacyKey = `codesign-lecture:${owner}:${page.notebook.id}`;
@@ -286,6 +289,10 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const [bookmarks, setBookmarks] = useState<Bookmarks | null>(null);
   const [bookmarkError, setBookmarkError] = useState('');
   const [highlighted, setHighlighted] = useState('');
+  const [mapContext, setMapContext] = useState<{ target: string; messages?: ReaderMessage[]; error?: string }>();
+  const mapTargetLoaded = Boolean(mapMessageId && page.messages.some(message => message.id === mapMessageId));
+  const mapWindow = mapContext?.target === mapMessageId ? mapContext : undefined;
+  const showingMapHistory = Boolean(mapMessageId && !mapTargetLoaded && !mapWindow?.error);
   const bookmarkRead = useRef(0);
   const appliedSeed = useRef<Bookmarks | null>(null);
   const currentRevision = useRef(page.conversation_revision);
@@ -461,6 +468,52 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
       setPathOpen(false); setHighlighted(id); setStatus('Original message highlighted.');
     } catch { if (active.current) setStatus('Could not open the original message. Refresh this chat and try again.'); }
     finally { lock.current = false; if (active.current) setFeedbackBusy(false); }
+  }
+  useEffect(() => {
+    setMapContext(undefined);
+    if (!mapMessageId || mapTargetLoaded) return;
+    const request = new AbortController();
+    const threadId = page.notebook.id;
+    const target = mapMessageId;
+    void readMessageContext(threadId, target, request.signal).then(result => {
+      if (request.signal.aborted) return;
+      if (result.owner_id !== owner || result.thread_id !== threadId
+        || !result.messages.some(message => message.id === target)) {
+        setMapContext({ target, error: 'Original message unavailable.' });
+      } else {
+        setMapContext({ target, messages: result.messages });
+      }
+    }).catch(error => {
+      if (!request.signal.aborted) setMapContext({ target, error: error instanceof ApiError && error.status === 404
+        ? 'Original message unavailable.' : 'Could not load the original message.' });
+    });
+    return () => request.abort();
+  }, [mapMessageId, mapTargetLoaded, owner, page.notebook.id, page.conversation_revision]);
+  useLayoutEffect(() => {
+    if (!mapMessageId) return;
+    stickToLatest.current = false;
+    scrollingToLatest.current = false;
+  }, [mapMessageId, mapTargetLoaded, mapWindow]);
+  useEffect(() => {
+    if (!mapMessageId || (!mapTargetLoaded && !mapWindow?.messages) || pathOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(`message-${mapMessageId}`);
+      target?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      target?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [mapMessageId, mapTargetLoaded, mapWindow, pathOpen]);
+
+  function returnFromMapMessage() {
+    clearMapMessage?.();
+    stickToLatest.current = true;
+    setAtLatest(true);
+    window.requestAnimationFrame(() => {
+      const panel = transcript.current;
+      if (!panel) return;
+      panel.scrollTo({ top: panel.scrollHeight, behavior: 'instant' });
+      panel.querySelector<HTMLElement>('.message:last-of-type')?.focus({ preventScroll: true });
+    });
   }
   useEffect(() => {
     if (!highlighted || pathOpen) return;
@@ -725,10 +778,14 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
       </button>
     </header>
     <div className="conversation-chat">
+    {showingMapHistory || mapWindow?.error ? <div className="chat-history-toolbar">
+      <p role="status">{mapWindow?.error ?? (mapWindow?.messages ? 'Earlier messages' : 'Locating original message…')}</p>
+      <button type="button" onClick={returnFromMapMessage}>Go to latest</button>
+    </div> : null}
     <div id="chat-transcript" className={`transcript ${isEmpty ? 'transcript-empty' : ''}`} ref={transcript} onScroll={event => {
       const panel = event.currentTarget;
       const latest = panel.scrollHeight - panel.scrollTop - panel.clientHeight <= 4;
-      stickToLatest.current = latest;
+      stickToLatest.current = latest && !mapMessageId;
       setAtLatest(latest);
     }} onWheel={() => { scrollingToLatest.current = false; }} onPointerDown={() => { scrollingToLatest.current = false; }} onKeyDown={() => { scrollingToLatest.current = false; }} onScrollEnd={event => {
       if (!scrollingToLatest.current) return;
@@ -739,6 +796,12 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
       } else { scrollingToLatest.current = false; stickToLatest.current = true; }
     }}>
     <div className="chat-column">
+    {showingMapHistory ? mapWindow?.messages?.map(message => <article key={message.id} id={`message-${message.id}`}
+      data-message-id={message.id} data-highlighted={message.id === mapMessageId || undefined} tabIndex={-1}
+      className={`message ${message.role === 'user' ? 'student' : 'coach'}`}>
+      <h3>{message.role === 'user' ? 'You' : 'Coach'}</h3>
+      {message.role === 'user' ? <div className="message-content">{message.content}</div> : <CoachText text={message.content}/>}
+    </article>) : <>
     {projectUncertain && !pathOpen ? <p role="alert">Check saved project before another action. <button disabled={moving || busy} onClick={() => void refreshProject()}>Refresh saved project</button></p> : null}
 
     {page.next_cursor ? <button disabled={busy} onClick={() => {
@@ -754,7 +817,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
       <p>{intent === 'lecture' ? 'Ask about a lecture, reading or course idea.' : 'Bring a half-formed thought. We’ll work through it together.'}</p>
       {showStarters && intent === 'project' ? <ReasoningPrompts disabled={checking || moving || externalBlocked} onChoose={choosePrompt}/> : null}
     </div> : null}
-    {visibleMessages.map(message => <article id={`message-${message.id}`} data-message-id={message.id} data-highlighted={highlighted === message.id || undefined} tabIndex={-1} className={`message ${message.role === 'user' ? 'student' : 'coach'}${edit?.id === message.id ? ' editing' : ''}`} key={message.id}>
+    {visibleMessages.map(message => <article id={`message-${message.id}`} data-message-id={message.id} data-highlighted={(highlighted === message.id || mapMessageId === message.id) || undefined} tabIndex={-1} className={`message ${message.role === 'user' ? 'student' : 'coach'}${edit?.id === message.id ? ' editing' : ''}`} key={message.id}>
       <h3>{message.role === 'user' ? 'You' : 'Coach'}</h3>
       {edit?.id === message.id ? <form className="message-edit" aria-label="Edit your message" onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelEdit(message.id); }
@@ -830,14 +893,16 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
         <button type="button" disabled={externalBlocked || busy} onClick={() => void reconcile(pending)}>Check saved answer</button>
       </>}
     </div> : null}
+    </>}
     </div></div>
-    <div className="composer-dock"><div className="chat-column">
+    <div className="composer-dock" hidden={showingMapHistory}><div className="chat-column">
 
     {!isEmpty && (watching || checking || !atLatest) ? <div className="latest-control-row">
       <button type="button" className="latest-control" aria-controls="chat-transcript"
         aria-label={watching || checking ? 'Jump to latest message, coach is working' : 'Jump to latest message'}
         aria-busy={watching || checking} title={watching || checking ? 'Coach is working · Jump to latest message' : 'Jump to latest message'}
         onClick={() => {
+          if (mapMessageId) { returnFromMapMessage(); return; }
           const panel = transcript.current;
           if (!panel) return;
           const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches

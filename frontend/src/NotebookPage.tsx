@@ -17,7 +17,7 @@ interface NotebookPageProps {
   locked: boolean;
   expired: () => void;
   createChat: () => void;
-  openChat: (id: string) => void;
+  openChat: (id: string, messageId?: string) => void;
 }
 
 const views = ['Chats', 'Map', 'Sources', 'Export'] as const;
@@ -85,7 +85,7 @@ export function NotebookPage({ notebook, entries, summaries, owner, locked, expi
       </div>
     </section>
     <section id="folder-panel-Map" role="tabpanel" aria-labelledby="folder-tab-Map" tabIndex={0} hidden={tab !== 'Map'}>
-      <ThinkingMapView threadId={notebook.id}/>
+      <ThinkingMapView threadId={notebook.id} onOpenChat={openChat}/>
     </section>
     <section id="folder-panel-Sources" role="tabpanel" aria-labelledby="folder-tab-Sources" tabIndex={0} hidden={tab !== 'Sources'}>
       {tab === 'Sources' ? <div className="notebook-column">

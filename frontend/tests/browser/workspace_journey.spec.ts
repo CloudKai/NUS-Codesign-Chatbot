@@ -79,13 +79,14 @@ test('authored work, confirmed progress and saved Review feedback survive a rest
   await page.getByRole('tab', { name: 'Summary' }).click();
   const feedbackToggle = page.getByRole('tabpanel', { name: 'Summary' }).locator('summary').filter({ hasText: /^Stage feedback$/ });
   await feedbackToggle.click();
-  const feedback = page.locator('#review-panel-summary .summary-feedback-list');
+  const feedback = page.locator('#review-panel-summary [data-detail="stage-feedback"]');
   await expect(feedback).toBeVisible();
   const savedFeedback = (await feedback.innerText()).trim();
   expect(savedFeedback.length).toBeGreaterThan(0);
   // The first stage's saved feedback is the durable slice this journey rechecks
   // after the restart; later stages may still gain checkpoint items.
-  const firstStageFeedback = (await feedback.locator('section.stage-feedback').first().innerText()).trim();
+  await feedback.getByRole('combobox', { name: 'Stage' }).selectOption('problem_identification');
+  const firstStageFeedback = (await feedback.locator('section.stage-feedback').innerText()).trim();
   expect(firstStageFeedback.length).toBeGreaterThan(0);
   const stageBefore = (await page.locator('.path-toggle').innerText()).replace(/\s+/g, ' ').trim();
   await page.getByRole('button', { name: 'Close Review' }).click();
@@ -122,8 +123,8 @@ test('authored work, confirmed progress and saved Review feedback survive a rest
   await feedbackToggle.click();
   // The saved stage feedback comes back after the restart (a background stage
   // checkpoint can still append to later stages, so the first stage is the stable slice).
-  await expect(page.locator('#review-panel-summary .summary-feedback-list')).toBeVisible();
-  const feedbackAfter = (await page.locator('#review-panel-summary .summary-feedback-list').innerText()).trim();
+  await feedback.getByRole('combobox', { name: 'Stage' }).selectOption('problem_identification');
+  const feedbackAfter = (await feedback.locator('section.stage-feedback').innerText()).trim();
   expect(feedbackAfter).toContain(firstStageFeedback);
   // The authored transcript survived too: the newest page shows the last turn and
   // the saved total is unchanged (the transcript loads newest-first in pages).
@@ -137,4 +138,61 @@ test('authored work, confirmed progress and saved Review feedback survive a rest
   expect(afterRestart).toBe(authored.total);
 
   expect(browserErrors).toEqual([]);
+});
+
+test('Thinking map stage notes open their original messages with context', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(stack.url);
+  await page.getByRole('button', { name: 'Continue as Guest' }).click();
+  await expect(page.getByRole('button', { name: 'Continue as Guest' })).toBeHidden();
+  const notebookId = await page.evaluate(async () => {
+    const created = await fetch('/api/v1/reader/threads', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Map navigation', kind: 'notebook' }),
+    });
+    if (!created.ok) throw new Error(`Notebook fixture failed: ${created.status}`);
+    const id: string = (await created.json()).notebook.id;
+    const seeded = await fetch(`/api/v1/reader/threads/${id}/example-chats`, { method: 'POST' });
+    if (!seeded.ok) throw new Error(`Map fixture failed: ${seeded.status}`);
+    return id;
+  });
+  await page.goto(`${stack.url}/notebooks/${notebookId}`);
+  await page.getByRole('tab', { name: 'Map', exact: true }).click();
+  const map = page.getByRole('region', { name: 'Thinking map' });
+  await expect(map.locator('.thinking-map-lane-title button')).toHaveCount(0);
+  const problemNote = map.locator('.thinking-map-card').filter({ hasText: 'Unsafe crossing' });
+  await problemNote.getByRole('button', { name: /Go to message/ }).click();
+  await expect(page).toHaveURL(/\/chats\/.*\?message=/);
+  const transcript = page.locator('#chat-transcript');
+  const target = transcript.locator('[data-highlighted="true"]');
+  await expect(target).toContainText('Unsafe crossing');
+  await expect(target).toBeInViewport();
+  await expect(target).toBeFocused();
+  await expect(transcript).toContainText('Older residents walk to the far signal');
+  await expect(page.getByRole('dialog', { name: 'Original message' })).toHaveCount(0);
+
+  await page.goBack();
+  await page.reload();
+  await page.getByRole('tab', { name: 'Map', exact: true }).click();
+  // Simulate a newest page that no longer includes this stage note. The
+  // original and nearby turns must still come from the real context endpoint.
+  await page.route('**/api/v1/reader/threads/*/workspace', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.page.messages = data.page.messages.filter((message: { content: string }) => !message.content.startsWith('Refuge island'));
+    await route.fulfill({ response, json: data });
+  });
+  const conceptNote = map.locator('.thinking-map-card').filter({ hasText: 'Refuge island' });
+  const contextRead = page.waitForResponse(response => response.url().endsWith('/context') && response.ok());
+  await conceptNote.getByRole('button', { name: /Go to message/ }).click();
+  await contextRead;
+  await expect(target).toContainText('Refuge island');
+  await expect(target).toBeInViewport();
+  await expect(target).toBeFocused();
+  await page.getByRole('button', { name: 'Go to latest' }).click();
+  await expect(page).toHaveURL(/\/chats\/[^?]+$/);
+  await expect(target).toHaveCount(0);
+  await page.goto(`${page.url()}?message=missing-message`);
+  await expect(page.getByText('Original message unavailable.')).toBeVisible();
+  await expect(transcript).toContainText('Older residents walk to the far signal');
 });
