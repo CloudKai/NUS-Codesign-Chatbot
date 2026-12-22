@@ -20,7 +20,7 @@ UPLOAD="${1:-}"
 
 REPO_ROOT="$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)"
 RUNTIME_DIR="${REPO_ROOT}/agentcore_runtime"
-BUILD_DIR="${REPO_ROOT}/.terraform/agentcore-build"
+BUILD_DIR="${REPO_ROOT}/infra/terraform/.terraform/agentcore-build"
 PYTHON_IMAGE="${PYTHON_IMAGE:-python:3.14-slim}"
 
 if [ ! -f "${RUNTIME_DIR}/main.py" ]; then
