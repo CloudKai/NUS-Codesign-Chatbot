@@ -120,6 +120,15 @@ PYTHONPYCACHEPREFIX=/private/tmp/co-design-pycache \\
   .venv/bin/python -m compileall -q backend ui streamlit_app.py tests scripts
 ```
 
+For infrastructure changes, validate the Terraform without touching an account:
+
+```sh
+cd infra/terraform
+terraform fmt -check -recursive
+terraform init -backend=false
+terraform validate
+```
+
 `scripts/build.sh` is validation-only (`compileall` + mock `pytest`) and does
 not initialize the live database. Use `scripts/init_db.py` explicitly with
 `--database` or `--force` when schema setup is needed. Do not claim Ruff or

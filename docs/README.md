@@ -37,6 +37,7 @@ Start with the [local setup](../README.md) to run the app offline.
 
 - [AWS deployment runbook](deploy/AWS_STATELESS_EC2.md)
 - [AWS architecture proposal](deploy/AWS_ARCHITECTURE_PROPOSAL.md) (single self-healing app tier, templates in `infra/aws/`)
+- [Terraform stacks, one per course module](../infra/terraform/README.md) (new account or second module: buckets, DSQL, Cognito, Knowledge Base, AgentCore runtime, CloudFront, app tier)
 - [Production release checklist](PRODUCTION_RELEASE_CHECKLIST.md)
 - [Deployment version manifest and Mantle safety verification](deploy/DEPLOYMENT_SAFETY_RECORD.md)
 - [Coordinated release and rollback rehearsal (ticket 51)](deploy/COORDINATED_RELEASE_REHEARSAL.md)

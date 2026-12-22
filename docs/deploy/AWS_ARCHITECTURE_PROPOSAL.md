@@ -7,6 +7,17 @@ which is a dry run unless `--apply --confirm-account <id>` is given. The current
 manual topology is in [AWS_STATELESS_EC2.md](AWS_STATELESS_EC2.md); this
 document changes how that same image is hosted, not what it does.
 
+> **Terraform path.** [`infra/terraform/`](../../infra/terraform/README.md) is the
+> equivalent stack for a new AWS account, and creates one full stack per course
+> module (`<project>-<module_key>-...`): buckets with a per-module course prefix,
+> Aurora DSQL, Cognito, a Bedrock Managed Knowledge Base, CloudFront and this
+> app tier. A second module can reuse the reviewed image and AgentCore runtime.
+> The Terraform stack replaces the
+> [manual console steps](AWS_STATELESS_EC2.md#manual-aws-console-steps-still-required)
+> with resources, but keeps the paid and content steps (image push, material
+> sync, ingestion, schema bootstrap) explicit. Use one owner per stack: do not
+> apply the CloudFormation templates and Terraform against the same resources.
+
 ## Current state (read from the repository)
 
 - CloudFront terminates TLS, forwards to Caddy on one EC2 instance, which

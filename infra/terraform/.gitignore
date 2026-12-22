@@ -1,0 +1,14 @@
+# Never commit state, plans, private variable files or downloaded providers.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+*.auto.tfvars
+envs/*.tfvars
+!envs/*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json

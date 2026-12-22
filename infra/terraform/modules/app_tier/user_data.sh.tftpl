@@ -1,0 +1,90 @@
+#!/bin/sh
+# Boot script for one self-healing app instance.
+#
+# Rendered by Terraform. It never contains secrets: the runtime env and the
+# Streamlit Cognito table are fetched from Secrets Manager at boot, written with
+# umask 077, and removed from the image afterwards.
+set -eu
+
+export AWS_DEFAULT_REGION=${region}
+
+TOKEN=$(curl -fsS -X PUT http://169.254.169.254/latest/api/token \
+  -H 'X-aws-ec2-metadata-token-ttl-seconds: 120')
+IID=$(curl -fsS -H "X-aws-ec2-metadata-token: $${TOKEN}" \
+  http://169.254.169.254/latest/meta-data/instance-id)
+
+# Stable CloudFront origin: re-attach the Elastic IP before anything else so
+# the distribution keeps working across replacements.
+aws ec2 associate-address --allocation-id ${eip_allocation_id} --instance-id "$${IID}" --allow-reassociation
+
+dnf install -y docker jq amazon-cloudwatch-agent cronie
+systemctl enable --now docker
+systemctl enable --now crond
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
+  https://github.com/docker/compose/releases/download/${compose_version}/docker-compose-linux-aarch64
+${compose_verify_block}
+chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
+
+mkdir -p /opt/co-design/.streamlit
+cd /opt/co-design
+
+aws s3 cp "s3://${bundle_bucket}/${bundle_key}" bundle.tar.gz
+tar -xzf bundle.tar.gz
+rm -f bundle.tar.gz
+
+umask 077
+aws secretsmanager get-secret-value --secret-id ${env_secret_arn} \
+  --query SecretString --output text > secret.json
+jq -r .env_file secret.json > .env
+jq -r .streamlit_secrets secret.json > .streamlit/secrets.toml
+rm -f secret.json
+
+cat >> .env <<ENVEOF
+APP_IMAGE=${app_image_uri}
+ECR_REGISTRY=${ecr_registry}
+PUBLIC_ORIGIN=${public_origin}
+ENVEOF
+
+chown -R 1000:1000 /opt/co-design/.streamlit
+chmod 0644 .streamlit/secrets.toml
+
+cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<'CWEOF'
+{"logs":{"logs_collected":{"files":{"collect_list":[{"file_path":"/var/lib/docker/containers/*/*-json.log","log_group_name":"${log_group}","log_stream_name":"{instance_id}","timezone":"UTC"}]}}}}
+CWEOF
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+  -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+
+cat > /usr/local/bin/co-design-ready.sh <<'READYEOF'
+#!/bin/sh
+# Publish CoDesign/ReadyOk each minute; mark the instance unhealthy after five
+# straight failures past a 15 minute boot grace so the group replaces it.
+export AWS_DEFAULT_REGION=__REGION__
+FAILS=/run/co-design-ready.fails
+TOKEN=$(curl -fsS -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60') || exit 0
+IID=$(curl -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id) || exit 0
+if (cd /opt/co-design && docker compose -f /opt/co-design/compose.prod.yaml \
+  -f /opt/co-design/compose.module.override.yaml exec -T app \
+  python -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/api/v1/ready", timeout=2)' \
+  >/dev/null 2>&1); then
+  rm -f "$FAILS"; VALUE=1
+else
+  VALUE=0
+  N=$(( $(cat "$FAILS" 2>/dev/null || echo 0) + 1 ))
+  echo "$N" > "$FAILS"
+  UP=$(cut -d. -f1 /proc/uptime)
+  if [ "$N" -ge 5 ] && [ "$UP" -gt 900 ]; then
+    aws autoscaling set-instance-health --instance-id "$IID" --health-status Unhealthy || true
+  fi
+fi
+aws cloudwatch put-metric-data --namespace __METRIC_NAMESPACE__ --metric-name ReadyOk --value "$VALUE" || true
+READYEOF
+sed -i "s/__REGION__/${region}/g; s/__METRIC_NAMESPACE__/${metric_namespace}/g" /usr/local/bin/co-design-ready.sh
+chmod 0755 /usr/local/bin/co-design-ready.sh
+echo '* * * * * root /usr/local/bin/co-design-ready.sh' > /etc/cron.d/co-design-ready
+
+# deploy_ecr.sh reads APP_IMAGE and ECR_REGISTRY from the environment. Pass
+# them explicitly instead of sourcing .env: env values are dotenv-formatted,
+# not necessarily valid shell.
+APP_IMAGE=${app_image_uri} ECR_REGISTRY=${ecr_registry} sh scripts/deploy_ecr.sh

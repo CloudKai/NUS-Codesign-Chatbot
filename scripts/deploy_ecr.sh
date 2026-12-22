@@ -28,10 +28,20 @@ echo "Logging into ECR registry ${ECR_REGISTRY} (${REGION})..."
 aws ecr get-login-password --region "${REGION}" \
   | docker login --username AWS --password-stdin "${ECR_REGISTRY}"
 
+# Terraform bundles a module override beside compose.prod.yaml. The existing
+# CloudFormation path does not, so its Compose behavior is unchanged.
+compose() {
+  if [ -f compose.module.override.yaml ]; then
+    docker compose -f "${COMPOSE_FILE}" -f compose.module.override.yaml "$@"
+  else
+    docker compose -f "${COMPOSE_FILE}" "$@"
+  fi
+}
+
 echo "Pulling ${APP_IMAGE}..."
-docker compose -f "${COMPOSE_FILE}" pull
+compose pull
 
 echo "Starting services..."
-docker compose -f "${COMPOSE_FILE}" up -d
+compose up -d
 
 echo "Deployment refresh complete."

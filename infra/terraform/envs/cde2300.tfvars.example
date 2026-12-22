@@ -1,0 +1,63 @@
+###############################################################################
+# Example: manage an EXISTING module stack (bring your own shared resources).
+#
+# Copy to envs/cde2300.tfvars (git-ignored). Resource names and ARNs below are
+# placeholders; take the live values from the account, never from Git history.
+###############################################################################
+
+project      = "codesign"
+module_key   = "cde2300"
+module_title = "CDE2300 Design Thinking"
+
+aws_region = "us-west-2"
+
+alert_email        = "REPLACE_ME@example.edu"
+monthly_budget_usd = 200
+
+# ---------------------------------------------------------------------------
+# Join the existing account instead of creating a parallel stack.
+# ---------------------------------------------------------------------------
+create_network = false
+vpc_id         = "REPLACE_ME"
+subnet_ids     = ["REPLACE_ME", "REPLACE_ME"]
+
+create_storage = false
+uploads_bucket_name = "cde2300-uploads-s3"
+course_bucket_name  = "cde2300-course-content-s3"
+bundle_bucket_name  = "cde2300-deploy-bundle"
+
+create_ecr      = false
+create_database = false
+dsql_cluster_arn = "arn:aws:dsql:us-west-2:REPLACE_ME:cluster/REPLACE_ME"
+
+# The live Knowledge Base is MANAGED; keep the type in step with it.
+create_knowledge_base = false
+knowledge_base_arn    = "arn:aws:bedrock:us-west-2:REPLACE_ME:knowledge-base/REPLACE_ME"
+knowledge_base_type   = "MANAGED"
+
+create_auth = false
+
+create_edge = false
+cloudfront_distribution_id = "REPLACE_ME"
+public_origin              = "https://REPLACE_ME.cloudfront.net"
+
+# Production AgentCore runtime already published for this module.
+create_agentcore_runtime = false
+agentcore_runtime_arn    = "arn:aws:bedrock-agentcore:us-west-2:REPLACE_ME:runtime/REPLACE_ME"
+agentcore_session_generation = "20261211-1"
+
+deploy_app_tier = false
+app_image_uri   = "REPLACE_ME.dkr.ecr.us-west-2.amazonaws.com/cde2300-chatbot:REPLACE_ME"
+
+# Get it with: curl -fsSL <compose release url> | shasum -a 256
+compose_sha256 = ""
+
+guardrail_id = "REPLACE_ME"
+
+# Cognito client for the existing user pool, injected rather than created.
+runtime_env = {
+  COGNITO_CLIENT_ID          = "REPLACE_ME"
+  COGNITO_CLIENT_SECRET      = "REPLACE_ME"
+  COGNITO_SERVER_METADATA_URL = "https://cognito-idp.us-west-2.amazonaws.com/REPLACE_ME/.well-known/openid-configuration"
+  CO_DESIGN_MODULE_KEY       = "cde2300"
+}

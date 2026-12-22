@@ -110,6 +110,48 @@ files in the change set (`ThinkingPath.tsx`, `styles.css`, `coachingContent.ts`,
 the new question wording against saved excerpts in the browser captures and
 record whether a general exercise ever appears in a real student journey.
 
+### Terraform module stacks (2026-12-11 SGT)
+
+The [Terraform runbook](../infra/terraform/README.md) and
+[`module2.tfvars.example`](../infra/terraform/envs/module2.tfvars.example)
+describe how to reuse a reviewed ARM64 app image and AgentCore runtime for a
+second module. Each module gets its own state key, DSQL cluster, Cognito pool,
+uploads, course prefix and Knowledge Base. The default Bedrock Managed
+Knowledge Base matches CDE2300. S3 Vectors remains an explicit option.
+The material sync prepares canonical metadata sidecars for required filters.
+
+The Terraform Compose bundle reads module settings while the shared production
+Compose defaults remain fixed. The app role is provisioned at capacity zero so
+the operator can map it to the DSQL role before starting EC2. The readiness
+probe runs inside the app container. Offline graph testing also found and
+fixed missing SSE-S3 defaults and a CloudFront alarm count that depended on
+an ID AWS would compute during apply.
+
+Terraform formatting, backend-disabled initialization, validation and both
+checked-in mock plans passed with AWS provider 6.75.0. A disposable mock run
+also exercised initial and capacity-zero provisioning and the optional S3
+Vectors mode. Docker Compose rendered both deployment configurations with
+synthetic settings. The upload wrapper used the same state-provided course
+prefix for materials and sidecars and refused mismatched module keys in a
+stubbed run. No AWS account, live chatbot model, existing Terraform state, or
+student data was used.
+
+The first live account plan and apply remain to be rehearsed. This change needs
+no migration to the existing CDE2300 stack or data. To roll back the local
+change, restore the Terraform files and optional Compose override loader in
+`scripts/deploy_ecr.sh`. The next deploy rehearsal starts at
+[First apply](../infra/terraform/README.md#first-apply-same-account-shared-artifacts)
+with a separate state key and `deploy_app_tier = false`.
+
+On 2026-12-22, the module runbook and DSQL bootstrap script were updated
+using the semester cutover findings: verify public schema usage and grant
+table privileges, since DSQL rejects direct grants on the system schema.
+Terraform 1.14.3 formatting, initialization, validation, both mock plans,
+shell syntax checks and 60 focused Python tests passed. The AWS login was
+expired. Before a live rehearsal, reauthenticate and confirm a shared ECR
+image exists for the reviewed production revision (`61a9f2b`). The existing
+production stack and database need no changes for a second module.
+
 ### Round 3: readiness and Review features, draft feedback, openings (2026-12-10 SGT)
 
 Changed behavior, each built test-first:

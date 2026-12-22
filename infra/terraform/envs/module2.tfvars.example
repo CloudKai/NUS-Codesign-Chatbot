@@ -1,0 +1,89 @@
+###############################################################################
+# Example: a second course in the same AWS account, reusing the reviewed app
+# image and AgentCore runtime artifact. Only course content, identity and data
+# are isolated: this stack gets its own buckets, DSQL cluster, Cognito pool,
+# Knowledge Base and CloudFront distribution under course/module2/.
+#
+#   cd infra/terraform
+#   terraform init -backend-config="bucket=<state-bucket>" \
+#                  -backend-config="key=codesign/module2/terraform.tfstate" \
+#                  -backend-config="region=us-west-2" \
+#                  -backend-config="encrypt=true"
+#   terraform apply -var-file=envs/module2.tfvars
+#
+# For a NEW account, set create_ecr=true and create_agentcore_runtime=true,
+# leave the existing-artifact ARNs blank, and follow the packaging/push steps
+# in README.md before the app-tier apply.
+###############################################################################
+
+project      = "codesign"
+module_key   = "module2"
+module_title = "Module 2: Design for community health"
+
+aws_region = "us-west-2"
+
+alert_email        = "REPLACE_ME@example.edu"
+monthly_budget_usd = 150
+
+# Reuse the existing network and reviewed app artifacts.
+create_network = false
+vpc_id         = "REPLACE_ME"
+subnet_ids     = ["REPLACE_ME", "REPLACE_ME"]
+
+# The app image and runtime code are shared. The student work, database,
+# identity, sources and retrieval index are not.
+create_ecr           = false
+ecr_repository_arn   = "arn:aws:ecr:us-west-2:REPLACE_ME:repository/codesign-cde2300-chatbot"
+app_image_uri        = "REPLACE_ME.dkr.ecr.us-west-2.amazonaws.com/codesign-cde2300-chatbot:REPLACE_ME"
+
+create_agentcore_runtime = false
+agentcore_runtime_arn    = "arn:aws:bedrock-agentcore:us-west-2:REPLACE_ME:runtime/REPLACE_ME"
+agentcore_session_generation = "20261211-1"
+
+# New-account mode only: create the runtime and provide release-approved model
+# ARNs. global.anthropic.* are inference-profile ids, not foundation-model ARNs.
+# Include the Fast Chat and Deep Review profile ARNs plus each destination
+# foundation-model ARN. Shared-runtime mode can leave this empty.
+# bedrock_invoke_model_arns = [
+#   "arn:aws:bedrock:us-west-2:REPLACE_ME:inference-profile/REPLACE_ME",
+#   "arn:aws:bedrock:us-west-2::foundation-model/REPLACE_ME",
+#   "arn:aws:bedrock:us-west-2:REPLACE_ME:inference-profile/REPLACE_ME",
+#   "arn:aws:bedrock:us-west-2::foundation-model/REPLACE_ME",
+# ]
+
+# New isolated data/identity/retrieval stack for this course.
+create_storage        = true
+create_database       = true
+create_knowledge_base = true
+create_auth           = true
+create_edge           = true
+
+knowledge_base_type     = "MANAGED"
+# VECTOR is explicit only when a new S3 Vectors index is wanted.
+# knowledge_base_type = "VECTOR"
+# vector_index_dimension = 1024
+# Keep required after the sidecars are generated and ingestion succeeds.
+knowledge_base_metadata_filter_mode = "required"
+
+cognito_domain_prefix = "codesign-module2"
+
+# Keep false until the shared ARM64 image tag exists and the edge is resolved.
+deploy_app_tier = false
+instance_type   = "t4g.small"
+
+# Same reviewed Compose bundle as the first course. Fill the digest before the
+# app-tier apply; the startup script verifies it.
+compose_sha256 = ""
+
+guardrail_id = "REPLACE_ME"
+
+# Keep the app and runtime behavior identical to the first course. Only the
+# module metadata and material prefix vary.
+runtime_env = {
+  CO_DESIGN_MODULE_KEY   = "module2"
+  CO_DESIGN_MODULE_TITLE = "Module 2: Design for community health"
+}
+
+schedule_enabled    = false
+schedule_stop_cron  = "0 15 * * *"
+schedule_start_cron = "0 22 * * *"
