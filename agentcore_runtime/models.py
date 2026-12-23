@@ -575,8 +575,8 @@ class FastChatTurnOutput(BaseModel):
         default=False,
         description=(
             "Optional. Return true only when the application's runtime rules "
-            "ask for a source check and a correct answer depends on CDE2300 "
-            "course material or the student's selected files that were not "
+            "ask for a source check and a correct answer depends on the course "
+            "material or the student's selected files that were not "
             "supplied this turn. Otherwise return false."
         ),
     )
@@ -584,7 +584,7 @@ class FastChatTurnOutput(BaseModel):
         default=False,
         description=(
             "Return true only when the student's request or supplied material is "
-            "clearly unrelated to CDE2300 course content and the active CDE2300 "
+            "clearly unrelated to the course content and the student's active "
             "design project. Return false when relevance is plausible or uncertain."
         ),
     )

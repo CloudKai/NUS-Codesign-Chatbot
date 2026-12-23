@@ -11,7 +11,7 @@ import { createReaderQueryClient } from './api/queryClient';
 import { WorkspaceLayoutContext, useWorkspaceLayout } from './workspaceLayout';
 import type { Bookmarks, Page, Project } from './api';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); sessionStorage.clear(); localStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); sessionStorage.clear(); localStorage.clear(); document.head.querySelectorAll('meta[name="course-code"]').forEach(node => node.remove()); });
 
 const project: Project = {
   owner_id: 'a', thread_id: 'ch1', current_stage: 'problem_identification',
@@ -470,4 +470,18 @@ it('hides the latest-work link when the stage has no saved work or only an evalu
   const evaluationOnly = renderStageDetail({ ...project.stages[0],
     student_work: [{ message_id: 'm1', text: 'Evaluate my HMW.' }] });
   expect(evaluationOnly.textContent).not.toContain('Your latest work for this stage');
+});
+
+it('uses neutral tool attribution outside the legacy module', () => {
+  const meta = document.createElement('meta');
+  meta.name = 'course-code';
+  meta.content = 'CDE5311';
+  document.head.append(meta);
+  renderReview();
+  fireEvent.click(screen.getByRole('button', { name: /Problem identification/ }));
+  expect(screen.getByText('General design tools')).toBeTruthy();
+  expect(screen.queryByText('Tools from the course')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /General design tools/ }));
+  expect(screen.getByRole('button', { name: 'Share my idea' })).toBeTruthy();
+  expect(screen.queryByText(/Week \d/)).toBeNull();
 });

@@ -41,6 +41,7 @@ try:
         payload_phase,
         payload_review_mode,
     )
+    from .course_scope import course_label_from_payload, localise_course_text
 except ImportError:  # pragma: no cover - flat runtime copy next to main.py
     from models import (
         CoachTurnOutput,
@@ -66,6 +67,7 @@ except ImportError:  # pragma: no cover - flat runtime copy next to main.py
         payload_phase,
         payload_review_mode,
     )
+    from course_scope import course_label_from_payload, localise_course_text
 
 logger = logging.getLogger("agentcore_runtime.structured_coach")
 
@@ -732,6 +734,7 @@ def specialist_system_prompt(payload: Mapping[str, Any] | None) -> str:
         in this runtime; FastAPI trusted text is application constraints only.
     """
     phase = payload_phase(payload)
+    course_label = course_label_from_payload(payload)
     trusted = ""
     runtime_context = None
     if isinstance(payload, Mapping):
@@ -751,7 +754,7 @@ def specialist_system_prompt(payload: Mapping[str, Any] | None) -> str:
         contract = payload_output_contract(payload)
     if raw_phase == PHASE_FAST_CHAT or contract == "fast_chat_turn":
         if payload_topic(payload) == "improve_design":
-            return (
+            return localise_course_text(
                 "Improve my design gives student-led, practical design feedback.\n\n"
                 + trusted
                 + "\n\nReturn the structured output immediately with mode qa, "
@@ -761,15 +764,19 @@ def specialist_system_prompt(payload: Mapping[str, Any] | None) -> str:
                 "Follow the source-check instructions when supplied. Canvas suggestions "
                 "or artifact feedback may propose reviewable changes when the student "
                 "supplied that material. Omit recommendation and rationale. Use no tools "
-                "except the required structured response."
+                "except the required structured response.",
+                course_label,
             )
-        return (
+        return localise_course_text(
             fast_chat_system_prompt(payload_topic(payload), trusted)
             + "\n\n"
-            + _FAST_CHAT_JSON_CONTRACT
+            + _FAST_CHAT_JSON_CONTRACT,
+            course_label,
         )
     if phase == PHASE_QA:
-        return qa_system_prompt(trusted) + "\n\n" + _QA_JSON_CONTRACT
+        return localise_course_text(
+            qa_system_prompt(trusted) + "\n\n" + _QA_JSON_CONTRACT, course_label
+        )
     if phase == PHASE_REVIEW:
         mode = payload_review_mode(payload)
         contract_text = (
@@ -777,15 +784,17 @@ def specialist_system_prompt(payload: Mapping[str, Any] | None) -> str:
             if mode == REVIEW_MODE_INCREMENTAL
             else _DEEP_REVIEW_JSON_CONTRACT
         )
-        return (
+        return localise_course_text(
             review_system_prompt(trusted, review_mode=mode)
             + "\n\n"
-            + contract_text
+            + contract_text,
+            course_label,
         )
-    return (
+    return localise_course_text(
         coaching_system_prompt(payload_topic(payload), trusted)
         + "\n\n"
-        + STRUCTURED_COACH_TURN_PROMPT
+        + STRUCTURED_COACH_TURN_PROMPT,
+        course_label,
     )
 
 
@@ -823,7 +832,10 @@ def agent_system_prompt(payload: Mapping[str, Any] | None) -> str | list[dict[st
         )
     if payload_topic(payload) == "improve_design":
         return assembled
-    prefix = fast_chat_static_prefix(payload_topic(payload))
+    prefix = localise_course_text(
+        fast_chat_static_prefix(payload_topic(payload)),
+        course_label_from_payload(payload),
+    )
     if not assembled.startswith(prefix):
         return assembled
     suffix = assembled[len(prefix) :]

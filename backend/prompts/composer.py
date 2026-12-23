@@ -107,9 +107,9 @@ class PromptContext(BaseModel):
     course_material_titles: tuple[str, ...] = ()
 
 
-_SOURCE_NEED_INSTRUCTION = (
+_SOURCE_NEED_INSTRUCTION_TEMPLATE = (
     "SOURCE CHECK: no course or source excerpts were retrieved for this turn. "
-    "Set needs_sources to true only when a correct answer depends on CDE2300 "
+    "Set needs_sources to true only when a correct answer depends on {course} "
     "course material (lecture notes, readings, course definitions, schedule, "
     "assessment or policy) or on the student's own selected files that you "
     "were not given. Set it false for project coaching, general conversation, "
@@ -121,6 +121,24 @@ _SOURCE_NEED_INSTRUCTION = (
     "will retrieve excerpts and ask you again. Always return needs_sources "
     "as a JSON boolean."
 )
+
+
+def source_need_instruction(course_label: str | None = None) -> str:
+    """Return the authored SOURCE CHECK rule for the active course module.
+
+    Args:
+        course_label: Course label override; defaults to ``settings.course_label``.
+
+    Returns:
+        The runtime rule text with the course label substituted; the CDE2300
+        default reproduces the previous wording exactly.
+    """
+    label = str(course_label if course_label is not None else settings.course_label).strip() or "CDE2300"
+    return _SOURCE_NEED_INSTRUCTION_TEMPLATE.format(course=label)
+
+
+# Backwards-compatible default text for callers that read the constant.
+_SOURCE_NEED_INSTRUCTION = source_need_instruction("CDE2300")
 # Appended after _SOURCE_NEED_INSTRUCTION when the server stamped course
 # material titles (FAST_CHAT_SOURCE_CHECK_TITLES_ENABLED). Titles come from
 # the notebook's course sources, never from this module.
@@ -471,7 +489,7 @@ def _runtime_instructions(context: PromptContext) -> str:
     if context.conversation_memory.strip():
         parts.append(MEMORY_CONTEXT_RUNTIME_RULE)
     if context.source_need_check and context.context_policy == "fast_chat":
-        parts.append(_SOURCE_NEED_INSTRUCTION)
+        parts.append(source_need_instruction())
         if context.course_material_titles:
             # Last fast-chat part: fit the titles into the remaining budget
             # so the final clip never cuts the rule.

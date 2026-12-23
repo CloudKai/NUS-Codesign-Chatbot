@@ -104,6 +104,21 @@ output "cognito_client_secret" {
   sensitive   = true
 }
 
+output "metric_namespace" {
+  description = "Module-scoped CloudWatch namespace."
+  value       = local.metric_namespace
+}
+
+output "session_generation" {
+  description = "Module-scoped AgentCore session generation salt."
+  value       = local.session_generation
+}
+
+output "account_budget_name" {
+  description = "Account-wide budget owned by this module, or empty when another stack owns it."
+  value       = try(module.app_tier[0].account_budget_name, "")
+}
+
 output "app_instance_role_arn" {
   description = "Instance role ARN to map to the DSQL runtime role before capacity is raised."
   value       = try(module.app_tier[0].instance_role_arn, "")

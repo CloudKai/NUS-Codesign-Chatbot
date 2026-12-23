@@ -26,6 +26,7 @@ from pydantic import ValidationError
 from .coaching.cancellation import check_turn_cancelled, register_stream_closer
 from .coaching.progress import emit_coach_reply_delta, reply_delta_sink_bound
 from .coaching.reply_text import ReplyTextExtractor
+from .settings import settings
 from .usage import GenerationUsage, copy_usage, generation_call
 from .domain import (
     CoachImageInput,
@@ -597,7 +598,7 @@ class BedrockCoachProvider:
                         "toolSpec": {
                             "name": _TOOL_NAME,
                             "description": (
-                                "Structured coaching turn for the CDE2300 companion."
+                                f"Structured coaching turn for the {settings.course_label} companion."
                             ),
                             "inputSchema": {"json": _coach_tool_json_schema()},
                         }

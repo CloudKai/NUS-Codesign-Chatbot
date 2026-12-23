@@ -110,6 +110,74 @@ files in the change set (`ThinkingPath.tsx`, `styles.css`, `coachingContent.ts`,
 the new question wording against saved excerpts in the browser captures and
 record whether a general exercise ever appears in a real student journey.
 
+### Same-account active course modules (2026-12-23 SGT)
+
+The [two-course architecture](../infra/terraform/README.md#two-active-courses-in-the-existing-aws-account)
+keeps CDE2300 in service and gives the next module its own app tier, identity,
+database, course materials, Knowledge Base and URL. Both can reuse the VPC,
+immutable ECR release, AgentCore runtime, model profiles and guardrail.
+Terraform now scopes AgentCore session generation and CloudWatch custom
+metrics by module. A second stack can opt out of the account-wide budget
+alert; the example does so when a budget already exists.
+
+Terraform formatting, validation and all three mock plans passed, including
+an active capacity-one second module with scheduling disabled. The budget
+resource has a moved block for earlier Terraform state. Existing Terraform
+app tiers would rotate their warm sessions and move their custom metrics at
+the next rollout. No student data or database migration is required. No AWS
+resources were changed. The AWS session expired; reauthenticate to the
+existing account, identify the second course and confirm shared image and
+runtime details before the first live plan.
+
+### CDE5311 first live same-account deployment (2026-12-23 SGT)
+
+CDE5311 now has a separate Terraform state key, CloudFront URL, Cognito pool,
+DSQL cluster, uploads/course/bundle buckets, Managed Knowledge Base and app
+instance. The account shares the existing VPC, AgentCore v39 and guardrail v4,
+and uses one existing account-wide budget. The reviewed ARM64 app image
+`61a9f2b` was published to an immutable shared ECR repository. Remote state is
+in a private, versioned, encrypted, TLS-only bucket with S3 state locking.
+The ignored CDE5311 variable file holds the actual account configuration.
+
+The initial real plan showed 60 creates and no changes or deletes. AWS
+exposed connector normalization, storage ordering, Cognito MFA, zero-TTL
+CloudFront cache configuration and origin-IP IAM permission errors that the
+mock plan did not catch. The fixes preserve the partially created Cognito
+and Knowledge Base resources, use the same managed cache policies as CDE2300,
+wait for storage, configure service-default connector fields explicitly, and
+scope Elastic IP association to the course's address and tagged app tier.
+The recovery apply created the remaining 23 resources. The database bootstrap
+resumed with renewable CLI credentials after the initial temporary token
+expired. All 35 DDL statements and the workflow marker completed, the app
+role mapping and grants were verified, and six student-data tables were empty.
+The login bridge was verified with Terraform and boto3. The bundle checksum
+and secret-version launch-template dependency now avoid recurring S3 uploads
+and refresh the instance when runtime settings change.
+
+Both capacity-one live app origins passed private/public health checks. The
+public session routes returned 401, distinct Cognito login redirects returned
+302, and two network-isolated copies of the exact reviewed image independently
+created notebooks and refused the other's guest cookies and notebook IDs.
+The current CDE2300 release and student data were preserved. No paid model
+invoke was made. CDE5311 materials have not been ingested.
+
+The repository now includes per-request course scope for the shared runtime,
+runtime-rendered React and Streamlit branding, and general design tools for
+courses without CDE2300's lecture provenance. CDE2300 keeps its legacy
+branding and tools. The live shared runtime artifact v39 differs from the
+repository in four runtime code files. Publish the tested compatible update
+using a versioned rollback endpoint before CDE5311 is opened to students.
+The ECR scan of `61a9f2b` reported two critical and 17 high findings. The
+account's US$25 budget is an alert and the combined usage may exceed it.
+CDE5311 starts with 30 concurrent model calls per app process. Account-wide
+generation limits and combined classroom concurrency still need rehearsal.
+The five Terraform mock plans passed. React lint, type checking, 266 unit
+tests (two skipped), and the production build passed. Course-scope, reader,
+AgentCore and Streamlit targeted tests passed. The full Python suite had two
+failures (a mock Deep Review deadline and sandbox-denied local socket bind);
+both passed when rerun independently with local socket access. No live model
+requests were authorized during these checks.
+
 ### Terraform module stacks (2026-12-11 SGT)
 
 The [Terraform runbook](../infra/terraform/README.md) and

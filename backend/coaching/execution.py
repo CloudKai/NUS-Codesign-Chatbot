@@ -2149,7 +2149,10 @@ class CoachApplicationService:
             record_field("agentcore_call_count", 0)
             record_field("agent_ms", 0)
             turn = CoachTurn(
-                response_text="Hi! What CDE2300 lecture, reading, or course concept would you like help with?",
+                response_text=(
+                    f"Hi! What {runtime_settings.course_label} lecture, reading, or course concept "
+                    "would you like help with?"
+                ),
                 assessment=EducationalAssessment(current_stage=prepared_request.current_stage, response_mode="qa"),
             )
         elif manual_stage_target is not None:

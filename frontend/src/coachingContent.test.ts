@@ -7,6 +7,9 @@ import {
   practiceExercise,
   practiceGeneralExercise,
   practiceQuestion,
+  courseTools,
+  hintScaffold,
+  starterChips,
   verbatimExcerpt,
 } from './coachingContent';
 
@@ -38,6 +41,33 @@ describe('scaffold drafting', () => {
     const edited = `${first.text}\nMy answer`;
     const second = applyScaffoldDraft(edited, 'Another practice', first.state);
     expect(second.text).toBe(`${edited}\n\nAnother practice`);
+  });
+});
+
+describe('stage tools', () => {
+  it('preserves the CDE2300 lecture templates and week attributions', () => {
+    expect(starterChips('problem_identification', 'CDE2300').map(tool => tool.label)).toEqual([
+      'Job statement', 'Empathy map', 'How Might We',
+    ]);
+    expect(courseTools('problem_identification', 'CDE2300')[0]).toMatchObject({
+      label: 'Job statement', week: 'Week 2',
+    });
+    expect(courseTools('concept_generation', 'CDE2300')[1]).toMatchObject({
+      label: 'Crazy 8', week: 'Week 4',
+    });
+    expect(hintScaffold('Problem identification', 'CDE2300')).toContain('If a tool from our lectures fits');
+  });
+
+  it('uses neutral general tools for any non-CDE2300 module', () => {
+    for (const stageId of ['problem_identification', 'concept_generation', 'design_specification', 'deep_analysis', 'reflection']) {
+      const tools = courseTools(stageId, 'CDE5311');
+      expect(tools.map(tool => tool.label)).toEqual(['Share my idea', 'Test an assumption', 'What next?']);
+      expect(tools.every(tool => tool.week === '')).toBe(true);
+    }
+    expect(starterChips('problem_identification', 'CDE5311').map(tool => tool.label)).toEqual([
+      'Share my idea', 'Test an assumption', 'What next?',
+    ]);
+    expect(hintScaffold('Problem identification', 'CDE5311')).not.toMatch(/lectures/);
   });
 });
 

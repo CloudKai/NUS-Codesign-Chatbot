@@ -91,6 +91,83 @@ The example [`envs/module2.tfvars.example`](envs/module2.tfvars.example) uses
 mode 1. Switch `create_ecr`/`create_agentcore_runtime` to `true`, leave the
 existing-artifact ARNs blank, and follow the packaging steps below for mode 2.
 
+### Two active courses in the existing AWS account
+
+Keep the existing CDE2300 deployment and its current CloudFormation resources
+in service. Deploy the second course with its own Terraform state key and
+resource names using mode 1. Both student URLs are independently available.
+
+```mermaid
+flowchart TB
+  subgraph AWS[Same AWS account]
+    direction TB
+    CF1[CloudFront · CDE2300] --> A1[Existing app tier · CDE2300]
+    CF2[CloudFront · second course] --> A2[Terraform app tier · second course]
+    A1 --> D1[DSQL · CDE2300]
+    A2 --> D2[DSQL · second course]
+    A1 --> S1[S3 uploads and materials · CDE2300]
+    A2 --> S2[S3 uploads and materials · second course]
+    A1 --> K1[Knowledge Base · CDE2300]
+    A2 --> K2[Knowledge Base · second course]
+    A1 --> C1[Cognito · CDE2300]
+    A2 --> C2[Cognito · second course]
+    ECR[Shared immutable ARM64 image] -.-> A1
+    ECR -.-> A2
+    A1 --> R[Shared AgentCore runtime and Bedrock models]
+    A2 --> R
+  end
+```
+
+| Share | Keep separate |
+| --- | --- |
+| AWS account, app region, VPC and public subnets | App instances, origin IPs and security groups |
+| One ECR repository and reviewed image tag | CloudFront distributions, course URLs and Cognito pools |
+| AgentCore runtime version, model profiles, guardrail | DSQL clusters, app IAM roles and runtime secrets |
+| One account-wide budget alert and cost reporting | S3 student uploads, course buckets, Knowledge Bases and state keys |
+| Common code, prompts and release process | App logs, readiness metrics and generation controls |
+
+The app retrieves course evidence using its own Knowledge Base ID and passes
+the selected evidence to AgentCore. Terraform adds the module name to the app's
+session-generation salt, so identical owner and notebook identifiers in two
+modules cannot select the same affinity session. Custom CloudWatch namespaces
+are module-specific, so readiness and error metrics from one app cannot mask
+the other app's health. Each state owns only the resources it creates.
+
+The app also receives `CO_DESIGN_MODULE_KEY` and `CO_DESIGN_MODULE_TITLE`
+from its Terraform variables. The module-aware release uses these values for
+the student and lecturer interface, sends the course label with every AgentCore
+invoke, and preserves the original CDE2300 defaults for older callers. Only
+CDE2300 uses its lecture-specific starter templates and week references; other
+modules begin with generic design tools until their own curriculum is configured.
+Sharing the AgentCore runtime also shares its configured model profiles and
+guardrail. A new runtime version automatically advances its DEFAULT endpoint;
+pin a production endpoint before a trial update when existing courses must
+retain their current runtime version. Coordinate generation-salt updates with
+runtime releases for both app tiers.
+
+Use `create_ecr = false`, `create_agentcore_runtime = false`,
+`create_network = false`, and `create_account_budget = false` for the second
+course once those shared resources and the account budget exist. Publish an
+immutable image to ECR if the current production image is only cached on EC2.
+Keep both app tiers at capacity one and `schedule_enabled = false` for
+continuous access. The account-wide model quota and budget are shared across
+the courses; size each app's generation concurrency for the combined workload.
+An AWS Budget sends alerts, and does not stop model generation. A hard shared
+generation allowance requires the multi-host admission adapter described in
+[Generation admission](../../docs/GENERATION_ADMISSION.md).
+
+This layout retains two small app tiers because each runs its own identity,
+retrieval and database configuration. A future shared compute tier could host
+two isolated app deployments on one larger instance, but would require
+per-workload IAM credentials, independent volumes and routing, capacity
+validation, and changes to the existing production origin. Evaluate that only
+if measured EC2 savings justify sharing the availability and failure domain.
+
+Before accepting students in the second course, confirm that both public
+health checks succeed, the new database starts empty, each course returns its
+own materials, authentication and uploads are isolated, and the new app can
+be restarted independently. No import or migration of CDE2300 is necessary.
+
 ### Compose bundle and defaults
 
 `compose.prod.yaml` keeps its fixed production defaults for the existing
@@ -107,16 +184,29 @@ bundle.
 
 From `infra/terraform`:
 
+If you authenticate using `aws login`, run Terraform and long DSQL bootstrap
+commands through `python3 scripts/with_aws_login.py COMMAND ...`. The bridge
+uses an isolated temporary AWS configuration and the CLI's renewable
+`credential_process`; it writes no access tokens to disk. This is needed
+when the installed Terraform AWS SDK cannot use the login profile directly.
+For example, `python3 scripts/with_aws_login.py terraform output -raw module_key`.
+Keep the CLI login session active throughout the deployment.
+
 ```sh
 terraform init \
   -backend-config="bucket=<state-bucket>" \
   -backend-config="key=codesign/<module_key>/terraform.tfstate" \
   -backend-config="region=us-west-2" \
-  -backend-config="encrypt=true"
+  -backend-config="encrypt=true" \
+  -backend-config="use_lockfile=true"
 
 cp envs/module2.tfvars.example envs/<module_key>.tfvars   # then edit
 terraform apply -var-file=envs/<module_key>.tfvars
 ```
+
+Use Terraform 1.10 or later for the S3 lockfile backend option. Before applying
+an existing state, check `terraform output -raw module_key` matches the
+configuration. Confirm the plan owns only the intended course resources.
 
 Phase 1 creates the module's storage, DSQL cluster, Cognito pool, Knowledge Base,
 CloudFront edge policies and, in shared mode, points at the existing image and
@@ -151,6 +241,15 @@ course connector; `VECTOR` remains an explicit option for a new S3 Vectors
 index. The application still ships the CDE2300 stage prompts, tools and
 coaching behavior unchanged. A second course changes materials and module
 metadata, not the coaching code.
+
+The MANAGED S3 connector explicitly sends the service defaults
+(`maxFileSizeInMegaBytes = "500"`, `aclEnabled = false`, image extraction
+`ENABLED`) in the normalized JSON order. A narrow `ignore_changes` keeps only
+the service-normalized `connector_parameters` string out of update diffs.
+Changing the connector scope (course bucket or inclusion prefix) therefore
+needs an explicit reviewed migration: update the config, temporarily remove or
+adjust that ignore if required, review the data-source update/replacement, then
+re-sync and re-ingest the module materials.
 
 ### First role-only app-tier apply and DSQL runtime mapping
 
@@ -290,13 +389,15 @@ shared `PUBLIC_ORIGIN` and production defaults.
 
 ## Cost notes
 
-- DSQL is serverless, so an idle module costs storage only.
+- DSQL bills database activity and storage; there is no provisioned idle
+  database compute instance.
 - `MANAGED` matches the current CDE2300 course connector. `VECTOR` on S3 Vectors
   remains explicit for a new index and avoids OpenSearch Serverless' per-hour
   OCU floor; choose it deliberately.
 - One `t4g.small` instance runs continuously unless `schedule_enabled = true`.
-- A monthly AWS Budget with email notifications is created per module stack;
-  set `monthly_budget_usd` to the module's real ceiling.
+- The optional monthly AWS Budget measures account-wide spend. Enable
+  `create_account_budget` in only one stack and use `monthly_budget_usd` for the
+  combined account budget. Monitor module tags alongside shared model usage.
 
 ## Validation
 

@@ -1,5 +1,6 @@
 /** Static coaching content and deterministic helpers. Nothing here calls a model or the network. */
 import type { ChatSummary, Project, Stage } from './api';
+import { DEFAULT_COURSE_CODE, isLegacyCourseCode } from './branding';
 
 export interface Starter { label: string; text: string }
 /** A template from the CDE2300 lecture notes. `week` names the lecture file it comes from. */
@@ -52,18 +53,31 @@ const GENERIC_TOOLS: CourseTool[] = [
 ];
 
 /** Every template for a stage, for the Review stage list. */
-export function courseTools(stageId: string): CourseTool[] {
+export function courseTools(
+  stageId: string,
+  courseCode: string = DEFAULT_COURSE_CODE,
+): CourseTool[] {
+  if (!isLegacyCourseCode(courseCode)) return GENERIC_TOOLS;
   return COURSE_TOOLS[stageId] ?? GENERIC_TOOLS;
 }
 
 /** Up to three starters for a stage: the lecture tools most used at that point. */
-export function starterChips(stageId: string): Starter[] {
-  return courseTools(stageId).slice(0, 3);
+export function starterChips(
+  stageId: string,
+  courseCode: string = DEFAULT_COURSE_CODE,
+): Starter[] {
+  return courseTools(stageId, courseCode).slice(0, 3);
 }
 
 /** One hint request. The student says what they tried, and asks for a question back, never the answer. */
-export function hintScaffold(stage: string) {
-  return `I'm stuck on ${stage}. Ask me one question that helps me think it through. If a tool from our lectures fits, name it. Please don't give me the answer.\n\nWhat I've tried so far: `;
+export function hintScaffold(
+  stage: string,
+  courseCode: string = DEFAULT_COURSE_CODE,
+) {
+  const toolHint = isLegacyCourseCode(courseCode)
+    ? 'If a tool from our lectures fits, name it.'
+    : 'If a design tool or method fits, name it.';
+  return `I'm stuck on ${stage}. Ask me one question that helps me think it through. ${toolHint} Please don't give me the answer.\n\nWhat I've tried so far: `;
 }
 
 /** One optional line after a stage move, to build the habit of noticing how thinking changed. */

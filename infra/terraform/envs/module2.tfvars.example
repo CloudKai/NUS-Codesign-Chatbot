@@ -24,6 +24,8 @@ aws_region = "us-west-2"
 
 alert_email        = "REPLACE_ME@example.edu"
 monthly_budget_usd = 150
+# Reuse the account-wide budget owned by the first course or account operator.
+create_account_budget = false
 
 # Reuse the existing network and reviewed app artifacts.
 create_network = false

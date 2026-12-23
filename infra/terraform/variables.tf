@@ -338,7 +338,7 @@ variable "agentcore_container_image_uri" {
 }
 
 variable "agentcore_session_generation" {
-  description = "Bump every time a new runtime version is published so warm sessions are dropped."
+  description = "Bump after publishing a runtime version. Terraform prefixes the app's session generation with its module name."
   type        = string
   default     = "1"
 }
@@ -460,7 +460,7 @@ variable "alert_email" {
 }
 
 variable "monthly_budget_usd" {
-  description = "Monthly AWS Budgets limit for this module stack."
+  description = "Monthly account-wide AWS Budgets alert limit when create_account_budget is enabled."
   type        = number
   default     = 200
 
@@ -468,6 +468,12 @@ variable "monthly_budget_usd" {
     condition     = var.monthly_budget_usd >= 1
     error_message = "monthly_budget_usd must be at least 1."
   }
+}
+
+variable "create_account_budget" {
+  description = "Create an account-wide budget alert. Enable in only one stack when courses share an account."
+  type        = bool
+  default     = true
 }
 
 variable "log_retention_days" {
@@ -482,7 +488,7 @@ variable "log_retention_days" {
 }
 
 variable "metric_namespace" {
-  description = "CloudWatch namespace for app metrics, alarms and the dashboard."
+  description = "Base CloudWatch namespace; Terraform appends the module resource name."
   type        = string
   default     = "CoDesign"
 }

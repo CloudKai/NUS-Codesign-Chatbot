@@ -222,23 +222,35 @@ resource "aws_bedrockagent_data_source" "course" {
   knowledge_base_id    = aws_bedrockagent_knowledge_base.this.id
   data_deletion_policy = "RETAIN"
 
+  # The connector JSON is normalized by the service (key order/defaults).
+  # Keep only that computed string out of update diffs; changing the connector
+  # scope (bucket or inclusion prefix) needs an explicit reviewed migration.
+  lifecycle {
+    ignore_changes = [
+      data_source_configuration[0].managed_knowledge_base_connector_configuration[0].connector_parameters,
+    ]
+  }
+
   data_source_configuration {
     type = local.use_vectors ? "S3" : "MANAGED_KNOWLEDGE_BASE_CONNECTOR"
 
     dynamic "managed_knowledge_base_connector_configuration" {
       for_each = local.use_vectors ? [] : [true]
       content {
-        connector_parameters = jsonencode({
-          type    = "S3"
-          version = "1"
-          connectionConfiguration = {
-            bucketName           = split(":::", var.course_bucket_arn)[1]
-            bucketOwnerAccountId = data.aws_caller_identity.current.account_id
+        # Match the service-normalized JSON order and defaults so a fresh
+        # create is stable before the narrow ignore above applies.
+        connector_parameters = format(
+          "{\"filterConfiguration\":{\"inclusionPrefixes\":%s,\"maxFileSizeInMegaBytes\":\"500\"},\"type\":\"S3\",\"connectionConfiguration\":{\"bucketName\":%s,\"bucketOwnerAccountId\":%s},\"aclEnabled\":false,\"version\":\"1\"}",
+          jsonencode([var.course_prefix]),
+          jsonencode(split(":::", var.course_bucket_arn)[1]),
+          jsonencode(data.aws_caller_identity.current.account_id),
+        )
+
+        media_extraction_configuration {
+          image_extraction_configuration {
+            image_extraction_status = "ENABLED"
           }
-          filterConfiguration = {
-            inclusionPrefixes = [var.course_prefix]
-          }
-        })
+        }
       }
     }
 

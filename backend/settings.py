@@ -257,6 +257,15 @@ class Settings:
     agentcore_session_generation: str = (
         os.getenv("AGENTCORE_SESSION_GENERATION", "1").strip() or "1"
     )
+    # Course module scope supplied by the server/compose environment
+    # (CO_DESIGN_MODULE_KEY / CO_DESIGN_MODULE_TITLE). Empty or unset keeps the
+    # legacy CDE2300 wording through course_label.
+    course_module_key: str = " ".join(
+        os.getenv("CO_DESIGN_MODULE_KEY", "").split()
+    )
+    course_module_title: str = " ".join(
+        os.getenv("CO_DESIGN_MODULE_TITLE", "").split()
+    )
     # Runtime process env (also required on the published AgentCore runtime).
     # Empty in local mock/dev; production AgentCore fail-closes when unset.
     agentcore_model_provider: str = os.getenv("AGENTCORE_MODEL_PROVIDER", "").strip().lower()
@@ -575,6 +584,22 @@ class Settings:
     def is_production(self) -> bool:
         """Return True when ``APP_ENV=production`` (explicit production gate)."""
         return self.app_env == "production"
+
+    @property
+    def course_label(self) -> str:
+        """Return the course label for authored prompts, greetings and scope copy.
+
+        Resolution mirrors the shared AgentCore runtime: ``CO_DESIGN_MODULE_TITLE``
+        when set, otherwise the upper-cased ``CO_DESIGN_MODULE_KEY``, otherwise the
+        legacy ``CDE2300`` default so existing wording stays byte-identical. Only
+        canonical prompt text and authored fallback copy use this value; student
+        messages and retrieved material are never rewritten.
+        """
+        title = str(self.course_module_title or "").strip()
+        if title:
+            return title
+        key = str(self.course_module_key or "").strip()
+        return key.upper() if key else "CDE2300"
 
     @property
     def effective_auto_advance_stages(self) -> bool:

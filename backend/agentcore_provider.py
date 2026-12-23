@@ -107,16 +107,24 @@ _TRUNCATED_FAILURE = "AgentCore truncated the coaching turn"
 _MALFORMED_FAILURE = "The coach reply could not be completed"
 _BLOCKED_FAILURE = "AgentCore blocked this turn"
 _IMAGE_FAILURE = "AgentCore does not support this image type"
-_CDE2300_SCOPE_RESPONSE = (
-    "This companion is only for CDE2300 course content and materials relevant "
-    "to your CDE2300 design project. Please ask a CDE2300 question or attach "
-    "material connected to your project."
-)
-_ATTACHMENT_SCOPE_RESPONSE = (
-    "This file appears to be outside the scope of CDE2300 and your current "
-    "design project, so I won't use it for the coaching session. If you meant "
-    "to attach a design/project-related file, upload that instead."
-)
+def _course_scope_response(course_label: str) -> str:
+    """Return the authored out-of-scope reply for the active course module."""
+    course = str(course_label or "").strip() or "CDE2300"
+    return (
+        f"This companion is only for {course} course content and materials relevant "
+        f"to your {course} design project. Please ask a {course} question or attach "
+        "material connected to your project."
+    )
+
+
+def _attachment_scope_response(course_label: str) -> str:
+    """Return the authored out-of-scope reply for an off-scope attachment."""
+    course = str(course_label or "").strip() or "CDE2300"
+    return (
+        f"This file appears to be outside the scope of {course} and your current "
+        "design project, so I won't use it for the coaching session. If you meant "
+        "to attach a design/project-related file, upload that instead."
+    )
 _OUTPUT_CONTRACT = "coach_turn"
 _FAST_CHAT_CONTRACT = "fast_chat_turn"
 _FAST_CHAT_PHASE = "fast_chat"
@@ -1040,9 +1048,9 @@ def _validated_fast_chat(
         record_field("hmw_scaffold_ready_model", False)
         return ProviderAssessmentResult(
             response_text=(
-                _ATTACHMENT_SCOPE_RESPONSE
+                _attachment_scope_response(settings.course_label)
                 if request.attachment_source_ids
-                else _CDE2300_SCOPE_RESPONSE
+                else _course_scope_response(settings.course_label)
             ),
             assessment=_fast_chat_assessment(
                 request,
@@ -1726,6 +1734,7 @@ class AgentCoreCoachProvider:
                     review_mode=review_mode,
                     review_trigger=review_trigger,
                 ),
+                course_label=settings.course_label,
             )
             system_prompt_tokens = estimate_tokens(system_text)
             # The planner sees a memory-free seed. Reserve the one runtime rule
@@ -1889,6 +1898,9 @@ class AgentCoreCoachProvider:
             ),
             _TRUSTED_INSTRUCTIONS_FIELD: prepared.runtime_instructions,
             "messages": messages,
+            # Server-controlled module scope for the shared AgentCore runtime's
+            # authored prompt wording; older runtimes ignore the extra key.
+            "course_label": settings.course_label,
         }
         if review_mode in {REVIEW_DEPTH_INCREMENTAL, REVIEW_DEPTH_DEEP}:
             payload["review_mode"] = review_mode

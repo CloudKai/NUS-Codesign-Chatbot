@@ -24,7 +24,7 @@ import streamlit as st
 
 from backend.settings import settings
 from ui.auth.cookies import cookie_value
-from ui.constants import PRODUCT_TITLE
+from ui.constants import product_title
 from ui.runtime import rerun_app
 
 
@@ -708,7 +708,7 @@ def render_login_gate() -> None:
             '<div class="cd-auth-brand">'
             '<span class="cd-auth-brand-mark" aria-hidden="true">C</span>'
             '<span class="cd-auth-brand-name">'
-            f"{escape(PRODUCT_TITLE)}</span>"
+            f"{escape(product_title())}</span>"
             "</div>"
             '<p class="cd-auth-body">Sign in to save your notebooks, conversations, '
             "journey progress, sources, reviews, and personalised feedback.</p>"
@@ -775,7 +775,7 @@ def render_signed_out_shell() -> None:
 <div class="cd-auth-shell" aria-hidden="true">
   <div class="cd-auth-shell-topbar">
     <div class="cd-auth-shell-brand"><span class="cd-auth-shell-mark">C</span>
-      {escape(PRODUCT_TITLE)}</div>
+      {escape(product_title())}</div>
     <div class="cd-auth-shell-title">Untitled notebook</div>
     <div class="cd-auth-shell-actions">
       <span class="cd-auth-shell-chip">Notebooks</span>

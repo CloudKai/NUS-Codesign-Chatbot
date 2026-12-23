@@ -1,4 +1,4 @@
-/** CDE2300 lecture and project companion over the shared coaching policy. */
+/** Course lecture and project companion over the shared coaching policy. */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { SIGN_OUT_SIGNAL, useReader } from './useReader';
 import { Conversation } from './Conversation';
@@ -13,6 +13,7 @@ import { HomeView } from './HomeView';
 import { ResizeHandle, SIDEBAR_LIMITS, WorkspaceLayoutContext, useWorkspaceLayout, applyLayoutStyle } from './workspaceLayout';
 import { openWorkspaceRoute, useWorkspaceRoute, type WorkspaceRoute } from './workspaceRoute';
 import type { ArtifactSelection } from './chatLifecycle';
+import { courseDocumentTitle, courseLabelFromDocument } from './branding';
 
 // Tiptap and React Flow are only needed on their routed editor views, so they
 // load behind dynamic imports: the chat-first startup bundle stays free of them
@@ -29,6 +30,8 @@ function EditorFallback() {
 export default function App() {
   const reader = useReader();
   const session = reader.session;
+  const courseLabel = courseLabelFromDocument();
+  useEffect(() => { document.title = courseDocumentTitle(courseLabel); }, [courseLabel]);
   useEffect(() => {
     if (reader.phase !== 'signed-out' && !(reader.phase === 'error' && reader.error === 'This account cannot access the student workspace.')) return;
     try {
@@ -39,10 +42,10 @@ export default function App() {
   }, [reader.phase, reader.error]);
   return <>
     <a className="skip-link" href="#main">Skip to saved work</a>
-    {!session ? <><header className="app-header"><Brand/></header><main id="main" className="entry">
+    {!session ? <><header className="app-header"><Brand label={courseLabel}/></header><main id="main" className="entry">
       <h1>Pick up your questions<br/>and project thinking.</h1>
       <p>Improve an existing design, develop a project, and resume saved work in your notebooks.</p>
-      <p className="course-notice">Your chatbot work is never graded and has no association with your course grades. This companion is used for CDE2300. Researchers want to understand how students use it and whether it benefits learning.</p>
+      <p className="course-notice">Your chatbot work is never graded and has no association with your course grades. This companion is used for {courseLabel}. Researchers want to understand how students use it and whether it benefits learning.</p>
       {reader.phase === 'checking' ? <p role="status">Checking your session…</p> : <>
         <div className="entry-actions"><a className="primary action" href="/api/v1/auth/login">Sign in</a>
           <button onClick={() => void reader.startGuest()}>Continue as Guest</button></div>
@@ -50,17 +53,17 @@ export default function App() {
       </>}
       {new URLSearchParams(window.location.search).has('auth_error') ? <p role="alert">Sign-in was unavailable. Please try again.</p> : null}
       {reader.error ? <p role="alert">{reader.error} <button onClick={() => void reader.reload()}>Try again</button></p> : null}
-    </main></> : <ReaderWorkspace key={session.owner_id} reader={reader}/>}
+    </main></> : <ReaderWorkspace key={session.owner_id} reader={reader} courseLabel={courseLabel}/>}
   </>;
 }
 
-/** Show the course identity on every entry screen. */
-function Brand() {
-  return <div className="brand"><a className="wordmark" href="/">CDE2300</a><span className="reader-label">Co-design</span></div>;
+/** Show the runtime course identity on every entry screen. */
+function Brand({ label }: { label: string }) {
+  return <div className="brand"><a className="wordmark" href="/" title={label}>{label}</a><span className="reader-label">Co-design</span></div>;
 }
 
 /** Keep navigation text ephemeral and reset it with the authenticated owner. */
-function ReaderWorkspace({ reader }: { reader: ReturnType<typeof useReader> }) {
+function ReaderWorkspace({ reader, courseLabel }: { reader: ReturnType<typeof useReader>; courseLabel: string }) {
   const [themeHost, setThemeHost] = useState<HTMLDivElement | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   // The typed URL is the navigation truth; back/forward, refresh and deep links all resolve here.
@@ -210,7 +213,7 @@ function ReaderWorkspace({ reader }: { reader: ReturnType<typeof useReader> }) {
   return <WorkspaceLayoutContext.Provider value={layout}>
     <header className="app-header">
       <button ref={toggle} className="header-menu icon-button" aria-label="Open navigation" aria-expanded={listOpen} aria-controls="notebook-list" onClick={() => listOpen ? closeNavigation() : openNavigation()}><Icon name="panel"/></button>
-      <Brand/>
+      <Brand label={courseLabel}/>
       <div className="header-actions">
         <button className="icon-button header-help" aria-label="How it works" title="How it works" onClick={() => setHelpOpen(true)}><Icon name="help"/></button>
         <div className="theme-control" ref={setThemeHost}/>

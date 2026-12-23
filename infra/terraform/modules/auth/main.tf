@@ -43,7 +43,12 @@ variable "refresh_token_days" {
 variable "mfa_configuration" {
   description = "OPTIONAL, ON or OFF."
   type        = string
-  default     = "OPTIONAL"
+  default     = "OFF"
+
+  validation {
+    condition     = contains(["OFF", "OPTIONAL", "ON"], var.mfa_configuration)
+    error_message = "mfa_configuration must be OFF, OPTIONAL or ON."
+  }
 }
 
 variable "deletion_protection" {
@@ -64,6 +69,13 @@ resource "aws_cognito_user_pool" "this" {
   auto_verified_attributes = ["email"]
   mfa_configuration        = var.mfa_configuration
   deletion_protection      = var.deletion_protection ? "ACTIVE" : "INACTIVE"
+
+  dynamic "software_token_mfa_configuration" {
+    for_each = var.mfa_configuration == "OFF" ? [] : [1]
+    content {
+      enabled = true
+    }
+  }
 
   username_configuration {
     case_sensitive = false

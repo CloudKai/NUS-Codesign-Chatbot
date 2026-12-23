@@ -4,6 +4,7 @@
 # Rendered by Terraform. It never contains secrets: the runtime env and the
 # Streamlit Cognito table are fetched from Secrets Manager at boot, written with
 # umask 077, and removed from the image afterwards.
+# Runtime configuration revision: ${env_secret_version_id}
 set -eu
 
 export AWS_DEFAULT_REGION=${region}
@@ -15,7 +16,15 @@ IID=$(curl -fsS -H "X-aws-ec2-metadata-token: $${TOKEN}" \
 
 # Stable CloudFront origin: re-attach the Elastic IP before anything else so
 # the distribution keeps working across replacements.
-aws ec2 associate-address --allocation-id ${eip_allocation_id} --instance-id "$${IID}" --allow-reassociation
+attempt=0
+until aws ec2 associate-address --allocation-id ${eip_allocation_id} --instance-id "$${IID}" --allow-reassociation; do
+  attempt=$((attempt + 1))
+  if [ "$${attempt}" -ge 6 ]; then
+    echo "Failed to attach the course origin Elastic IP" >&2
+    exit 1
+  fi
+  sleep 10
+done
 
 dnf install -y docker jq amazon-cloudwatch-agent cronie
 systemctl enable --now docker

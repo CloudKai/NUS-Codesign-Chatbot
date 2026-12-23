@@ -193,6 +193,38 @@ def test_pilot_serves_only_built_public_assets(tmp_path: Path) -> None:
     assert client.get("/pilot/assets/unknown.js").status_code == 404
 
 
+def test_pilot_shell_uses_runtime_course_label_safely(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """The same built shell carries escaped module branding with legacy fallback."""
+    monkeypatch.setattr(settings, "course_module_title", 'CDE5311 & "Community Lab"')
+    monkeypatch.setattr(settings, "course_module_key", "cde5311")
+    client = TestClient(create_app(StudentStore(tmp_path / "branding.sqlite3")))
+    response = client.get("/pilot/")
+    assert response.status_code == 200
+    escaped = 'CDE5311 &amp; &quot;Community Lab&quot;'
+    assert f'<meta name="course-label" content="{escaped}"/>' in response.text
+    assert '<meta name="course-code" content="CDE5311"/>' in response.text
+    assert f"<title>{escaped} · Student companion</title>" in response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["vary"] == "Cookie"
+    assert "default-src 'self'" in response.headers["content-security-policy"]
+    assert "CDE2300" not in response.text
+
+    monkeypatch.setattr(settings, "course_module_title", "CDE2300 Design Thinking")
+    monkeypatch.setattr(settings, "course_module_key", "cde2300")
+    legacy_title = client.get("/pilot/").text
+    assert '<meta name="course-label" content="CDE2300 Design Thinking"/>' in legacy_title
+    assert '<meta name="course-code" content="CDE2300"/>' in legacy_title
+
+    monkeypatch.setattr(settings, "course_module_title", "")
+    monkeypatch.setattr(settings, "course_module_key", "")
+    fallback = client.get("/").text
+    assert '<meta name="course-label" content="CDE2300"/>' in fallback
+    assert '<meta name="course-code" content="CDE2300"/>' in fallback
+    assert "<title>CDE2300 · Student companion</title>" in fallback
+
+
 def test_recognized_student_view_deep_links_serve_only_the_shell(tmp_path: Path) -> None:
     """Typed view URLs reach the SPA shell; everything else stays a hard 404."""
     client = TestClient(create_app(StudentStore(tmp_path / "views.sqlite3")))

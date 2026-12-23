@@ -68,6 +68,11 @@ output "secret_arn" {
   value       = aws_secretsmanager_secret.this.arn
 }
 
+output "secret_version_id" {
+  description = "The runtime configuration version that triggers an instance refresh."
+  value       = aws_secretsmanager_secret_version.this.version_id
+}
+
 output "secret_name" {
   description = "Secret name, for out-of-band updates."
   value       = aws_secretsmanager_secret.this.name

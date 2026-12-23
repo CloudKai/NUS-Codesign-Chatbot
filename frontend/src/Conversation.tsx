@@ -22,6 +22,7 @@ import { composerPrompt } from './composerPrompt';
 import { hasProjectWork } from './StageStepper';
 import { StageRecommendation, MilestoneBanner, type Milestone } from './StageRecommendation';
 import { StageStarters } from './StageStarters';
+import { courseCodeFromDocument } from './branding';
 import { CoachCheckIn } from './CoachCheckIn';
 import { applyScaffoldDraft, chooseCheckIn, hintScaffold, feedbackToProjectScaffold, reflectionScaffold, type CheckIn, type ScaffoldDraftState } from './coachingContent';
 import { citationText, type Citation } from './stream';
@@ -991,7 +992,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
         </div>
         <span className="composer-hint" id="composer-hint">↵ send · ⇧ ↵ new line</span>
         {intent === 'project' ? <button className="hint-button" type="button" title="Ask the coach for a question that helps you think, not the answer" disabled={externalBlocked || watching || checking || moving || !!pending}
-          onClick={() => insertScaffold(hintScaffold(stageLabel), 'project')}>
+          onClick={() => insertScaffold(hintScaffold(stageLabel, courseCodeFromDocument()), 'project')}>
           <Icon name="spark"/><span>Hint</span></button> : null}
         {watching ? <button className="primary send-button" type="button" aria-label="Stop generating"
           title={stopping ? 'Stopping…' : 'Stop generating'} disabled={!canStop || stopping}

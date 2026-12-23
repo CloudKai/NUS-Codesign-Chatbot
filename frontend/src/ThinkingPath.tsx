@@ -7,6 +7,7 @@ import { Icon } from './Icon';
 import { downloadProject } from './projectExport';
 import { latestStageWork, workExcerpt } from './stageWork';
 import { isStudentWork, practiceContribution, practiceExercise, practiceGeneralExercise, practiceQuestion, verbatimExcerpt, courseTools, skillExplanation, skillLevel, skillSummary, skillTip } from './coachingContent';
+import { courseCodeFromDocument, isLegacyCourseCode } from './branding';
 
 const reviewTabs = ['Progression', 'Summary', 'My work'] as const;
 export type ReviewTab = (typeof reviewTabs)[number];
@@ -291,7 +292,9 @@ function StageDetail({ stage, bookmarkCount, isCurrent, disabled, onSelect, onUs
   const longSummary = stage.coach_summary.length > 220;
   const actionLabel = stage.completed ? 'Revisit' : 'Continue';
   const showTools = isCurrent || stage.selectable;
-  const tools = showTools ? courseTools(stage.id) : [];
+  const courseCode = courseCodeFromDocument();
+  const tools = showTools ? courseTools(stage.id, courseCode) : [];
+  const toolsLabel = isLegacyCourseCode(courseCode) ? 'Tools from the course' : 'General design tools';
   return <div className="stage-detail">
     <p className="stage-next">{stage.next_action}</p>
     {stage.criteria.length ? <div className="stage-block">
@@ -316,7 +319,7 @@ function StageDetail({ stage, bookmarkCount, isCurrent, disabled, onSelect, onUs
     {bookmarkCount ? <button className="card-link stage-work-link" onClick={onSeeWork}>Starred messages · {bookmarkCount}<Icon name="chevronRight"/></button> : null}
     {tools.length ? <div className="stage-block">
       <button className="tool-toggle" aria-expanded={toolsOpen} aria-controls={`stage-tools-${stage.id}`} onClick={() => setToolsOpen(open => !open)}>
-        <span>Tools from the course</span><small>{tools.length}</small><Icon name={toolsOpen ? 'chevronDown' : 'chevronRight'}/></button>
+        <span>{toolsLabel}</span><small>{tools.length}</small><Icon name={toolsOpen ? 'chevronDown' : 'chevronRight'}/></button>
       <ul className="tool-list" id={`stage-tools-${stage.id}`} hidden={!toolsOpen}>{tools.map(tool => <li key={tool.label}>
         <button className="tool-chip" disabled={disabled} onClick={() => onUseTool(tool.text)}>
           {tool.label}{tool.week ? <small>{tool.week}</small> : null}</button></li>)}</ul>

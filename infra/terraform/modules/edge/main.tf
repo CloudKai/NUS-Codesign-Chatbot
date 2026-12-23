@@ -81,31 +81,6 @@ variable "price_class" {
 # ---------------------------------------------------------------------------
 # Policies
 # ---------------------------------------------------------------------------
-resource "aws_cloudfront_cache_policy" "dynamic" {
-  name        = "${var.name}-dynamic"
-  comment     = "No caching for HTML, API and auth traffic. All cookies and query strings hit Caddy."
-  min_ttl     = 0
-  default_ttl = 0
-  max_ttl     = 0
-
-  parameters_in_cache_key_and_forwarded_to_origin {
-    enable_accept_encoding_gzip   = true
-    enable_accept_encoding_brotli = true
-
-    cookies_config {
-      cookie_behavior = "all"
-    }
-
-    headers_config {
-      header_behavior = "none"
-    }
-
-    query_strings_config {
-      query_string_behavior = "all"
-    }
-  }
-}
-
 resource "aws_cloudfront_cache_policy" "hashed_assets" {
   name        = "${var.name}-hashed-assets"
   comment     = "Vite output under /pilot/assets/ is content-hashed, so it can be cached for a year even though the origin sends no-store."
@@ -262,7 +237,9 @@ resource "aws_cloudfront_distribution" "this" {
     cached_methods         = ["GET", "HEAD"]
     compress               = true
 
-    cache_policy_id            = aws_cloudfront_cache_policy.dynamic.id
+    # Same managed policies as CDE2300. CachingDisabled disallows adding
+    # cookies to its cache key; AllViewer forwards them and query strings.
+    cache_policy_id            = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # Managed-CachingDisabled
     origin_request_policy_id   = "216adef6-5c7f-47e4-b989-5492eafa07d3" # Managed-AllViewer
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
   }

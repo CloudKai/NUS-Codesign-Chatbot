@@ -60,6 +60,8 @@ module "knowledge_base" {
   source = "./modules/knowledge_base"
   count  = var.create_knowledge_base ? 1 : 0
 
+  depends_on = [module.storage]
+
   name                   = local.name
   region                 = var.aws_region
   course_bucket_arn      = local.course_bucket_arn
@@ -72,6 +74,8 @@ module "knowledge_base" {
 module "agentcore_runtime" {
   source = "./modules/agentcore_runtime"
   count  = var.create_agentcore_runtime ? 1 : 0
+
+  depends_on = [module.storage]
 
   name                 = local.name
   runtime_name         = var.agentcore_runtime_name != "" ? var.agentcore_runtime_name : "${replace(local.name, "-", "_")}_runtime"
@@ -144,7 +148,7 @@ module "edge" {
   app_region                   = var.aws_region
   alert_email                  = var.alert_email
   error_rate_threshold_percent = var.cloudfront_error_rate_threshold_percent
-  metric_namespace             = var.metric_namespace
+  metric_namespace             = local.metric_namespace
 }
 
 module "auth" {
@@ -200,10 +204,12 @@ data "archive_file" "bundle" {
 resource "aws_s3_object" "bundle" {
   count = local.bundle_bucket != "" ? 1 : 0
 
+  depends_on = [module.storage]
+
   bucket                 = local.bundle_bucket
   key                    = local.bundle_key
   source                 = data.archive_file.bundle.output_path
-  etag                   = data.archive_file.bundle.output_base64sha256
+  etag                   = data.archive_file.bundle.output_md5
   server_side_encryption = "AES256"
 
   tags = { Name = "${local.name}-bundle" }
@@ -212,8 +218,6 @@ resource "aws_s3_object" "bundle" {
 module "app_tier" {
   source = "./modules/app_tier"
   count  = var.deploy_app_tier ? 1 : 0
-
-  depends_on = [aws_s3_object.bundle, module.secrets]
 
   name              = local.name
   region            = var.aws_region
@@ -226,9 +230,10 @@ module "app_tier" {
   app_image_uri = local.app_image_uri
   public_origin = local.public_origin
 
-  bundle_bucket  = local.bundle_bucket
-  bundle_key     = local.bundle_key
-  env_secret_arn = module.secrets.secret_arn
+  bundle_bucket         = local.bundle_bucket
+  bundle_key            = aws_s3_object.bundle[0].key
+  env_secret_arn        = module.secrets.secret_arn
+  env_secret_version_id = module.secrets.secret_version_id
 
   compose_version = var.compose_version
   compose_sha256  = var.compose_sha256
@@ -244,13 +249,14 @@ module "app_tier" {
 
   ecr_repository_arn = local.ecr_repository_arn
 
-  alert_email         = var.alert_email
-  monthly_budget_usd  = var.monthly_budget_usd
-  log_retention_days  = var.log_retention_days
-  metric_namespace    = var.metric_namespace
-  schedule_enabled    = var.schedule_enabled
-  schedule_stop_cron  = var.schedule_stop_cron
-  schedule_start_cron = var.schedule_start_cron
+  alert_email           = var.alert_email
+  monthly_budget_usd    = var.monthly_budget_usd
+  create_account_budget = var.create_account_budget
+  log_retention_days    = var.log_retention_days
+  metric_namespace      = local.metric_namespace
+  schedule_enabled      = var.schedule_enabled
+  schedule_stop_cron    = var.schedule_stop_cron
+  schedule_start_cron   = var.schedule_start_cron
 
   extra_tags = { Module = var.module_key }
 }

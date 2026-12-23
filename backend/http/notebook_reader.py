@@ -1,6 +1,8 @@
 """Authenticated browser projection over existing owner-scoped workspace services."""
 
+import html
 import logging
+import re
 
 from collections.abc import Callable
 from pathlib import Path
@@ -65,6 +67,48 @@ from backend.specialists.review_orchestration import (
     JOURNEY_STAGE_REVIEWS_KEY,
     parse_journey_stage_reviews,
 )
+
+
+_PILOT_ASSET_HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self'; "
+        "connect-src 'self'; img-src 'self' data:; object-src 'none'; "
+        "base-uri 'none'; frame-ancestors 'none'"
+    ),
+}
+
+
+def _replace_pilot_meta(source: str, name: str, value: str) -> str:
+    """Replace one meta tag in the shell with a safely escaped value."""
+    escaped = html.escape(value, quote=True)
+    meta = f'<meta name="{name}" content="{escaped}"/>'
+    pattern = re.compile(
+        rf'<meta\s+name=["\']{re.escape(name)}["\'][^>]*>', re.I
+    )
+    if pattern.search(source):
+        return pattern.sub(lambda _match: meta, source, count=1)
+    return source.replace("</head>", f"{meta}</head>", 1)
+
+
+def _pilot_index_with_course_label(source: str) -> str:
+    """Return the built shell with the runtime course label/code safely injected."""
+    label = " ".join(str(settings.course_label or "").split()) or "CDE2300"
+    code = (
+        " ".join(str(settings.course_module_key or "").split()).strip().upper()
+        or "CDE2300"
+    )
+    escaped = html.escape(label, quote=True)
+    title = f"<title>{escaped} · Student companion</title>"
+    source = _replace_pilot_meta(source, "course-label", label)
+    source = _replace_pilot_meta(source, "course-code", code)
+    title_pattern = re.compile(r"<title>.*?</title>", re.I | re.S)
+    if title_pattern.search(source):
+        source = title_pattern.sub(lambda _match: title, source, count=1)
+    else:
+        source = source.replace("</head>", f"{title}</head>", 1)
+    return source
 
 
 class ReaderSession(BaseModel):
@@ -1026,7 +1070,7 @@ def register_notebook_reader(
         return response
 
     @app.get("/pilot/{asset_path:path}", include_in_schema=False)
-    def pilot_asset(asset_path: str) -> FileResponse:
+    def pilot_asset(asset_path: str) -> Response:
         """Serve built public assets only; missing builds never break Streamlit startup."""
         root = Path(__file__).resolve().parents[2] / "frontend" / "dist"
         relative = asset_path or "index.html"
@@ -1040,8 +1084,10 @@ def register_notebook_reader(
             raise HTTPException(status_code=404, detail="Not found")
         if not path.is_file():
             raise HTTPException(status_code=404, detail="Not found")
-        return FileResponse(path, headers={
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
-        })
+        if relative == "index.html":
+            return Response(
+                content=_pilot_index_with_course_label(path.read_text(encoding="utf-8")),
+                media_type="text/html; charset=utf-8",
+                headers=dict(_PILOT_ASSET_HEADERS),
+            )
+        return FileResponse(path, headers=dict(_PILOT_ASSET_HEADERS))

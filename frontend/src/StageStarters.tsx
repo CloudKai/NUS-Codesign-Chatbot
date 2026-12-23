@@ -1,12 +1,13 @@
 /** Stage-aware starter chips above the composer. Chips insert editable scaffolds only. */
 import { useState } from 'react';
 import { starterChips } from './coachingContent';
+import { courseCodeFromDocument } from './branding';
 
 export function StageStarters({ stageId, disabled, collapsed, setCollapsed, onChoose }: {
   stageId: string; disabled: boolean; collapsed: boolean; setCollapsed: (value: boolean) => void; onChoose: (text: string) => void;
 }) {
   const [more, setMore] = useState(false);
-  const chips = starterChips(stageId).slice(0, 3);
+  const chips = starterChips(stageId, courseCodeFromDocument()).slice(0, 3);
   if (collapsed) return <div className="stage-starters collapsed">
     <button className="starter-toggle-visible" onClick={() => setCollapsed(false)}>Show suggestions</button>
   </div>;

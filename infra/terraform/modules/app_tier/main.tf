@@ -92,6 +92,11 @@ variable "env_secret_arn" {
   type        = string
 }
 
+variable "env_secret_version_id" {
+  description = "Runtime configuration revision included in the launch template."
+  type        = string
+}
+
 variable "compose_version" {
   description = "Docker Compose release."
   type        = string
@@ -147,8 +152,14 @@ variable "alert_email" {
 }
 
 variable "monthly_budget_usd" {
-  description = "Monthly budget limit."
+  description = "Monthly account-wide budget alert limit."
   type        = number
+}
+
+variable "create_account_budget" {
+  description = "Whether this app tier owns the account-wide budget alert."
+  type        = bool
+  default     = true
 }
 
 variable "log_retention_days" {
@@ -383,6 +394,30 @@ data "aws_iam_policy_document" "runtime" {
     actions   = ["autoscaling:SetInstanceHealth"]
     resources = ["arn:${data.aws_partition.current.partition}:autoscaling:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:autoScalingGroup:*:autoScalingGroupName/${var.name}-asg"]
   }
+
+  # Cold boot and replacements attach this course's stable origin IP only to
+  # resources tagged as its own app tier.
+  statement {
+    sid       = "AssociateCourseOriginIp"
+    effect    = "Allow"
+    actions   = ["ec2:AssociateAddress"]
+    resources = ["arn:${data.aws_partition.current.partition}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:elastic-ip/${var.eip_allocation_id}"]
+  }
+
+  statement {
+    sid     = "AssociateTaggedCourseOrigin"
+    effect  = "Allow"
+    actions = ["ec2:AssociateAddress"]
+    resources = [
+      "arn:${data.aws_partition.current.partition}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:instance/*",
+      "arn:${data.aws_partition.current.partition}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:network-interface/*",
+    ]
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:ResourceTag/Name"
+      values   = ["${var.name}-app"]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "runtime" {
@@ -408,6 +443,8 @@ locals {
 }
 
 resource "aws_launch_template" "app" {
+  depends_on = [aws_iam_role_policy.runtime, aws_iam_role_policy_attachment.ssm]
+
   name_prefix   = "${var.name}-app-"
   image_id      = data.aws_ssm_parameter.ami.value
   instance_type = var.instance_type
@@ -439,18 +476,19 @@ resource "aws_launch_template" "app" {
   }
 
   user_data = base64encode(templatefile("${path.module}/user_data.sh.tftpl", {
-    region               = var.region
-    metric_namespace     = var.metric_namespace
-    eip_allocation_id    = var.eip_allocation_id
-    compose_version      = var.compose_version
-    compose_verify_block = local.compose_verify_block
-    bundle_bucket        = var.bundle_bucket
-    bundle_key           = var.bundle_key
-    env_secret_arn       = var.env_secret_arn
-    app_image_uri        = var.app_image_uri
-    ecr_registry         = split("/", var.app_image_uri)[0]
-    public_origin        = var.public_origin
-    log_group            = aws_cloudwatch_log_group.app.name
+    region                = var.region
+    metric_namespace      = var.metric_namespace
+    eip_allocation_id     = var.eip_allocation_id
+    compose_version       = var.compose_version
+    compose_verify_block  = local.compose_verify_block
+    bundle_bucket         = var.bundle_bucket
+    bundle_key            = var.bundle_key
+    env_secret_arn        = var.env_secret_arn
+    env_secret_version_id = var.env_secret_version_id
+    app_image_uri         = var.app_image_uri
+    ecr_registry          = split("/", var.app_image_uri)[0]
+    public_origin         = var.public_origin
+    log_group             = aws_cloudwatch_log_group.app.name
   }))
 
   tag_specifications {
@@ -461,6 +499,11 @@ resource "aws_launch_template" "app" {
   tag_specifications {
     resource_type = "volume"
     tags          = { Name = "${var.name}-app" }
+  }
+
+  tag_specifications {
+    resource_type = "network-interface"
+    tags          = merge(var.extra_tags, { Name = "${var.name}-app" })
   }
 }
 
@@ -658,6 +701,7 @@ resource "aws_cloudwatch_metric_alarm" "errors" {
 }
 
 resource "aws_budgets_budget" "monthly" {
+  count        = var.create_account_budget ? 1 : 0
   name         = "${var.name}-monthly"
   budget_type  = "COST"
   limit_amount = tostring(var.monthly_budget_usd)
@@ -681,6 +725,11 @@ resource "aws_budgets_budget" "monthly" {
   }
 }
 
+moved {
+  from = aws_budgets_budget.monthly
+  to   = aws_budgets_budget.monthly[0]
+}
+
 output "autoscaling_group_name" {
   description = "ASG name (used by the readiness self-heal policy)."
   value       = aws_autoscaling_group.app.name
@@ -689,6 +738,11 @@ output "autoscaling_group_name" {
 output "log_group_name" {
   description = "App log group name."
   value       = aws_cloudwatch_log_group.app.name
+}
+
+output "account_budget_name" {
+  description = "Account-wide budget owned by this module, or empty when another stack owns it."
+  value       = try(aws_budgets_budget.monthly[0].name, "")
 }
 
 output "alert_topic_arn" {

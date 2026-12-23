@@ -214,7 +214,7 @@ _ATTACHMENT_DIRECTIVE = re.compile(
     re.IGNORECASE,
 )
 _COURSE_REFERENCE = re.compile(
-    r"\b(lecture|lectures|week|weeks|course|cde2300|product\s+design|"
+    r"\b(lecture|lectures|week|weeks|course|[a-z]{3}\d{4}|product\s+design|"
     r"design\s+thinking|jtbd|how\s+might\s+we|reading|readings|syllabus|"
     r"class\s+materials?|(?:lecture|course|class|the)\s+notes)\b",
     re.IGNORECASE,

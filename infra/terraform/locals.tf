@@ -7,6 +7,11 @@ locals {
   account_id  = data.aws_caller_identity.current.account_id
   partition   = data.aws_partition.current.partition
 
+  # Runtime affinity and custom metrics must stay distinct when courses reuse
+  # one AgentCore runtime and one CloudWatch account.
+  session_generation = "${local.name}:${var.agentcore_session_generation}"
+  metric_namespace   = "${var.metric_namespace}-${local.name}"
+
   tags = merge(
     {
       Project     = var.project
@@ -158,7 +163,7 @@ locals {
     MOCK_OPENAI                              = "false"
     AGENTCORE_QUALIFIER                      = local.agentcore_qualifier
     AGENTCORE_SESSION_AFFINITY_ENABLED       = "true"
-    AGENTCORE_SESSION_GENERATION             = var.agentcore_session_generation
+    AGENTCORE_SESSION_GENERATION             = local.session_generation
     AGENTCORE_MODEL_PROVIDER                 = "bedrock"
     AGENTCORE_MODEL_ID                       = var.agentcore_model_id
     AGENTCORE_MODEL_REGION                   = local.agentcore_model_region
@@ -211,5 +216,10 @@ locals {
     local.optional_runtime_env,
     var.runtime_env,
     var.runtime_secret_env,
+    {
+      AGENTCORE_SESSION_GENERATION = local.session_generation
+      CO_DESIGN_MODULE_KEY         = var.module_key
+      CO_DESIGN_MODULE_TITLE       = local.module_name
+    },
   )
 }

@@ -19,7 +19,7 @@ from ui.components import (
     review_card_html,
     review_feedback_items_html,
 )
-from ui.constants import APPEARANCE_MODES, DEFAULT_APPEARANCE, PRODUCT_SUBTITLE, PRODUCT_TITLE
+from ui.constants import APPEARANCE_MODES, DEFAULT_APPEARANCE, product_course_label, product_subtitle
 from ui.runtime import local_api_client
 from ui.settings import persist_appearance, sync_appearance_from_widget
 from ui.theme import render_theme_css
@@ -404,7 +404,7 @@ def _render_professor_mobile_header(
                 )
                 st.markdown(
                     '<div class="professor-mobile-brand">'
-                    '<span class="professor-mobile-eyebrow">CDE2300 · Course Analytics</span>'
+                    f'<span class="professor-mobile-eyebrow">{escape(product_course_label())} · Course Analytics</span>'
                     f'<strong>{context}</strong>'
                     '<span>Lecturer workspace</span></div>',
                     unsafe_allow_html=True,
@@ -544,12 +544,13 @@ def _section_heading(title: str, description: str = "") -> None:
 def _render_sidebar() -> str:
     """Render persistent left navigation and return the selected page."""
     with st.container(key="professor_header"):
+        subtitle = product_subtitle()
         st.markdown(
             f"""
             <div class="professor-course-heading professor-sidebar-brand">
-              <p class="professor-eyebrow">{escape(PRODUCT_TITLE.split(" ", 1)[0])}</p>
+              <p class="professor-eyebrow">{escape(product_course_label())}</p>
               <h1>Course Analytics</h1>
-              <p>{escape(PRODUCT_SUBTITLE)}</p>
+              {f"<p>{escape(subtitle)}</p>" if subtitle else ""}
             </div>
             """,
             unsafe_allow_html=True,

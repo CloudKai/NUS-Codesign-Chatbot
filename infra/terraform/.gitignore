@@ -6,7 +6,9 @@
 crash.log
 crash.*.log
 *.auto.tfvars
+*.auto.tfvars.json
 envs/*.tfvars
+envs/*.tfvars.json
 !envs/*.tfvars.example
 override.tf
 override.tf.json
