@@ -9,6 +9,15 @@
 # Documentation, historical artifacts and planning stay in the source tree.
 docs/
 
+# Deployment configuration and Terraform state are host/operator artifacts.
+infra/terraform/
+.terraform/
+**/.terraform/
+**/*.tfstate*
+**/*.tfplan
+.aws/
+.codex/
+
 # Agent/scratch/planning state must never be packaged into the release image
 # (ticket 04 audit finding, resolved by ticket 51).
 .agents/
