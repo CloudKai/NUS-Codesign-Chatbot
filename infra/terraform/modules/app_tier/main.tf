@@ -528,7 +528,7 @@ resource "aws_autoscaling_group" "app" {
   }
 
   metrics_granularity = "1Minute"
-  enabled_metrics     = ["GroupInServiceInstances"]
+  enabled_metrics     = ["GroupInServiceInstances", "GroupDesiredCapacity"]
 
   # Replace the instance on every new launch-template version (new image,
   # bundle, secret or runtime generation) instead of leaving stale containers.
@@ -631,16 +631,41 @@ resource "aws_cloudwatch_metric_alarm" "ready" {
   alarm_name        = "${var.name}-ready"
   alarm_description = "The app readiness probe failed for 3 of the last 3 minutes (or stopped reporting)."
 
-  namespace   = var.metric_namespace
-  metric_name = "ReadyOk"
+  namespace   = var.schedule_enabled ? null : var.metric_namespace
+  metric_name = var.schedule_enabled ? null : "ReadyOk"
 
-  statistic           = "Minimum"
-  period              = 60
+  statistic           = var.schedule_enabled ? null : "Minimum"
+  period              = var.schedule_enabled ? null : 60
   evaluation_periods  = 3
   datapoints_to_alarm = 3
   threshold           = 1
   comparison_operator = "LessThanThreshold"
   treat_missing_data  = "breaching"
+
+  dynamic "metric_query" {
+    for_each = var.schedule_enabled ? [1] : []
+    content {
+      id          = "availability"
+      expression  = "IF(desired>0,FILL(ready,0),1)"
+      return_data = true
+    }
+  }
+  dynamic "metric_query" {
+    for_each = var.schedule_enabled ? {
+      desired = { namespace = "AWS/AutoScaling", name = "GroupDesiredCapacity", dimensions = { AutoScalingGroupName = aws_autoscaling_group.app.name } }
+      ready   = { namespace = var.metric_namespace, name = "ReadyOk", dimensions = {} }
+    } : {}
+    content {
+      id = metric_query.key
+      metric {
+        namespace   = metric_query.value.namespace
+        metric_name = metric_query.value.name
+        dimensions  = metric_query.value.dimensions
+        period      = 60
+        stat        = "Minimum"
+      }
+    }
+  }
 
   alarm_actions = [aws_sns_topic.alerts.arn]
 }
@@ -649,19 +674,41 @@ resource "aws_cloudwatch_metric_alarm" "in_service" {
   alarm_name        = "${var.name}-in-service"
   alarm_description = "No in-service instance in the group."
 
-  namespace   = "AWS/AutoScaling"
-  metric_name = "GroupInServiceInstances"
-  dimensions = {
+  namespace   = var.schedule_enabled ? null : "AWS/AutoScaling"
+  metric_name = var.schedule_enabled ? null : "GroupInServiceInstances"
+  dimensions = var.schedule_enabled ? null : {
     AutoScalingGroupName = aws_autoscaling_group.app.name
   }
 
-  statistic           = "Minimum"
-  period              = 60
+  statistic           = var.schedule_enabled ? null : "Minimum"
+  period              = var.schedule_enabled ? null : 60
   evaluation_periods  = 5
   datapoints_to_alarm = 5
   threshold           = 1
   comparison_operator = "LessThanThreshold"
   treat_missing_data  = "breaching"
+
+  dynamic "metric_query" {
+    for_each = var.schedule_enabled ? [1] : []
+    content {
+      id          = "availability"
+      expression  = "IF(desired>0,FILL(inservice,0),1)"
+      return_data = true
+    }
+  }
+  dynamic "metric_query" {
+    for_each = var.schedule_enabled ? { desired = "GroupDesiredCapacity", inservice = "GroupInServiceInstances" } : {}
+    content {
+      id = metric_query.key
+      metric {
+        namespace   = "AWS/AutoScaling"
+        metric_name = metric_query.value
+        dimensions  = { AutoScalingGroupName = aws_autoscaling_group.app.name }
+        period      = 60
+        stat        = "Minimum"
+      }
+    }
+  }
 
   alarm_actions = [aws_sns_topic.alerts.arn]
 }

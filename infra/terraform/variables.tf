@@ -500,6 +500,12 @@ variable "schedule_enabled" {
   default = false
 }
 
+variable "availability_function_arn" {
+  description = "Optional shared CloudFront viewer-request function announcing course opening hours."
+  type        = string
+  default     = ""
+}
+
 variable "schedule_stop_cron" {
   description = "UTC cron for scale to zero."
   type        = string

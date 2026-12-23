@@ -149,6 +149,7 @@ module "edge" {
   alert_email                  = var.alert_email
   error_rate_threshold_percent = var.cloudfront_error_rate_threshold_percent
   metric_namespace             = local.metric_namespace
+  availability_function_arn    = var.availability_function_arn
 }
 
 module "auth" {

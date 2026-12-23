@@ -156,6 +156,21 @@ An AWS Budget sends alerts, and does not stop model generation. A hard shared
 generation allowance requires the multi-host admission adapter described in
 [Generation admission](../../docs/GENERATION_ADMISSION.md).
 
+For daily access from 08:00 to 02:00 Singapore time, publish the shared
+`assets/course_availability.js` CloudFront Function and pass its ARN as
+`availability_function_arn`. Set `schedule_enabled = true`,
+`schedule_start_cron = "55 23 * * *"`, and
+`schedule_stop_cron = "5 18 * * *"` (UTC). The five-minute lead and drain
+windows let the instance become ready and existing requests finish after the
+edge closes. The scheduled group uses the desired-capacity metric so planned
+zero capacity does not trigger its instance and readiness alarms. Apply
+configuration changes during the opening window to avoid a capacity-one
+Terraform apply starting the closed group early. The shared function serves
+the opening-hours page directly from CloudFront. An existing manually hosted
+course requires a stable Elastic IP and its own scoped EC2 start/stop schedules.
+At 31 days, both schedules use about 1,126 hours; the 750-hour shared promotion
+leaves about 376 paid compute hours. Elastic IP and storage charges continue.
+
 This layout retains two small app tiers because each runs its own identity,
 retrieval and database configuration. A future shared compute tier could host
 two isolated app deployments on one larger instance, but would require

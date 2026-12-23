@@ -67,6 +67,12 @@ variable "metric_namespace" {
   default     = "CoDesign"
 }
 
+variable "availability_function_arn" {
+  description = "Optional shared viewer-request opening-hours function."
+  type        = string
+  default     = ""
+}
+
 variable "price_class" {
   description = "CloudFront price class."
   type        = string
@@ -242,6 +248,14 @@ resource "aws_cloudfront_distribution" "this" {
     cache_policy_id            = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # Managed-CachingDisabled
     origin_request_policy_id   = "216adef6-5c7f-47e4-b989-5492eafa07d3" # Managed-AllViewer
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+    dynamic "function_association" {
+      for_each = var.availability_function_arn == "" ? [] : [var.availability_function_arn]
+      content {
+        event_type   = "viewer-request"
+        function_arn = function_association.value
+      }
+    }
   }
 
   ordered_cache_behavior {

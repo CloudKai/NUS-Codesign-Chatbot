@@ -178,6 +178,46 @@ failures (a mock Deep Review deadline and sandbox-denied local socket bind);
 both passed when rerun independently with local socket access. No live model
 requests were authorized during these checks.
 
+The CDE5311 app tier now runs release `38da927`, built from the committed Git
+archive and published to shared ECR. The two-instance mock rehearsal passed
+with each module's own title and isolated notebook access. The real Terraform
+plan changed only its launch template and Auto Scaling group, and the public
+health check returned 200 with the CDE5311 HTML title and course-label metadata.
+The CDE2300 public title still reads CDE2300. The refreshed image scan reported
+two critical, five high and six medium findings. The shared AgentCore runtime
+remains at v39; a course-aware runtime package passed offline ARM64 checks and
+is ready for the coordinated runtime release. No paid model calls were made.
+
+### Daily course opening hours (2026-12-23 SGT)
+
+Both live courses now have scheduled access from 08:00 to 02:00 Singapore
+time, including a 07:55 startup and 02:05 shutdown buffer. CDE5311 uses
+Terraform Auto Scaling scheduled actions; CDE2300 has two enabled EventBridge
+Scheduler actions scoped to its existing EC2 instance. CDE2300 received a
+stable Elastic IP and its CloudFront origin was updated successfully. Both
+distributions use the shared published opening-hours function. CDE5311's
+readiness and instance alarms account for desired capacity, and its
+concurrent-workflow limit was set to 20. At 31 days the combined schedule
+uses about 1,126 compute hours, of which roughly 376 exceed the shared
+750-hour T4g promotion (about US$6.32 in compute before credits).
+
+The edge-function opening/closing boundary tests, five offline Terraform
+plans, Deep Review and student restart tests, and 23 Conversation tests
+passed. Both public apps returned HTTP 200 after the schedule/edge changes.
+The first overnight scheduled stop and start have not yet occurred. The
+existing application retains unsent drafts and request receipts in tab
+storage and persists accepted work/review jobs in the database.
+
+CDE2300 was granted IAM pull access to the shared ECR repository. Its image
+upgrade failed first because the host lacked the AWS CLI and then because
+the SSM document worker timed out during an SDK-based deployment attempt.
+A subsequent read-only SSM check verified that its prior `61a9f2b` image
+was still healthy. Continue the shared image upgrade by diagnosing that
+worker failure with the existing rollback image retained. CDE5311 has the
+module-aware image and bounded process-local concurrency. The account-wide
+generation allowance and a shared multi-host throttle still need an approved
+AI budget and durable admission implementation. No paid models were called.
+
 ### Terraform module stacks (2026-12-11 SGT)
 
 The [Terraform runbook](../infra/terraform/README.md) and
