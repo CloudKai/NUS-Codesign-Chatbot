@@ -1,4 +1,7 @@
 /** Welcome-back home: where the student left off, in one click. Read-only; no model calls. */
+import { Home2300, relativeTime } from './Home2300';
+export { relativeTime } from './Home2300';
+import { courseCodeFromDocument } from './branding';
 import { useEffect, useMemo, useState } from 'react';
 import type { ChatSummary, Notebook, Project } from './api';
 import { readProject, readArtifacts } from './api/client';
@@ -13,18 +16,6 @@ const STAGE_NAMES = ['Problem identification', 'Concept generation', 'Design spe
 function greeting(now: Date) {
   const hour = now.getHours();
   return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-}
-
-const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]];
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-
-/** "2 days ago" style label; empty when the time is unknown. */
-export function relativeTime(iso: string | undefined, now = Date.now()) {
-  const time = Date.parse(iso ?? '');
-  if (!Number.isFinite(time)) return '';
-  const seconds = Math.round((time - now) / 1000);
-  for (const [unit, size] of units) if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
-  return 'just now';
 }
 
 /** Increment and return the new visit count for this owner, persisted in localStorage. */
@@ -42,10 +33,11 @@ function recordNoticeVisit(owner: string): number {
 }
 
 export function HomeView({ owner, name, entries, summaries, locked, openChat, startChat,
-  openArtifact }: {
+  openArtifact, onProjectAction }: {
   owner: string; name: string; entries: Notebook[]; summaries: Record<string, ChatSummary>; locked: boolean;
-  openChat: (id: string) => void; startChat: (intent: 'project' | 'improve' | 'lecture') => void;
+  openChat: (id: string, messageId?: string) => void; startChat: (intent: 'project' | 'improve' | 'lecture') => void;
   expired?: () => void;
+  onProjectAction?: (id: string, action: 'feedback' | 'decision' | 'tool', stageId: string) => void;
   openArtifact?: (folderId: string, artifactId: string) => void;
 }) {
   // Chats without a saved preview are empty or untitled drafts, so they are not worth resuming from Home.
@@ -58,7 +50,7 @@ export function HomeView({ owner, name, entries, summaries, locked, openChat, st
   const [project, setProject] = useState<Project | null>(null);
   async function loadProject(id: string, signal: AbortSignal) {
     const value = await readProject(id, signal);
-    if (value.owner_id === owner && value.thread_id === id) setProject(value);
+    if (!signal.aborted && value.owner_id === owner && value.thread_id === id) setProject(value);
   }
   useEffect(() => {
     setProject(null);
@@ -78,15 +70,20 @@ export function HomeView({ owner, name, entries, summaries, locked, openChat, st
     ? (latest.kind === 'notebook' ? latest.id : latest.parent_notebook_id ?? undefined)
     : undefined;
   const [artifacts, setArtifacts] = useState<{ id: string; title: string; updated_at: string }[] | null>(null);
+  const [artifactScope, setArtifactScope] = useState('');
   useEffect(() => {
     setArtifacts(null);
     if (!projectNotebookId) return;
     const request = new AbortController();
     readArtifacts(projectNotebookId, request.signal)
-      .then(list => setArtifacts(list.artifacts.slice(0, 2)))
+      .then(list => {
+        if (request.signal.aborted || list.owner_id !== owner || list.thread_id !== projectNotebookId) return;
+        setArtifactScope(`${owner}:${projectNotebookId}`);
+        setArtifacts(list.artifacts.slice(0, 2));
+      })
       .catch(() => { /* The card still shows the chat and progress without saved work. */ });
     return () => request.abort();
-  }, [projectNotebookId]);
+  }, [projectNotebookId, owner]);
   const stageFeedback = (project?.review?.improvements ?? [])
     .find(item => item.stage_id === project?.current_stage)?.items.slice(0, 2) ?? [];
   // The most recent confirmed-milestone recap, persisted at confirmation time.
@@ -95,7 +92,11 @@ export function HomeView({ owner, name, entries, summaries, locked, openChat, st
     .sort((a, b) => (a.confirmed_at < b.confirmed_at ? 1 : -1))[0] ?? null;
   // The student's own latest saved contribution, so Home shows the companion remembers their work.
   const lastShared = (() => {
-    if (!project) return '';
+    if (!project || project.owner_id !== owner || project.thread_id !== latest?.id) return '';
+    if (courseCodeFromDocument() === 'CDE2300') {
+      const text = stage?.student_work.at(-1)?.text.trim() || recap?.relevant_work[0]?.preview.trim() || '';
+      return text.length > 160 ? `${text.slice(0, 157).trimEnd()}…` : text;
+    }
     const ordered = [...project.stages].sort((a, b) => Number(b.id === project.current_stage) - Number(a.id === project.current_stage));
     const text = ordered.map(item => item.student_work[item.student_work.length - 1]?.text).find(Boolean)?.trim() ?? '';
     return text.length > 160 ? `${text.slice(0, 157).trimEnd()}…` : text;
@@ -106,6 +107,13 @@ export function HomeView({ owner, name, entries, summaries, locked, openChat, st
   // Uses localStorage so the count persists across sessions (not just the current tab).
   const [visitCount] = useState(() => recordNoticeVisit(owner));
   const showFullNotice = visitCount <= 3;
+
+  if (courseCodeFromDocument() === 'CDE2300') return <Home2300
+    name={name} greeting={when} showFullNotice={showFullNotice} chats={chats}
+    summaries={summaries} project={project?.owner_id === owner && project.thread_id === latest?.id ? project : null}
+    locked={locked} openChat={openChat} startChat={startChat} onProjectAction={onProjectAction}
+    lastShared={lastShared} folderName={latest ? folder(latest) : undefined}
+    artifacts={artifactScope === `${owner}:${projectNotebookId}` ? artifacts : null} notebookId={projectNotebookId} openArtifact={openArtifact}/>;
 
   // The not-graded notice is a pane-level reassurance, not part of the reading
   // column: it sits at the top-right of Home, above the greeting.

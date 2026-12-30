@@ -2,9 +2,9 @@
 
 /** Everything the composer area knows about the current turn, project and viewport. */
 export interface ComposerPromptInput {
-  /** Design coaching owns every prompt; the other two modes are chat-only. */
+  /** Design coaching owns every prompt; Lecture help is chat-only. */
   projectMode: boolean;
-  /** An untouched chat, where only the HMW check belongs above the composer. */
+  /** An untouched chat; CDE2300 may show a stage starter before the first message. */
   empty: boolean;
   /** A turn is queuing, streaming, being checked or moving. */
   busy: boolean;
@@ -20,6 +20,8 @@ export interface ComposerPromptInput {
   checkIn: boolean;
   /** Stage starters are enabled for this view. */
   starters: boolean;
+  /** CDE2300 introduces the stage format before the first message. */
+  allowEmptyStarters?: boolean;
   /** The saved project cannot be read right now. */
   uncertain: boolean;
   /** Review covers the chat as a drawer or full-screen view. */
@@ -50,6 +52,6 @@ export function composerPrompt(input: ComposerPromptInput): ComposerPromptKind {
   if (input.evaluateHmw) return 'hmw';
   if (input.checkIn && !input.empty && !input.uncertain && !input.reviewOverlay
     && !input.enteredStageWithoutWork) return 'check-in';
-  if (input.starters && !input.empty) return 'starters';
+  if (input.starters && (!input.empty || input.allowEmptyStarters)) return 'starters';
   return 'none';
 }

@@ -9,7 +9,7 @@ no model is called, so the map stays available offline and explainable.
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable
+from typing import Any
 
 #: One headline per card, short enough to read in a narrow stage column.
 MAX_TITLE = 60

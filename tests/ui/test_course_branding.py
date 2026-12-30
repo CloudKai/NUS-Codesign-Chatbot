@@ -7,7 +7,6 @@ wherever it is interpolated into Streamlit markup. Mock only.
 
 from __future__ import annotations
 
-from html import escape
 
 import pytest
 from streamlit.testing.v1 import AppTest

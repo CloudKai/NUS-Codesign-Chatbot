@@ -1,3 +1,4 @@
+@import "./cde2300-fieldbook.css";
 @font-face { font-family: Inter; src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face {
   font-family: "IBM Plex Sans";
@@ -1527,3 +1528,46 @@ img.ProseMirror-separator {
   .milestone > .icon-button, .check-in .icon-button { min-width: 44px; min-height: 44px; }
   .composer-note, .turn-status, .stage-block h4, .work-group h4, .work-group h4 small { font-size: 12px; }
 }
+
+/* One stage cue above the composer, with extra tools wrapping on demand. */
+.stage-suggestion { display: block; min-width: 0; }
+.stage-suggestion > .supporting { margin: 0 0 2px; font-size: 13px; overflow-wrap: anywhere; }
+.stage-suggestion-actions, .stage-suggestion-tools { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.stage-suggestion-tools[hidden] { display: none; }
+.stage-suggestion button { min-height: 44px; max-width: 100%; padding: 5px 12px; border-radius: 20px; font-size: 13px; white-space: normal; }
+.stage-suggestion .stage-tools-toggle { border-color: transparent; background: transparent; color: var(--muted); }
+.stage-suggestion-tools { padding-top: 4px; }
+
+/* Override the phone chip rail for the CDE2300 HMW action as well as its cue. */
+.hmw-evaluation.stage-suggestion .stage-chips { flex-wrap: wrap; overflow: visible; padding: 0; }
+.hmw-evaluation.stage-suggestion .stage-chips button { flex: 0 1 auto; white-space: normal; }
+
+/* CDE2300 keeps all six ratings above independently browsable stage feedback. */
+.cde2300-skills .skill-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.cde2300-skills .skill-row { padding: 8px 0; border-top: 1px solid var(--line); }
+.cde2300-skills .skill-row:first-child { border-top: 0; }
+.cde2300-skills .skill-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
+.cde2300-skills .skill-value { color: var(--secondary); font-size: 13px; font-variant-numeric: tabular-nums; white-space: normal; }
+.cde2300-skills .skill-level { color: var(--accent); font-weight: 600; }
+.cde2300-skills .skill-pips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-top: 5px; }
+.cde2300-skills .skill-pips span { height: 4px; border-radius: 4px; background: var(--line); }
+.cde2300-skills .skill-pips span[data-on] { background: var(--accent); }
+.cde2300-skills .skill-note { margin: 5px 0 0; color: var(--secondary); font-size: 13px; line-height: 1.4; }
+.cde2300-skills .skill-row[data-unassessed] strong, .cde2300-skills .skill-row[data-unassessed] .skill-note { color: var(--secondary); }
+.cde2300-stage-feedback .stage-feedback h4, .cde2300-stage-feedback .stage-feedback h5 { margin: 0; }
+.cde2300-stage-feedback .feedback-toggle { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; background: transparent; text-align: left; font: inherit; }
+.cde2300-stage-feedback .feedback-toggle span { min-width: 0; }
+.cde2300-stage-feedback .feedback-toggle svg { flex-shrink: 0; }
+.cde2300-stage-feedback .feedback-group-bordered { margin-top: 10px; padding: 4px 12px 8px; border: 1px solid color-mix(in srgb, var(--tone) 48%, var(--line)); border-radius: 10px; min-width: 0; }
+.cde2300-stage-feedback .feedback-group-bordered:has(> h5 > button[aria-expanded="false"]) { padding-bottom: 4px; }
+.cde2300-stage-feedback .feedback-group-bordered .journey-points { margin-bottom: 4px; }
+.cde2300-stage-feedback .feedback-toggle.journey-label { margin: 0 0 6px; }
+.review-summary .summary-feedback-list > h3 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+.review-summary .summary-feedback-list .stage-feedback { border-top: 1px solid var(--line); }
+.review-summary .stage-feedback > h4 .feedback-toggle { padding-block: 12px; }
+.review-summary .feedback-stage-label { display: grid; gap: 3px; font-size: 14px; font-weight: 600; }
+.review-summary .feedback-stage-label small { color: var(--secondary); font-size: 12px; font-weight: 400; }
+.review-summary .feedback-stage-label .feedback-count { color: var(--tone); font-weight: 500; }
+.review-summary .stage-feedback > div:not([hidden]) { padding-bottom: 14px; }
+.cde2300-skills button, .cde2300-skills summary { min-height: 44px; }
+.cde2300-skills, .cde2300-stage-feedback { min-width: 0; overflow-wrap: anywhere; }

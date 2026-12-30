@@ -12,7 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { startStack, tempWorkspace, type Stack } from './stack';
 
-const SHOTS = '/private/tmp/codesign-loading/mobile-fixes';
+const SHOTS = 'output/playwright/loading/mobile-fixes';
 const WORKSPACE = tempWorkspace('codesign-pw-mobilefix-');
 const PORT = 8149;
 const PLAIN = 'Older residents near the market cannot finish crossing before the light changes.';
@@ -119,10 +119,10 @@ async function measure(page: Page): Promise<{
     const dock = document.querySelector('.composer-dock');
     const transcript = document.querySelector('.transcript');
     const note = document.querySelector('.composer-note');
-    // The HMW evaluation chip is the pending decision's own action and may stay;
-    // the competing prompts are the stage starters strip and the check-in card.
+    // The stage suggestion and its optional tools share one slot above the composer.
     const prompts = [
-      dock?.querySelector('.stage-starters:not(.hmw-evaluation)') ? 'starters' : null,
+      dock?.querySelector('.chat-column > .stage-starters:not(.hmw-evaluation)') ? 'starters' : null,
+      dock?.querySelector('[aria-label="Explore your fieldwork"]') ? 'fieldwork' : null,
       dock?.querySelector('.check-in') ? 'check-in' : null,
       dock?.querySelector('.stage-starters.hmw-evaluation') ? 'hmw-chip' : null,
     ].filter(Boolean) as string[];
@@ -361,15 +361,17 @@ for (const combo of COMBOS) {
       expect(afterDismiss.overflow).toBe(false);
       await page.screenshot({ path: `${SHOTS}/${prefix}-07-after-move.png` });
 
-      // Confirmed decisions are available without filling the initial Summary.
+      // Even after a confirmed move, Summary ends with the stage feedback.
       await page.locator('.path-toggle').click();
       const dialog = page.getByRole('dialog', { name: 'Review' });
       await expect(dialog).toBeVisible();
       await dialog.getByRole('tab', { name: 'Summary' }).click();
-      const recaps = dialog.getByRole('list', { name: 'Confirmed stage decisions' });
-      await expect(recaps).toBeHidden();
-      await dialog.locator('summary').filter({ hasText: /^Confirmed decisions$/ }).click();
-      await expect(recaps.locator('.recap-entry')).toHaveCount(1);
+      const summary = dialog.getByRole('tabpanel', { name: 'Summary' });
+      await expect(summary.locator('.skill-row:visible')).toHaveCount(6);
+      await expect(summary.getByText(/Your next step|Field notes|Confirmed decisions|Preview practice/)).toHaveCount(0);
+      const feedback = summary.getByRole('region', { name: 'Stage feedback' });
+      await feedback.getByRole('button', { name: 'Problem identification' }).click();
+      await expect(feedback.getByRole('button', { name: 'Going well', exact: true })).toBeVisible();
       const summaryOverflow = await dialog.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
       expect(summaryOverflow, 'the Review dialog does not scroll sideways').toBe(false);
       await page.screenshot({ path: `${SHOTS}/${prefix}-08-summary.png` });

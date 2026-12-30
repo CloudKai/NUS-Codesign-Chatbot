@@ -9,7 +9,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { startStack, tempWorkspace, type Stack } from './stack';
 
-const SHOTS = '/private/tmp/codesign-loading/review';
+const SHOTS = 'output/playwright/loading/review';
 const WORKSPACE = tempWorkspace('codesign-pw-review-');
 const PORT = 8147;
 const FIRST = 'Older residents near the market cannot finish crossing before the light changes.';
@@ -92,20 +92,24 @@ interface ContrastStyle { color: string; opacity: number; background: string; fo
 
 async function readStyle(locator: Locator): Promise<ContrastStyle> {
   return locator.evaluate((element) => {
-    const background = (node: Element | null): string => {
-      let current: Element | null = node;
-      while (current) {
-        const value = getComputedStyle(current).backgroundColor;
-        if (value && value !== 'rgba(0, 0, 0, 0)' && value !== 'transparent') return value;
-        current = current.parentElement;
-      }
-      return getComputedStyle(document.body).backgroundColor;
-    };
+    // Composite any translucent backgrounds before measuring contrast.
+    const layers: string[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      layers.push(getComputedStyle(node).backgroundColor);
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext('2d')!;
+    for (const layer of layers.reverse()) {
+      context.fillStyle = layer;
+      context.fillRect(0, 0, 1, 1);
+    }
+    const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
     const style = getComputedStyle(element);
     return {
       color: style.color,
       opacity: Number(style.opacity),
-      background: background(element.parentElement ?? element),
+      background: `rgb(${red}, ${green}, ${blue})`,
       fontSize: style.fontSize,
     };
   });
@@ -151,7 +155,55 @@ async function focused(page: Page): Promise<string> {
   });
 }
 
-test('project brief opens without a write and preserves explicit retry', async ({ page }) => {
+test('all six skills can be explored before assessment without requesting a review', async ({ page }) => {
+  await page.route('**/api/v1/reader/threads/*/workspace', async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.project.review.project_brief = { status: 'missing', version: 'v1', brief: null };
+    await route.fulfill({ response, json: body });
+  });
+  await openChat(page, 320, 740);
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'POST') writes.push(new URL(request.url()).pathname);
+  });
+  await page.locator('.path-toggle').click();
+  const panel = page.getByRole('tabpanel', { name: 'Summary' });
+  await expect(panel.getByRole('heading').first()).toHaveText(/Facione/);
+  await expect(panel.getByRole('heading', { name: /Project details|Explore your project/ })).toHaveCount(0);
+  await expect(panel.locator('[data-detail="project-brief"], .project-brief-card')).toHaveCount(0);
+  await expect(panel.getByText(/Summarise chat|Your project so far|Project brief/)).toHaveCount(0);
+  const names = panel.locator('.skill-head strong');
+  await expect(names).toHaveText(['Analysis', 'Interpretation', 'Inference', 'Evaluation', 'Explanation', 'Self-Regulation']);
+  await expect(panel.locator('.skill-value:visible').filter({ hasText: 'Not yet assessed' })).toHaveCount(6);
+  await expect(panel.locator('.skill-pips [data-on]')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Show tips' }).click();
+  await expect(panel.locator('.skill-note:visible')).toHaveCount(6);
+  await panel.getByRole('button', { name: 'Hide tips' }).click();
+  await expect(panel.getByText(/0\/4/)).toHaveCount(0);
+  const stages = panel.locator('.summary-feedback-list .stage-feedback h4 button');
+  await expect(stages).toHaveCount(5);
+  for (const stage of await stages.all()) {
+    await expect(stage).toContainText('No saved feedback yet');
+    expect((await stage.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await stage.click();
+    await expect(stage).toHaveAttribute('aria-expanded', 'true');
+    expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
+  await expect(panel.getByRole('button', { name: 'Going well', exact: true })).toHaveCount(5);
+  await expect(panel.getByRole('button', { name: 'To work on', exact: true })).toHaveCount(5);
+  await page.getByRole('button', { name: 'Close Review' }).click();
+  await expect(page.locator('.composer textarea')).toHaveValue('');
+  expect(writes).toEqual([]);
+});
+
+test('other courses retain project brief generation and explicit retry', async ({ page }) => {
+  // Serve a generic course shell for the same disposable backend.
+  await page.route('**/chats/*', async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    await route.fulfill({ response, body: html.replaceAll('CDE2300', 'CDE9999') });
+  });
   const errors = watchErrors(page);
   const version = 'summary-browser-fixture';
   await page.route('**/api/v1/reader/threads/*/workspace', async route => {
@@ -184,7 +236,9 @@ test('project brief opens without a write and preserves explicit retry', async (
   const summarise = summary.getByRole('button', { name: 'Summarise chat' });
   await expect(summary.locator('blockquote')).toHaveCount(0);
   await expect(summary.getByRole('button', { name: 'Practice this' })).toHaveCount(0);
-  await expect(summary.locator('summary')).toHaveCount(1);
+  await expect(page.locator('meta[name="course-code"]')).toHaveAttribute('content', 'CDE9999');
+  await expect(summary.getByText(/\b0\/4\b/)).toHaveCount(0);
+  await expect(disclosure).toHaveCount(1);
   await expect(summarise).toBeHidden();
   await disclosure.click();
   await expect(summarise).toBeVisible();
@@ -349,28 +403,33 @@ for (const combo of COMBOS) {
 
     });
 
-    test('Summary shows confirmed decisions and usable practice linked to saved work', async ({ page }) => {
+    test('Summary contains only Facione ratings and stage feedback before and after a move', async ({ page }) => {
       const errors = watchErrors(page);
       const report: Record<string, unknown> = { appearance, width, docked };
       await openChat(page, width, height);
+      const named = width === 1440;
+      if (named) {
+        await page.getByRole('button', { name: 'Settings', exact: true }).click();
+        await page.getByLabel('Display name', { exact: true }).fill('Kai');
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(page.locator('.settings-status')).toHaveText('Changes saved.');
+        await page.getByRole('button', { name: 'Back to chat' }).click();
+      }
       await reachPending(page);
 
       const dialog = page.getByRole('dialog', { name: 'Review' });
       await page.locator('.path-toggle').click();
       await expect(dialog).toBeVisible();
-      if (!docked) {
-        // Phone layout: the modal covers the chat, so close it again for the jump checks.
-        await expect(dialog.getByRole('tab', { name: 'Summary' })).toBeVisible();
-      }
       await dialog.getByRole('tab', { name: 'Summary' }).click();
 
       const summary = dialog.getByRole('tabpanel', { name: 'Summary' });
-      const nextStep = summary.getByRole('region', { name: 'Your next step' });
-      const confirmed = summary.locator('summary').filter({ hasText: /^Confirmed decisions$/ });
-      await expect(nextStep.getByRole('heading', { name: 'Your next step' })).toBeVisible();
-      await expect(summary.getByRole('button', { name: 'Continue in chat' })).toHaveCount(0);
-      await expect(confirmed).toHaveCount(0);
-      await expect(summary.getByText('No saved feedback yet')).toHaveCount(0);
+      const expectAssessmentOnly = async () => {
+        await expect(summary.getByRole('heading', { level: 3 })).toHaveText(['Facione critical-thinking skills', 'Stage feedback']);
+        await expect(summary.getByText(/Your next step|Field notes|Confirmed decisions|Preview practice|Practice this|Project brief/)).toHaveCount(0);
+        await expect(summary.locator('.summary-feedback-list:last-child')).toBeVisible();
+      };
+      await expectAssessmentOnly();
+      await expect(summary.getByText('No saved feedback yet')).toHaveCount(5);
       await page.screenshot({ path: `${SHOTS}/${prefix}-summary-before-decision.png` });
 
       // Confirm the move from Progression.
@@ -380,28 +439,17 @@ for (const combo of COMBOS) {
       await expect(page.locator('.path-toggle')).toContainText('2/5', { timeout: 30_000 });
 
       await dialog.getByRole('tab', { name: 'Summary' }).click();
-      await expect(confirmed).toBeVisible();
-      await expect(summary.locator('details[open]')).toHaveCount(0);
-      await expect(summary.getByText(/\b[1-4]\/4\b/).first()).not.toBeVisible();
-      await expect(nextStep.locator('blockquote')).toHaveCount(1);
-      await expect(nextStep.locator('blockquote')).toContainText(HMW);
-      const excerptLink = nextStep.getByRole('button', { name: 'Find this message' });
-      const practiceButton = summary.getByRole('button', { name: 'Practice this' });
-      await expect(excerptLink).toBeVisible();
-      await expect(practiceButton).toBeVisible();
-      const layout = await summary.evaluate(panel => ({
-        horizontalOverflow: panel.scrollWidth > panel.clientWidth,
-        quoteCount: [...panel.querySelectorAll('blockquote')].filter(quote => quote.getClientRects().length).length,
-      }));
-      expect(layout.horizontalOverflow).toBe(false);
-      expect(layout.quoteCount).toBe(1);
-      for (const control of [excerptLink, practiceButton, confirmed]) {
-        if (!docked) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      }
-      const quoteContrast = contrastRatio(await readStyle(nextStep.locator('blockquote')));
-      expect(quoteContrast).toBeGreaterThanOrEqual(4.5);
-      report.summaryLayout = layout;
-      report.summaryQuoteContrast = quoteContrast;
+      await expectAssessmentOnly();
+      const skillsPanel = summary.getByRole('region', { name: /Facione/ });
+      await expect(skillsPanel.locator('.skill-row:visible')).toHaveCount(6);
+      await expect(skillsPanel.locator('.skill-row').nth(0)).toContainText(/Analysis.*2\/4/);
+      await expect(skillsPanel.locator('.skill-row').nth(1)).toContainText(/Interpretation.*1\/4/);
+      await expect(skillsPanel.locator('.skill-highlights, .skill-detail-disclosure')).toHaveCount(0);
+      await expect(summary.locator('.cde2300-skills + .summary-feedback-list')).toBeVisible();
+      expect(await summary.evaluate(panel => panel.scrollWidth > panel.clientWidth)).toBe(false);
+      const scoreContrast = contrastRatio(await readStyle(skillsPanel.locator('.skill-value').first()));
+      expect(scoreContrast).toBeGreaterThanOrEqual(4.5);
+      report.scoreContrast = scoreContrast;
       await page.screenshot({ path: `${SHOTS}/${prefix}-summary-redesign.png` });
       if (appearance === 'dark' && docked) {
         const resize = page.getByRole('separator', { name: 'Resize Review panel' });
@@ -411,60 +459,60 @@ for (const combo of COMBOS) {
         expect(await dialog.evaluate(panel => panel.scrollWidth > panel.clientWidth)).toBe(false);
         await page.screenshot({ path: `${SHOTS}/${prefix}-summary-320-dock.png` });
       }
-      await excerptLink.click();
-      await expect(dialog).toHaveCount(0);
-      await expect(page.locator('.message.student:focus')).toContainText(HMW);
-      await page.locator('.path-toggle').click();
-      await dialog.getByRole('tab', { name: 'Summary' }).click();
-      const skills = summary.locator('summary').filter({ hasText: /^Critical-thinking skills$/ });
-      await skills.focus();
-      await page.keyboard.press('Enter');
-      await expect(summary.getByText(/\b[1-4]\/4\b/).first()).toBeVisible();
-      await expect(summary.locator('.review-skill-tip + .review-skill-score').first()).toBeVisible();
-      await summary.locator('.review-skill-score').first().scrollIntoViewIfNeeded();
+      const skillRows = skillsPanel.locator('.skill-row');
+      await expect(skillRows).toHaveCount(6);
+      await expect(skillRows.first()).toBeVisible();
+      await expect(skillRows.locator('.skill-head strong')).toHaveText([
+        'Analysis', 'Interpretation', 'Inference', 'Evaluation', 'Explanation', 'Self-Regulation',
+      ]);
+      await expect(skillRows.locator('.skill-pips span')).toHaveCount(24);
+      await expect(skillRows.nth(0).locator('.skill-pips [data-on]')).toHaveCount(2);
+      await expect(skillRows.nth(1).locator('.skill-pips [data-on]')).toHaveCount(1);
+      await expect(skillRows.locator('.skill-value').filter({ hasText: 'Not yet assessed' })).toHaveCount(4);
+      await skillsPanel.getByRole('button', { name: 'Show tips' }).press('Space');
+      await expect(skillRows.locator('.skill-note')).toHaveCount(6);
+      await expect(skillRows.first().locator('.skill-note')).toBeVisible();
+      expect(await dialog.evaluate(panel => panel.scrollWidth > panel.clientWidth)).toBe(false);
       await page.screenshot({ path: `${SHOTS}/${prefix}-summary-skills.png`, animations: 'disabled' });
-      const analysis = summary.getByRole('radio', { name: 'Analysis', exact: true });
-      await analysis.focus();
-      await analysis.press('Space');
-      await expect(analysis).toBeChecked();
-      await expect(summary.locator('.review-skill-card dt')).toHaveText('Analysis');
+      await skillsPanel.getByRole('button', { name: 'Hide tips' }).click();
+      await expect(skillRows.locator('.skill-note')).toHaveCount(0);
 
-      const feedback = summary.locator('[data-detail="stage-feedback"]');
-      await feedback.locator('summary').click();
-      await expect(summary.locator('[data-detail="skills"]')).not.toHaveAttribute('open');
-      await expect(summary.locator('details[open]')).toHaveCount(1);
-      const feedbackStage = feedback.getByRole('region', { name: 'Problem identification' });
-      await expect(feedbackStage.getByRole('heading', { name: 'Problem identification' })).toHaveCSS('font-weight', '700');
-      for (const label of await feedbackStage.getByRole('heading', { level: 5 }).all()) {
+      const feedback = summary.getByRole('region', { name: 'Stage feedback' });
+      const feedbackStage = feedback.getByRole('region', { name: 'Problem identification', exact: true });
+      const problem = feedbackStage.getByRole('button', { name: 'Problem identification' });
+      await expect(problem).toContainText(/2 going well.*1 to work on/);
+      await problem.click();
+      await expect(problem).toHaveAttribute('aria-expanded', 'true');
+      const strengths = feedbackStage.getByRole('region', { name: 'Going well in Problem identification' });
+      const gaps = feedbackStage.getByRole('region', { name: 'To work on in Problem identification' });
+      await expect(strengths.getByRole('listitem')).toHaveCount(2);
+      await expect(gaps.getByRole('listitem')).toHaveCount(1);
+      await expect(feedbackStage).not.toContainText(/Produced a usable|earlier Thinking Path context|later revisit|Guest workspace/);
+      await expect(strengths).toContainText(/How might we|HMW/i);
+      expect((await feedbackStage.innerText()).match(/\bKai\b/g) ?? []).toHaveLength(named ? 1 : 0);
+      const groups = feedbackStage.locator('.feedback-group');
+      await expect(groups).toHaveCount(2);
+      for (const group of await groups.all()) {
+        await expect(group).toHaveCSS('border-top-style', 'solid');
+        expect(await group.evaluate(node => {
+          const style = getComputedStyle(node);
+          return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]
+            .every(width => parseFloat(width) >= 1) && node.scrollWidth <= node.clientWidth;
+        })).toBe(true);
+      }
+      await feedbackStage.getByRole('button', { name: 'Going well', exact: true }).click();
+      await expect(strengths).toBeHidden();
+      await expect(gaps).toBeVisible();
+      await feedbackStage.getByRole('button', { name: 'Going well', exact: true }).click();
+      await expect(strengths).toBeVisible();
+      for (const label of await feedbackStage.locator('h5 button').all()) {
         expect(contrastRatio(await readStyle(label))).toBeGreaterThanOrEqual(4.5);
       }
       await feedbackStage.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${SHOTS}/${prefix}-summary-stage-feedback.png`, animations: 'disabled' });
-      await feedback.locator('summary').click();
+      await problem.click();
 
-      // The confirmed decision is still available with its date and a working link.
-      await confirmed.click();
-      const recaps = dialog.getByRole('list', { name: 'Confirmed stage decisions' });
-      await expect(recaps).toBeVisible();
-      const entries = recaps.locator('.recap-entry');
-      await expect(entries).toHaveCount(1);
-      await expect(entries.first()).toContainText('Problem identification');
-      await expect(entries.first().locator('time')).toHaveCount(1);
-      await expect(entries.first().locator('.recap-next')).not.toHaveText('');
-
-      await entries.first().getByRole('button', { name: 'Find this message' }).click();
-      await expect(dialog).toHaveCount(0, { timeout: 15_000 });
-      await expect.poll(async () => page.evaluate(() => {
-        const active = document.activeElement;
-        return Boolean(active && active.classList.contains('message') && active.classList.contains('student')
-          && (active.textContent ?? '').includes('How might we give older residents'));
-      }), { timeout: 15_000 }).toBe(true);
-      report.recapJumpFocus = await focused(page);
-      await page.screenshot({ path: `${SHOTS}/${prefix}-6-recap-jump.png` });
-
-      // Requirement 5: the stage detail quotes the latest work and jumps to it.
-      await page.locator('.path-toggle').click();
-      await expect(dialog).toBeVisible();
+      // Progression still links directly to the latest saved work.
       await dialog.getByRole('tab', { name: 'Progression' }).click();
       await dialog.getByRole('button', { name: /Problem identification/ }).click();
       const latest = dialog.locator('.stage-latest-work');
@@ -503,14 +551,11 @@ for (const combo of COMBOS) {
       const savedCount = await studentMessages.count();
       await page.locator('.path-toggle').click();
       await dialog.getByRole('tab', { name: 'Summary' }).click();
-      const practiceQuote = await nextStep.locator('blockquote').innerText();
-      const practiceQuestion = await nextStep.locator('.review-practice-question').innerText();
-      await practiceButton.click();
+      await problem.click();
+      await expect(gaps).toBeVisible();
       await dialog.getByRole('button', { name: 'Close Review' }).click();
-      await expect(draft).toHaveValue(/^I still need to measure the crossing time\.[\s\S]*Practise .+[\s\S]*My response:/);
+      await expect(draft).toHaveValue('I still need to measure the crossing time.');
       await expect(page.locator('.path-toggle')).toBeFocused();
-      expect(await draft.inputValue()).toContain(practiceQuote);
-      expect(await draft.inputValue()).toContain(practiceQuestion);
       await expect(studentMessages).toHaveCount(savedCount);
 
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

@@ -38,16 +38,23 @@ const project: Project = {
   },
 };
 
-function renderReview() {
+function renderReview(insertScaffold = vi.fn()) {
   return render(<ThinkingPath project={project} title="Crossing" disabled={false}
     act={async () => {}} onClose={() => {}} status=""
-    insertScaffold={() => {}} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
+    insertScaffold={insertScaffold} onTabChange={() => {}} bookmarks={[]} bookmarkError="" bookmarksReady
     refreshBookmarks={() => {}} removeStar={() => {}} jumpToMessage={() => {}}>
     {null}
   </ThinkingPath>);
 }
 
+/** Preserve generic-layout coverage independently of the runtime CDE2300 fallback. */
+function useGenericCourse() {
+  const meta = document.createElement('meta');
+  meta.name = 'course-code'; meta.content = 'CDE5311'; document.head.append(meta);
+}
+
 it('shows the current stage criteria next to its next action once expanded', () => {
+  useGenericCourse();
   renderReview();
   fireEvent.click(screen.getByRole('button', { name: /Problem identification/ }));
   const detail = screen.getByRole('region', { name: 'Problem identification saved work' });
@@ -127,6 +134,7 @@ it('the Summary tab is open from the first turn with no lock or turn count', () 
 });
 
 it('never presents criteria as completion or unlocks a stage', () => {
+  useGenericCourse();
   renderReview();
   fireEvent.click(screen.getByRole('button', { name: /Concept generation/ }));
   const detail = screen.getByRole('region', { name: 'Concept generation saved work' });
@@ -182,6 +190,7 @@ it('shows only saved work in Lecture help Review and restores the pending decisi
 });
 
 it('keeps one saved excerpt beside the next step and links the practice question to it', () => {
+  useGenericCourse();
   const insertScaffold = vi.fn();
   const jumpToMessage = vi.fn();
   const savedProject: Project = {
@@ -219,6 +228,7 @@ it('keeps one saved excerpt beside the next step and links the practice question
 });
 
 it('shows the saved excerpt and its link even when no skill is assessed', () => {
+  useGenericCourse();
   const jumpToMessage = vi.fn();
   const savedProject: Project = {
     ...project,
@@ -241,6 +251,7 @@ it('shows the saved excerpt and its link even when no skill is assessed', () => 
 });
 
 it('falls back to an attributed earlier excerpt only when an assessed skill can practise on it', () => {
+  useGenericCourse();
   const savedProject: Project = {
     ...project,
     current_stage: 'concept_generation',
@@ -265,6 +276,7 @@ it('falls back to an attributed earlier excerpt only when an assessed skill can 
 });
 
 it('offers a clearly general exercise that never talks about saved work when no excerpt exists', () => {
+  useGenericCourse();
   const insertScaffold = vi.fn();
   const scoredProject: Project = {
     ...project,
@@ -327,6 +339,7 @@ it('omits the Confirmed decisions row until a decision is saved', () => {
 });
 
 it('lists every confirmed decision newest first inside one closed row', () => {
+  useGenericCourse();
   const jumpToMessage = vi.fn();
   const summary = renderSummary({ recaps: [
     recap('r1', 'Problem identification', '2026-01-02T10:00:00Z'),
@@ -353,6 +366,7 @@ it('lists every confirmed decision newest first inside one closed row', () => {
 });
 
 it('orders the plain detail rows and starts them all closed', () => {
+  useGenericCourse();
   const summary = renderSummary({
     recaps: [recap('r1', 'Problem identification', '2026-03-04T10:00:00Z', 'm9')],
     review: { summary: '', strengths: [{ stage_id: 'problem_identification', items: ['Names the affected people.'] }],
@@ -371,6 +385,7 @@ it('orders the plain detail rows and starts them all closed', () => {
 });
 
 it('omits the detail rows that have nothing real to show', () => {
+  useGenericCourse();
   const summary = renderSummary({ review: { summary: '', strengths: [], improvements: [], facione_scores: [
     { dimension: 'Analysis', score: null }], project_brief: { status: 'empty', version: 'v1', brief: null } } });
   expect(detailLabels(summary)).toEqual([]);
@@ -378,6 +393,7 @@ it('omits the detail rows that have nothing real to show', () => {
 });
 
 it('keeps the brief generate action for a missing brief and the cached brief when current', () => {
+  useGenericCourse();
   const missing = renderSummary({ review: { summary: '', strengths: [], improvements: [], facione_scores: [],
     project_brief: { status: 'missing', version: 'v1', brief: null } } });
   const missingRow = detail(missing, 'Project brief')!;
@@ -394,6 +410,7 @@ it('keeps the brief generate action for a missing brief and the cached brief whe
 });
 
 it('shows one selected stage and skill at a time, with tips before scores', () => {
+  useGenericCourse();
   const summary = renderSummary({ stages: [...project.stages, {
     ...project.stages[1], id: 'design_specification', label: 'Design specification',
   }], review: { summary: '', strengths: [
@@ -452,6 +469,7 @@ function renderStageDetail(stage: Project['stages'][number], jumpToMessage = vi.
 }
 
 it('links the latest saved work for a stage under its criteria', () => {
+  useGenericCourse();
   const jumpToMessage = vi.fn();
   const detail = renderStageDetail({ ...project.stages[0], student_work: [
     { message_id: 'm1', text: 'Older people cannot cross before the signal changes.' },
@@ -464,6 +482,7 @@ it('links the latest saved work for a stage under its criteria', () => {
 });
 
 it('hides the latest-work link when the stage has no saved work or only an evaluation request', () => {
+  useGenericCourse();
   const empty = renderStageDetail({ ...project.stages[0] });
   expect(empty.textContent).not.toContain('Your latest work for this stage');
   cleanup();
@@ -484,4 +503,84 @@ it('uses neutral tool attribution outside the legacy module', () => {
   fireEvent.click(screen.getByRole('button', { name: /General design tools/ }));
   expect(screen.getByRole('button', { name: 'Share my idea' })).toBeTruthy();
   expect(screen.queryByText(/Week \d/)).toBeNull();
+});
+
+it('shows only CDE2300 Facione and independent stage feedback with empty saved work', () => {
+  const stages = [...project.stages, ...['concept_selection', 'development', 'evaluation'].map(id => ({ ...project.stages[1], id, label: id }))];
+  const summary = renderSummary({ stages });
+  expect(summary.children).toHaveLength(2);
+  expect(summary.querySelector('.review-next, .field-notes, .review-details, .skill-practice-preview')).toBeNull();
+  expect(summary.textContent).not.toMatch(/Your next step|Field notes|Confirmed decisions|Preview practice/);
+  const skills = within(summary).getByRole('region', { name: 'Facione critical-thinking skills' });
+  expect(summary.firstElementChild).toBe(skills);
+  expect(skills.textContent).toContain('Not yet assessed');
+  expect(skills.textContent).not.toContain('0/4');
+  expect(skills.querySelectorAll('.skill-row')).toHaveLength(6);
+  expect(skills.nextElementSibling?.textContent).toContain('Stage feedback');
+  expect(summary.textContent).not.toContain('Explore your project');
+  expect(summary.textContent).not.toContain('Project details');
+  const feedback = summary.querySelector('.summary-feedback-list') as HTMLElement;
+  const buttons = feedback.querySelectorAll('h4 button');
+  expect(buttons).toHaveLength(5);
+  fireEvent.click(buttons[0]); fireEvent.click(buttons[1]);
+  expect(buttons[0].getAttribute('aria-expanded')).toBe('true');
+  expect(buttons[1].getAttribute('aria-expanded')).toBe('true');
+  expect(feedback.textContent).toContain('No saved feedback yet');
+});
+
+it('preserves exact CDE2300 saved pros and cons in independent groups', () => {
+  const saved = { ...project, review: { summary: '', facione_scores: [],
+    strengths: [{ stage_id: project.stages[0].id, items: ['Names affected people.'] }],
+    improvements: [{ stage_id: project.stages[0].id, items: ['Check the assumption.'] }] } };
+  const summary = renderSummary(saved);
+  const feedback = summary.querySelector('.summary-feedback-list') as HTMLElement;
+  fireEvent.click(within(feedback).getByRole('button', { name: project.stages[0].label }));
+  expect(feedback.textContent).toContain('1 going well');
+  expect(within(feedback).getByText('Names affected people.')).toBeTruthy();
+  expect(within(feedback).getByText('Check the assumption.')).toBeTruthy();
+  fireEvent.click(within(feedback).getByRole('button', { name: 'Going well' }));
+  expect(within(feedback).getByRole('button', { name: 'To work on' }).getAttribute('aria-expanded')).toBe('true');
+});
+
+it.each(['missing', 'failed', 'current'] as const)('omits CDE2300 generated summaries for %s briefs', status => {
+  const summary = renderSummary({ review: { ...project.review!, summary: 'Generated overall summary',
+    project_brief: { ...brief('Older residents'), status } } });
+  expect(summary.querySelector('[data-detail="project-brief"]')).toBeNull();
+  expect(summary.textContent).not.toMatch(/Project brief|Summarise chat|Your project so far|Generated overall summary/);
+});
+
+it('omits the entire CDE2300 Summary tail even when saved work, decisions and ratings exist', () => {
+  const saved = { ...project, stages: [{ ...project.stages[0], student_work: [{ message_id: 'm-practice', text: 'Saved observation for practice.' }] }, project.stages[1]],
+    recaps: [recap('r1', 'Problem identification', '2026-01-02T10:00:00Z', 'm-practice')],
+    review: { ...project.review!, summary: 'Generated overall summary', project_brief: brief('Older residents'),
+      facione_scores: [{ dimension: 'Analysis', score: 2 }],
+      strengths: [{ stage_id: project.stages[0].id, items: ['Names affected people.'] }] } };
+  const summary = renderSummary(saved);
+  expect(summary.children).toHaveLength(2);
+  expect(summary.querySelector('.review-next, .field-notes, .review-details, .skill-practice-preview')).toBeNull();
+  expect(summary.textContent).not.toMatch(/Your next step|Field notes|Confirmed decisions|Preview practice|Generated overall summary|Saved observation for practice/);
+  expect(within(summary).queryByRole('button', { name: 'Practice this' })).toBeNull();
+  expect(summary.querySelectorAll('.skill-row')).toHaveLength(6);
+  expect(summary.querySelector('.skill-row[data-unassessed]')).toBeTruthy();
+  fireEvent.click(within(summary).getByRole('button', { name: project.stages[0].label }));
+  expect(within(summary).getByText('Names affected people.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', { name: 'Progression' }));
+  expect(screen.getByRole('heading', { name: 'All stages' })).toBeTruthy();
+  expect(saved.stages[0].student_work[0].message_id).toBe('m-practice');
+  expect(saved.recaps).toHaveLength(1);
+});
+
+it('encloses each independent CDE2300 feedback disclosure in its own tinted border', () => {
+  const summary = renderSummary({ review: { ...project.review!,
+    strengths: [{ stage_id: project.stages[0].id, items: ['Names affected people.'] }],
+    improvements: [{ stage_id: project.stages[0].id, items: ['Ask another person what made the task difficult.'] }] } });
+  fireEvent.click(within(summary).getByRole('button', { name: project.stages[0].label }));
+  const good = within(summary).getByRole('button', { name: 'Going well' });
+  const improve = within(summary).getByRole('button', { name: 'To work on' });
+  expect(good.closest('.feedback-group-bordered')?.classList.contains('tone-strength')).toBe(true);
+  expect(improve.closest('.feedback-group-bordered')?.classList.contains('tone-improve')).toBe(true);
+  expect(good.closest('.feedback-group-bordered')?.querySelector('section')).toBeTruthy();
+  fireEvent.click(good);
+  expect(good.getAttribute('aria-expanded')).toBe('false');
+  expect(improve.getAttribute('aria-expanded')).toBe('true');
 });

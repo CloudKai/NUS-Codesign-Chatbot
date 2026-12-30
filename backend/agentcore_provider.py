@@ -1885,6 +1885,24 @@ class AgentCoreCoachProvider:
             or _CONTRACT_BY_SPECIALIST.get(specialist, _OUTPUT_CONTRACT)
         ).strip()
         runtime_specialist = specialist
+        trusted_instructions = prepared.runtime_instructions
+        if (
+            settings.course_label.strip().upper() == "CDE2300"
+            and specialist == SPECIALIST_REVIEW
+            and resolved_phase == SPECIALIST_REVIEW
+            and resolved_contract == _CONTRACT_BY_SPECIALIST[SPECIALIST_REVIEW]
+            and review_mode in {REVIEW_DEPTH_INCREMENTAL, REVIEW_DEPTH_DEEP}
+        ):
+            # Application-owned wording travels through the existing runtime
+            # trust boundary so a course-only release needs no runtime rollout.
+            trusted_instructions += (
+                "\n\nAddress the student in second person and point to concrete student "
+                "evidence for each strength. Start each improvement with a specific "
+                "imperative action that addresses the actual gap. When an assumption "
+                "needs checking, name the assumption and how to check it. "
+                "Do not invent evidence or personal names, and do not add salutations "
+                "(the UI personalizes feedback)."
+            )
         payload: dict[str, Any] = {
             "phase": resolved_phase,
             "topic": ("improve_design" if request.interaction_intent == "improve_design"
@@ -1896,7 +1914,7 @@ class AgentCoreCoachProvider:
                 review_mode=review_mode,
                 review_trigger=review_trigger,
             ),
-            _TRUSTED_INSTRUCTIONS_FIELD: prepared.runtime_instructions,
+            _TRUSTED_INSTRUCTIONS_FIELD: trusted_instructions,
             "messages": messages,
             # Server-controlled module scope for the shared AgentCore runtime's
             # authored prompt wording; older runtimes ignore the extra key.

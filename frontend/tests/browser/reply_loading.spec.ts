@@ -17,7 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { startStack, tempWorkspace, type Stack } from './stack';
 
-const SHOTS = '/private/tmp/codesign-loading';
+const SHOTS = 'output/playwright/loading';
 const WORKSPACE = tempWorkspace('codesign-pw-loading-');
 const PORT = 8144;
 const QUESTION = 'Older pedestrians near the market cannot cross before the light changes. What should I check next?';

@@ -54,6 +54,12 @@ the student starts Deep Review. Deep Review structured output includes
 Holistic synthesis, Facione, and working conclusion stay whole-conversation
 fields. Incremental Review keeps the flatter `review_turn` contract.
 
+For CDE2300, [the application](../backend/agentcore_provider.py)
+uses trusted instructions for incremental and deep Review to tie strengths to student evidence, start each improvement
+with a concrete action and explain how to check any assumption they identify.
+The reader handles personal greetings. The prompt needs no additional
+identity fields, and the response schema stays the same.
+
 Deep Review context policy:
 
 - `full_history` for first reviews, conversations at or below

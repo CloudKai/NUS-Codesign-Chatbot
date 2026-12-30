@@ -144,10 +144,16 @@ in that notebook's Documents tab. Retries keep the stable `draft:<id>` request
 key, so a replayed confirmation returns the same document; confirmation remains
 the only writer.
 
-**Student Review.** In Design coaching, **Review → Summary** starts with
-**Your next step**, the latest useful saved contribution and any current area
-to check. The project brief, stage feedback, and critical-thinking skills are
-available below. The standalone Deep Review job card is hidden in this React
+**CDE2300 Home.** [Resume, Recent chats and Start new](../docs/guides/STUDENT_GUIDE.md#return-to-your-work)
+use saved workspace data. `HomeView` handles loading and `Home2300` renders
+the course layout. `App` passes a one-time action for the selected chat
+to `Conversation`. Opening Review or preparing a draft never sends a turn.
+Home and the composer share `cde2300Suggestion`. Concept generation
+keeps its activities under **More tools** without a featured shortcut.
+Milestones link to saved work. The score projection contains current
+ratings only, so Home does not infer score changes or rank tied skills.
+
+**Student Review.** In CDE2300 Design coaching, **Review → Summary** shows only [Facione skills and stage feedback](../docs/guides/STUDENT_GUIDE.md#where-to-find-your-six-ratings). The standalone Deep Review job card is hidden in this React
 surface. The durable API remains available to its existing callers.
 
 **Canvas exports (ticket 24).** The editor's export group downloads the saved
@@ -408,16 +414,24 @@ revision-bound pagination lifecycle.
   only when the student explicitly asks.
 - **Drafts and Review.** Scope the tab's draft and pending request to the verified
   owner and chat. Keep the composer mounted during navigation within the chat.
-  Summary leads with **Your next step**, one linked student excerpt, and one
-  optional practice question based on the same excerpt. Practice adds an
-  editable question and preserves typed text. The **Project brief** disclosure
+  CDE2300 shows six Facione ratings by default, followed by all five stages.
+  Each rating shows a score out of four and a level or **Not yet assessed**.
+  **Show tips** reveals guidance. Each stage opens independently to show
+  saved strengths and improvements in separate bordered disclosures.
+  [Summary feedback](src/summaryFeedback.ts) adapts the three fixed mock
+  checkpoint phrases for display and uses a personal name when available.
+  Opening a stage makes no model request and writes no feedback.
+  CDE2300 Summary ends there.
+  Other courses keep the linked excerpt and
+  optional practice question together below the next step. Practice adds
+  an editable question and preserves typed text. Outside CDE2300, **Project brief**
   contains five categories from the complete saved chat: Who and why, Problem,
   Current idea, What matters, and Still to explore. **Summarise chat** explicitly
   requests it. New turns and edits invalidate it. Failures require explicit
   retry, and opening a disclosure only reads saved data.
-  **Confirmed decisions**, **Stage feedback**, and **Critical-thinking skills**
-  open on demand when there is content. The skills section contains detailed
-  scores and tips. Opening Review and its sections does not change assessment
+  Other courses keep the skill selector.
+  Outside CDE2300, **Confirmed decisions** appears when there is a saved move.
+  Opening Review and its sections does not change assessment
   or stage progression. Downloads include a newly generated brief immediately.
   Review's open/closed choice and selected view survive visibility resets,
   navigation and reload in this browser tab, scoped to verified owner/chat.

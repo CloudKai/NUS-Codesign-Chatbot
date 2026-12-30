@@ -105,7 +105,9 @@ npm run test:browser --prefix frontend
 # CI equivalent: PW_PYTHON=python3 npm run test:browser --prefix frontend
 ```
 
-The specs live in `frontend/tests/browser/`:
+The specs live in `frontend/tests/browser/`. Screenshot evidence goes under
+`output/playwright/` relative to the test runner. The editor fixture creates
+a disposable guest notebook and checks saved documents after a reload.
 
 | Spec | Covers |
 |---|---|
@@ -118,7 +120,8 @@ The specs live in `frontend/tests/browser/`:
 | `route_load.spec.ts` | Route-load measurement and lazy-editor guard (ticket 43): the home view downloads strictly less JavaScript than the routed artifact/canvas editors, deep links still mount both editors, the hashed entry chunk is reused across views, and one JSON evidence line records per-route transfer bytes and editor-ready times (no wall-clock assertions). |
 | `authoring_accessibility.spec.ts` | Accessible authoring evidence (ticket 44): keyboard-only artifact/canvas authoring from the skip link, modal `Add to canvas`/`Develop into artifact` dialogs (focus never reaches a background control, Escape closes, focus returns to the opener), version-history keyboard use, instant canvas Locate under `prefers-reduced-motion: reduce`, WCAG 2.2 AA contrast spot checks in Light and Dark, 390 px touch authoring with no horizontal overflow, screenshots under `output/playwright/a11y/` and a clean console. |
 | `ambiguous_save_recovers.spec.ts` | An interrupted stream whose saved-receipt read returns `null` (the real unsaved body) leaves the question pending with explicit actions only: an explicit **Check saved answer** later recovers the saved reply once, and an explicit **Discard and edit** restores the composer text without resending. |
-| `workspace_journey.spec.ts` | A student authors and explicitly saves a Tiptap document and a labeled canvas. The student transfers chat and document content to the canvas, assembles an artifact from a canvas node, reviews and accepts a coach suggestion, confirms stages, and starts Deep Review. A real backend restart verifies Home resume and recap, the durable review, and the saved document and canvas. The student then confirms canvas deletion. |
+| `home2300.spec.ts` | CDE2300 start choices, keyboard tabs, explicit decisions, feedback and draft handoff, original-message links, lecture-only resumption and phone layout. |
+| `workspace_journey.spec.ts` | Reach Reflection through confirmed moves, restart the mock stack and verify saved chat, Home milestones, scores and stage feedback. Check map links to original messages. |
 | `artifact_type.spec.ts` | A student selects Reflection in the notebook Documents tab, creates it through the routed app, reloads and verifies the saved document retains its selected type. |
 
 `tests/browser/disposable_stack.py` builds and validates the disposable
@@ -183,8 +186,10 @@ the unit specs:
 ## Saved Summary browser regression (#30)
 
 The current Summary checks boot a disposable mock stack from the Playwright
-specs. They cover scan order, the single linked excerpt, closed details,
-keyboard disclosure, practice drafts, and saved feedback after a real restart.
+specs. In CDE2300 they check the six ratings, independently bordered
+feedback groups, a saved display name and the unnamed guest fallback,
+absence of additional sections, keyboard controls, draft preservation and
+saved scores and comments after a real restart.
 Run from the repository root:
 
 ```sh
@@ -235,8 +240,10 @@ for 8093, adding `PYTHONPATH="$PWD"`, and replacing the server command with:
 ```
 
 The fixture uses disposable data in `/private/tmp` and supplies a known brief
-for the explicit test conversation. In the current UI, open **Project brief**
-before generating or reading it. `frontend/src/ProjectBrief.test.tsx` tests
+for the explicit test conversation. CDE2300 omits the brief and generation
+controls. `frontend/tests/browser/review_features.spec.ts` checks their absence
+and uses a generic course shell to verify generation and retry elsewhere.
+`frontend/src/ProjectBrief.test.tsx` tests
 explicit generation and retry at the component boundary.
 
 Normal mock app responses report an unavailable preview instead of inventing a

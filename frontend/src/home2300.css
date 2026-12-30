@@ -1,0 +1,55 @@
+/* Scoped Fieldbook landing layout; shared workspace tokens supply both themes. */
+.home2300 .home-column { max-width: 660px; padding-bottom: 48px; }
+.home2300 .fieldbook-heading { margin: 26px 0 36px; }
+.home2300 .fieldbook-kicker { color: var(--accent); text-transform: uppercase; letter-spacing: .13em; font-size: 11px; font-weight: 650; }
+.home2300 #home-title { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: clamp(30px, 4vw, 42px); line-height: 1.18; margin: 12px 0; letter-spacing: -.025em; }
+.home2300 h2 { font-size: 20px; line-height: 1.4; margin: 0 0 18px; }
+.home2300 h3 { font-size: 14px; }
+.home2300 .home-lead { margin: 0; }
+.home2300 .fieldbook-actions, .home2300 .fieldbook-chat-list { margin: 0; padding: 0; list-style: none; }
+.home2300 .fieldbook-actions > button, .home2300 .fieldbook-chat-list button { display: flex; width: 100%; align-items: center; gap: 17px; padding: 20px 4px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; text-align: left; min-height: 78px; }
+.home2300 .fieldbook-actions > button:first-child { border-top: 1px solid var(--line); }
+.home2300 .fieldbook-actions button > .icon, .home2300 .fieldbook-chat-list button > .icon { color: var(--accent); flex-shrink: 0; }
+.home2300 .fieldbook-actions button > span, .home2300 .fieldbook-chat-list button > span { flex: 1; min-width: 0; }
+.home2300 strong { font-weight: 600; }
+.home2300 small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+.home2300 .fieldbook-chat-list small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.home2300 time, .home2300 .fieldbook-meta { color: var(--muted); font-size: 12px; }
+.home2300 .fieldbook-guide { margin-top: 26px; color: var(--muted); font-size: 13px; }
+.home2300 summary { cursor: pointer; min-height: 44px; padding: 12px 0; }
+.home2300 .fieldbook-tabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 30px; gap: 20px; }
+.home2300 .fieldbook-tabs button { min-height: 44px; padding: 10px 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); }
+.home2300 .fieldbook-tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); }
+.home2300 .fieldbook-resume h2 { font-size: 25px; margin-bottom: 18px; overflow-wrap: anywhere; }
+.home2300 .fieldbook-meta { margin: 0 0 8px; }
+.home2300 .fieldbook-quote { border-left: 2px solid var(--line); padding-left: 16px; margin: 24px 0; overflow-wrap: anywhere; }
+.home2300 .fieldbook-next { margin: 24px 0; }
+.home2300 .fieldbook-resume-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0; }
+.home2300 button, .home2300 select { min-height: 44px; }
+.home2300 .fieldbook-resume-actions button { padding: 10px 18px; }
+.home2300 .fieldbook-tool { display: flex; align-items: center; gap: 9px; color: var(--accent); border: 0; background: transparent; padding: 10px 0; text-align: left; }
+.home2300 .fieldbook-details { border-top: 1px solid var(--line); margin-top: 28px; font-size: 13px; }
+.home2300 .fieldbook-details summary { color: var(--muted); }
+.home2300 .fieldbook-details section { padding: 10px 0; }
+.home2300 .fieldbook-details li { margin: 8px 0; }
+.home2300 .fieldbook-details button { display: inline-flex; align-items: center; gap: 8px; }
+.home2300 .fieldbook-details select { max-width: 100%; }
+
+.home2300 .fieldbook-actions > button:hover, .home2300 .fieldbook-chat-list button:hover { background: var(--hover); }
+.home2300 .stepper-label { display: inline; white-space: normal; overflow-wrap: anywhere; }
+.home2300 .stepper { flex-wrap: wrap; }
+.home2300 .fieldbook-milestone-label { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.home2300 .fieldbook-milestone-label select { margin: 0 0 10px; width: 100%; }
+.home2300 .fieldbook-details, .home2300 .fieldbook-next, .home2300 .fieldbook-chat-list strong, .home2300 .fieldbook-actions strong { overflow-wrap: anywhere; }
+.home2300 .fieldbook-details p { margin: 10px 0; }
+@media(max-width: 560px) {
+  .home2300 .fieldbook-heading { margin: 12px 0 18px; }
+  .home2300 #home-title { margin: 8px 0; }
+  .home2300 .fieldbook-tabs { gap: 16px; margin-bottom: 20px; }
+  .home2300 .fieldbook-actions > button { gap: 12px; }
+  .home2300 .fieldbook-details button { flex-wrap: wrap; }
+  .home2300 .fieldbook-quote, .home2300 .fieldbook-next { margin: 18px 0; }
+  .home2300 .fieldbook-resume-actions { margin: 16px 0 6px; }
+  .home2300 .fieldbook-details { margin-top: 12px; }
+  .home2300 .fieldbook-tool { padding: 6px 0; }
+}

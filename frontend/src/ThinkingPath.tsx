@@ -1,6 +1,8 @@
 /** Canonical saved-work view; eligibility and next actions come only from the API. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Bookmark, Project, ProjectBriefResult, Stage } from './api';
+import { summaryFeedback } from './summaryFeedback';
+import { CriticalThinkingSkills } from './CriticalThinkingSkills';
 import { ProjectBriefCard } from './ProjectBrief';
 import { CoachText } from './CoachText';
 import { Icon } from './Icon';
@@ -20,13 +22,16 @@ function shortDate(value: string): string {
 }
 
 /** Show saved feedback and the explicit Thinking Path actions for this chat. */
-export function ThinkingPath({ projectMode = true, project, title, disabled, act, onClose, status, children, insertScaffold, initialTab, onTabChange, bookmarks, bookmarkError, bookmarksReady, refreshBookmarks, removeStar, jumpToMessage }: {
+export function ThinkingPath({ studentName, projectMode = true, project, title, disabled, act, onClose, status, children, insertScaffold, initialTab, onTabChange, bookmarks, bookmarkError, bookmarksReady, refreshBookmarks, removeStar, jumpToMessage }: {
   jumpToMessage: (id: string) => void; bookmarks: Bookmark[]; bookmarkError: string; bookmarksReady: boolean; refreshBookmarks: () => void; removeStar: (id: string) => void;
+  studentName?: string;
   projectMode?: boolean;
   project: Project; title: string; disabled: boolean; insertScaffold: (text: string, switchTo?: 'project') => void; initialTab?: ReviewTab; onTabChange: (tab: ReviewTab) => void; act: (route: string, body: object) => Promise<void>;
   onClose: () => void; status: string; children: ReactNode;
 }) {
-  const [activeTab, setActiveTab] = useState<ReviewTab>(initialTab ?? 'Progression');
+  const fieldbook = courseCodeFromDocument() === 'CDE2300';
+  const cde2300 = fieldbook;
+  const [activeTab, setActiveTab] = useState<ReviewTab>(initialTab ?? (project.pending ? 'Progression' : fieldbook ? 'Summary' : 'Progression'));
   const summaryGroup = useId();
   const [feedbackStageId, setFeedbackStageId] = useState('');
   const [skillDimension, setSkillDimension] = useState('');
@@ -172,6 +177,13 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
     </section>
     <section id="review-panel-summary" role="tabpanel" aria-labelledby="review-tab-summary"
       hidden={activeTab !== 'Summary'} tabIndex={0} className="review-summary">
+      {cde2300 ? <>
+        <CriticalThinkingSkills scores={scores}/>
+        <section className="review-card summary-feedback-list cde2300-stage-feedback" aria-labelledby="summary-feedback-title">
+          <h3 id="summary-feedback-title">Stage feedback</h3>
+          {project.stages.map(stage => <RestoredStageFeedback key={stage.id} stage={stage} review={review} studentName={studentName}/>)}
+        </section>
+      </> : <>
       <section className="review-next" aria-labelledby="review-next-step">
         <div className="review-next-card">
           <h3 id="review-next-step">Your next step</h3>
@@ -239,6 +251,7 @@ export function ThinkingPath({ projectMode = true, project, title, disabled, act
           </div>
         </details> : null}
       </div>
+      </>}
     </section>
     </> : null}
     <div id="review-panel-my-work" role={projectMode ? 'tabpanel' : undefined} aria-labelledby={projectMode ? 'review-tab-my-work' : undefined}
@@ -260,6 +273,44 @@ function RecapEntry({ recap, disabled, jumpToMessage }: {
     {messageId ? <button type="button" className="card-link" disabled={disabled}
       onClick={() => jumpToMessage(messageId)}>Find this message</button> : null}
   </li>;
+}
+
+/** Disclose saved feedback; adapt only known mock phrases and keep real comments verbatim. */
+function RestoredStageFeedback({ stage, review, studentName }: { stage: Stage; review: Project['review']; studentName?: string }) {
+  const [open, setOpen] = useState(false);
+  const [groups, setGroups] = useState({ strengths: true, improvements: true });
+  const feedback = {
+    strengths: review?.strengths.find(group => group.stage_id === stage.id)?.items ?? [],
+    improvements: review?.improvements.find(group => group.stage_id === stage.id)?.items ?? [],
+  };
+  const caption = feedback.strengths.length || feedback.improvements.length
+    ? <><span className="feedback-count tone-strength">{feedback.strengths.length} going well</span>{' · '}<span className="feedback-count tone-improve">{feedback.improvements.length} to work on</span></>
+    : 'No saved feedback yet';
+  return <section className="stage-feedback" aria-labelledby={`summary-stage-${stage.id}`}>
+    <h4><button id={`summary-stage-${stage.id}`} className="feedback-toggle" aria-label={stage.label} aria-describedby={`summary-feedback-count-${stage.id}`} aria-expanded={open}
+      aria-controls={`summary-feedback-${stage.id}`} onClick={() => setOpen(value => !value)}>
+      <span className="feedback-stage-label"><span>{stage.label}</span><small id={`summary-feedback-count-${stage.id}`}>{caption}</small></span><Icon name={open ? 'chevronDown' : 'chevronRight'}/>
+    </button></h4>
+    <div id={`summary-feedback-${stage.id}`} hidden={!open}>
+      {(['strengths', 'improvements'] as const).map(field => {
+        const label = field === 'strengths' ? 'Going well' : 'To work on';
+        const tone = field === 'strengths' ? 'strength' : 'improve';
+        const items = summaryFeedback(stage, feedback[field], field, studentName);
+        const id = `summary-${field}-${stage.id}`;
+        return <div className={`feedback-group feedback-group-bordered tone-${tone}`} key={field}>
+          <h5><button className={`feedback-toggle journey-label tone-${tone}`} aria-expanded={groups[field]}
+            aria-controls={id} onClick={() => setGroups(value => ({ ...value, [field]: !value[field] }))}>
+            <span>{label}</span><Icon name={groups[field] ? 'chevronDown' : 'chevronRight'}/>
+          </button></h5>
+          <section id={id} hidden={!groups[field]} aria-label={`${label} in ${stage.label}`}>
+            {items.length ? <ul className={`journey-points tone-${tone}`}>{items.map(item => <li key={item}>
+              <Icon name={field === 'strengths' ? 'check' : 'arrow'}/><span>{item}</span>
+            </li>)}</ul> : <p className="supporting">No saved {label} feedback for this stage yet.</p>}
+          </section>
+        </div>;
+      })}
+    </div>
+  </section>;
 }
 
 /** One stage's saved feedback, showing only the groups that actually hold items. */

@@ -2,6 +2,26 @@
 
 ## Current status
 
+### CDE2300 student release candidate (2026-12-31 SGT)
+
+CDE2300 [Home](guides/STUDENT_GUIDE.md#return-to-your-work) now offers
+project, design and lecture entry points, saved work and stage shortcuts.
+Conversation offers editable stage tools above the composer. [Review](guides/STUDENT_GUIDE.md#where-to-find-your-six-ratings)
+keeps six Facione ratings above separate strengths and improvements.
+The CDE2300 app supplies the wording guidance through trusted incremental
+and deep Review requests. Personal greetings stay in the browser.
+No shared AgentCore publication, schema change or other course rollout.
+
+The isolated release includes Home2300, ThinkingPath, StageStarters,
+Conversation, the CDE2300 sample, summary feedback, app provider and tests.
+Clean generation removes duplicate client files. The browser harness restores
+the editor fixture and uses portable screenshot paths. The build dependency
+override updates cross-spawn. Local checks passed for 3,579 Python tests
+(ten skipped), 314 frontend tests (two skipped), lint, client generation
+and build. No paid model test. Next, verify CI, check private readiness
+and compare CloudFront assets with the image. Keep the previous CDE2300
+image and host configuration available for rollback.
+
 ### Thinking map chat and message navigation (2026-12-13 SGT)
 
 Each stage note offers its own Go to action. It opens the original chat and

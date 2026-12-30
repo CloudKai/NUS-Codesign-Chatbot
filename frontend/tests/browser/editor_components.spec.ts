@@ -1,3 +1,67 @@
+/** Document-editor checks against the disposable mock stack. */
+import { expect, test, type Page } from '@playwright/test';
+import { startStack, tempWorkspace, type Stack } from './stack';
+
+const SHOTS = 'output/playwright/editor-components';
+const SELECT_ALL = process.platform === 'darwin' ? 'Meta+A' : 'Control+A';
+const ALLOWED_BLOCKS = new Set(['paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote', 'codeBlock', 'horizontalRule']);
+const ALLOWED_MARKS = new Set(['bold', 'italic', 'strike', 'code', 'link']);
+let stack: Stack;
+test.beforeAll(async () => { stack = await startStack(tempWorkspace('codesign-pw-editor-'), 8168); });
+test.afterAll(async () => { await stack?.stop(); });
+
+type Fixtures = { folderId: string; artifactId: string };
+type DocumentNode = {
+  type: string;
+  attrs?: { level?: number };
+  content?: DocumentNode[];
+  marks?: Array<{ type: string; attrs?: { href?: string } }>;
+};
+type SavedArtifact = { schema_version: number; revision: number; document: DocumentNode & { content: DocumentNode[] } };
+
+/** Capture unexpected console and runtime errors, allowing the anonymous session probe. */
+function watchConsole(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error' && !message.text().includes('status of 401')
+      && !message.text().includes('Failed to load resource')) errors.push(message.text());
+  });
+  return errors;
+}
+
+/** Seed an owned canonical document through the real reader API. */
+async function seedNotebook(page: Page, title: string, text: string): Promise<Fixtures> {
+  await page.goto(stack.url);
+  await page.getByRole('button', { name: 'Continue as Guest' }).click();
+  await page.getByRole('complementary', { name: 'Your notebooks' }).waitFor();
+  return page.evaluate(async ({ title, text }) => {
+    const created = await fetch('/api/v1/reader/threads', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: title, kind: 'notebook' }),
+    });
+    if (!created.ok) throw new Error(`Notebook fixture failed: ${created.status}`);
+    const { notebook } = await created.json();
+    const artifact = await fetch(`/api/v1/reader/threads/${notebook.id}/artifacts`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, kind: 'notes', document: { type: 'doc', content: [
+        { type: 'paragraph', content: [{ type: 'text', text }] },
+      ] } }),
+    });
+    if (!artifact.ok) throw new Error(`Document fixture failed: ${artifact.status}`);
+    return { folderId: notebook.id, artifactId: (await artifact.json()).id };
+  }, { title, text });
+}
+
+/** Read persisted content independently of the editor's local state. */
+async function readArtifact(page: Page, fixtures: Fixtures): Promise<SavedArtifact> {
+  return page.evaluate(async ({ folderId, artifactId }) => {
+    const response = await fetch(`/api/v1/reader/threads/${folderId}/artifacts/${artifactId}`);
+    if (!response.ok) throw new Error(`Document read failed: ${response.status}`);
+    return response.json();
+  }, fixtures);
+}
+
 test('formatting reaches the saved canonical document and survives a reload', async ({ page }) => {
   const problems = watchConsole(page);
   const fixtures = await seedNotebook(page, 'Document formatting', 'Waiting for a safe gap at the market entrance.');

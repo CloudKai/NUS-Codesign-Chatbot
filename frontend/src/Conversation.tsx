@@ -1,5 +1,5 @@
 /** Shared composer, exact-request reconciliation and saved citation inspection. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, type Bookmarks, type ChatSummary, type Page, type Project } from './api';
 import { readMessageContext, setStar } from './api/client';
 import type { ReaderMessage } from './api/generated/types.gen';
@@ -23,8 +23,9 @@ import { hasProjectWork } from './StageStepper';
 import { StageRecommendation, MilestoneBanner, type Milestone } from './StageRecommendation';
 import { StageStarters } from './StageStarters';
 import { courseCodeFromDocument } from './branding';
+import { fieldFollowUp, isFieldNotes, isFieldbookSample, fieldbookSample, usesFieldbook } from './FieldNotes';
 import { CoachCheckIn } from './CoachCheckIn';
-import { applyScaffoldDraft, chooseCheckIn, hintScaffold, feedbackToProjectScaffold, reflectionScaffold, type CheckIn, type ScaffoldDraftState } from './coachingContent';
+import { HMW_FORMAT_CUE, cde2300Suggestion, applyScaffoldDraft, chooseCheckIn, hintScaffold, feedbackToProjectScaffold, reflectionScaffold, type CheckIn, type ScaffoldDraftState } from './coachingContent';
 import { citationText, type Citation } from './stream';
 
 interface Draft { text: string; pending: Receipt | null; intent?: Intent; attachments?: Attachment[] }
@@ -132,16 +133,24 @@ function savedIntent(page: Page, project: Project): ComposerMode {
   return 'project';
 }
 
+/** Ephemeral, owner-scoped Home command; the workspace clears it after delivery. */
+export interface HomeProjectAction {
+  owner: string; id: string; action: 'feedback' | 'decision' | 'tool' | 'improve'; stageId: string; n: number;
+}
+
 /** Keep draft, focus and loaded transcript stable during progress and evidence inspection. */
-export function Conversation({ page, project, owner, refresh, expired, busy, loadEarlier, locateMessage, externalBlocked, activity, onHelp: _onHelp, preferredIntent, showStarters, intentRequest, summary, startIntent, displayTitle = page.notebook.name, parent, seededBookmarks = null, artifactSelection, onArtifactSelectionConsumed, mapMessageId, clearMapMessage }: {
+export function Conversation({ studentName, page, project, owner, refresh, expired, busy, loadEarlier, locateMessage, externalBlocked, activity, onHelp: _onHelp, preferredIntent, showStarters, intentRequest, homeAction, onHomeActionConsumed, summary, startIntent, displayTitle = page.notebook.name, parent, seededBookmarks = null, artifactSelection, onArtifactSelectionConsumed, mapMessageId, clearMapMessage }: {
   page: Page; project: Project; owner: string; refresh: () => Promise<void>; expired: () => void;
   onHelp: () => void; /** Legacy or Home hint; Improve my design resolves to Design coaching. */ preferredIntent?: Intent | 'lecture'; showStarters: boolean;
+  homeAction?: HomeProjectAction;
+  onHomeActionConsumed?: (n: number) => void;
   intentRequest?: { id: string; intent: Intent | 'lecture'; n: number };
   externalBlocked: boolean; activity: (value: boolean) => void;
   locateMessage: (id: string) => Promise<boolean>;
   busy: boolean; loadEarlier: () => Promise<void>;
   summary?: ChatSummary; startIntent?: Intent | 'lecture';
   displayTitle?: string;
+  studentName?: string;
   parent?: { name: string; open: () => void; disabled: boolean };
   seededBookmarks?: Bookmarks | null;
   /** Selected artifact passage attached once to the next coaching send. */
@@ -150,6 +159,8 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   mapMessageId?: string;
   clearMapMessage?: () => void;
 }) {
+  const fieldbook = usesFieldbook();
+  const stageSuggestions = courseCodeFromDocument() === 'CDE2300';
   const storageKey = `codesign-mode:${owner}:${page.notebook.id}`;
   const legacyKey = `codesign-lecture:${owner}:${page.notebook.id}`;
   const [savedDraft] = useState(() => restore(storageKey, legacyKey));
@@ -177,7 +188,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const reviewKey = `codesign-review:${owner}:${page.notebook.id}`;
   const initialReview = useRef(restoreReview(reviewKey));
   const [pathOpen, setPathOpen] = useState(initialReview.current.open);
-  const [pathTab, setPathTab] = useState<{ tab?: ReviewTab; n: number }>({ tab: initialReview.current.tab, n: 0 });
+  const [pathTab, setPathTab] = useState<{ tab?: ReviewTab; n: number }>({ tab: initialReview.current.tab ?? (project.pending ? 'Progression' : fieldbook ? 'Summary' : undefined), n: 0 });
   useEffect(() => {
     try { sessionStorage.setItem(reviewKey, JSON.stringify({ open: pathOpen, tab: pathTab.tab })); }
     catch { /* Review still works in memory when optional tab storage is unavailable. */ }
@@ -202,6 +213,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     return typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
   });
   const [composerFocused, setComposerFocused] = useState(false);
+  const [exploredFieldNote, setExploredFieldNote] = useState<string | null>(null);
   /** A tap inside the composer keeps the focused layout until its click lands. */
   const keepComposerLayout = useRef(false);
   /** A stage the student moved into this session, until they share something in it. */
@@ -490,6 +502,15 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     });
     return () => request.abort();
   }, [mapMessageId, mapTargetLoaded, owner, page.notebook.id, page.conversation_revision]);
+  // An explicit transcript link owns the initial view once; later Review reopening stays manual.
+  const presentedMessageLink = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!mapMessageId) { presentedMessageLink.current = undefined; return; }
+    if (!stageSuggestions || presentedMessageLink.current === mapMessageId) return;
+    presentedMessageLink.current = mapMessageId;
+    explicitReview.current = false;
+    setPathOpen(false);
+  }, [mapMessageId, stageSuggestions]);
   useLayoutEffect(() => {
     if (!mapMessageId) return;
     stickToLatest.current = false;
@@ -702,6 +723,10 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const choosePrompt = (prompt: string) => insertScaffold(prompt);
   const stageLabel = project.stages.find(stage => stage.id === project.current_stage)?.label ?? '';
   const projectMode = intent === 'project';
+  const fieldStage = fieldbook ? project.stages.find(stage => stage.id === project.current_stage) : undefined;
+  const fieldNote = fieldStage?.student_work.at(-1) ?? null;
+  const contextualFieldNote = fieldNote && isFieldNotes(fieldNote.text);
+  const hasFieldbookSample = Boolean(fieldNote && isFieldbookSample(fieldNote.text));
   const projectWork = projectMode && hasProjectWork(project);
   const pendingDecision = projectMode && project.pending;
   const canEvaluateHmw = projectMode && project.current_stage === 'problem_identification'
@@ -717,7 +742,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
   const prompt = composerPrompt({
     projectMode, empty: isEmpty, busy: turnBusy, typing: text.trim().length > 0,
     decisionPending: Boolean(pendingDecision), milestone: Boolean(milestone),
-    evaluateHmw: canEvaluateHmw, checkIn: Boolean(checkInCandidate), starters: showStarters,
+    evaluateHmw: canEvaluateHmw, checkIn: Boolean(checkInCandidate), starters: showStarters, allowEmptyStarters: stageSuggestions,
     uncertain: projectUncertain, reviewOverlay: pathOpen && !reviewDocked,
     phone, composerFocused, enteredStageWithoutWork: enteredStage === project.current_stage,
   });
@@ -732,7 +757,21 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     setCheckInDismissals({ key: checkInKey, rules: next, hidden: true });
     try { sessionStorage.setItem(checkInKey, JSON.stringify(next)); } catch { /* Optional tab preference. */ }
   }
-  const showChips = prompt === 'starters';
+  const showChips = prompt === 'starters' && (!stageSuggestions || (!busy && !externalBlocked && !projectUncertain && !feedbackBusy && !(pathOpen && !reviewDocked)));
+  // A follow-up belongs only to the newest recorded note, once, while no higher-priority prompt owns the area.
+  const showFieldFollowUps = fieldbook && contextualFieldNote && projectMode && !isEmpty
+    && fieldNote.message_id !== exploredFieldNote && !turnBusy && !busy && !externalBlocked
+    && !projectUncertain && !text.trim() && (prompt === 'none' || prompt === 'starters')
+    && !pendingDecision && !(pathOpen && !reviewDocked) && !keyboardUp;
+  function chooseFieldFollowUp(kind: 'interview' | 'angle') {
+    if (!fieldNote) return;
+    setExploredFieldNote(fieldNote.message_id);
+    insertScaffold(fieldFollowUp(kind, hasFieldbookSample), 'project');
+  }
+  const fieldFollowUpActions = <>
+    <button type="button" disabled={reviewDisabled} onClick={() => chooseFieldFollowUp('interview')}>Try an interview</button>
+    <button type="button" disabled={reviewDisabled} onClick={() => chooseFieldFollowUp('angle')}>Another angle</button>
+  </>;
   // The composer dock changes height when a check-in or the suggestions appear. Keep the latest message in view.
   useEffect(() => {
     if (stickToLatest.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
@@ -742,6 +781,42 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     await stageAction(route, body);
     window.requestAnimationFrame(() => composer.current?.focus({ preventScroll: true }));
   }
+
+  const appliedHomeAction = useRef<number | null>(null);
+  const deliverHomeAction = useEffectEvent(() => {
+    if (!homeAction || homeAction.n === appliedHomeAction.current) return;
+    if (homeAction.owner !== owner || homeAction.id !== page.notebook.id) return;
+    // Chat creation briefly keeps the workspace lock while its final refresh completes.
+    if (homeAction.action === 'improve' && (busy || externalBlocked)) return;
+    appliedHomeAction.current = homeAction.n;
+    onHomeActionConsumed?.(homeAction.n);
+    // Reject blocked commands rather than replaying them after a turn or recovery.
+    if (!stageSuggestions || reviewDisabled || pendingRef.current) return;
+    if (homeAction.action === 'tool' && (homeAction.stageId !== project.current_stage
+      || project.pending || project.hmw_evaluation_available
+      || project.stages.find(stage => stage.id === project.current_stage)?.completed)) return;
+    intentRef.current = 'project';
+    modeRef.current = 'project';
+    setMode('project');
+    if (homeAction.action === 'feedback') openReview('Summary');
+    else if (homeAction.action === 'decision') openReview('Progression');
+    else if (homeAction.action === 'improve') insertScaffold("My idea: \nWho it helps: \nWhat I'd like feedback on: ", 'project');
+    else {
+      const suggestion = cde2300Suggestion(project.current_stage);
+      if (suggestion) insertScaffold(suggestion.text, 'project');
+    }
+    if (homeAction.action === 'tool' || homeAction.action === 'improve') {
+      explicitReview.current = false;
+      setPathOpen(false);
+      window.requestAnimationFrame(() => {
+        const field = composer.current;
+        if (field?.isConnected && !field.closest('[hidden]')) field.focus({ preventScroll: true });
+      });
+    }
+  });
+  useEffect(() => {
+    deliverHomeAction();
+  }, [homeAction, owner, page.notebook.id, busy, externalBlocked]);
 
   // Home asked this already-open empty chat to start in a given mode. Each request applies once.
   const appliedIntent = useRef(intentRequest?.n ?? 0);
@@ -758,7 +833,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
 
   // Any tap in the conversation blurs a focused phone composer before its click
   // lands; holding the layout until then keeps the tap on its target.
-  return <section aria-label="Saved conversation" className={`conversation ${pathOpen ? 'review-open' : ''}`}
+  return <section aria-label="Saved conversation" className={`conversation ${fieldbook ? 'fieldbook' : ''} ${pathOpen ? 'review-open' : ''}`}
     data-review={pathOpen ? layout.review : undefined} onPointerDownCapture={() => { keepComposerLayout.current = true; }}>
     <header className="chat-heading">
       <h2 title={parent ? `${parent.name} › ${displayTitle}` : displayTitle}>
@@ -816,9 +891,13 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
     {isEmpty ? <div className="chat-welcome"><span className="welcome-mark"><Icon name="spark"/></span>
       <h1>{intent === 'lecture' ? 'Ask a question from your course.' : 'Make room for a better question.'}</h1>
       <p>{intent === 'lecture' ? 'Ask about a lecture, reading or course idea.' : 'Bring a half-formed thought. We’ll work through it together.'}</p>
+      {fieldbook && projectMode ? <div className="fieldbook__actions">
+        <button type="button" disabled={reviewDisabled} onClick={() => insertScaffold(fieldbookSample(), 'project')}>Try sample project</button>
+        <small>Explore a pedestrian crossing, or start with your own observation below.</small>
+      </div> : null}
       {showStarters && intent === 'project' ? <ReasoningPrompts disabled={checking || moving || externalBlocked} onChoose={choosePrompt}/> : null}
     </div> : null}
-    {visibleMessages.map(message => <article id={`message-${message.id}`} data-message-id={message.id} data-highlighted={(highlighted === message.id || mapMessageId === message.id) || undefined} tabIndex={-1} className={`message ${message.role === 'user' ? 'student' : 'coach'}${edit?.id === message.id ? ' editing' : ''}`} key={message.id}>
+    {visibleMessages.map((message, messageIndex) => <article id={`message-${message.id}`} data-message-id={message.id} data-highlighted={(highlighted === message.id || mapMessageId === message.id) || undefined} tabIndex={-1} className={`message ${message.role === 'user' ? 'student' : 'coach'}${edit?.id === message.id ? ' editing' : ''}${fieldbook && message.role === 'assistant' && messageIndex === 1 && isFieldbookSample(visibleMessages[0]?.content ?? '') ? ' fieldbook-sample-coach' : ''}`} key={message.id}>
       <h3>{message.role === 'user' ? 'You' : 'Coach'}</h3>
       {edit?.id === message.id ? <form className="message-edit" aria-label="Edit your message" onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelEdit(message.id); }
@@ -916,9 +995,12 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
       </button>
     </div> : null}
     {checkIn ? <CoachCheckIn checkIn={checkIn} onAct={item => insertScaffold(item.scaffold, 'project')} onDismiss={dismissCheckIn}/> : null}
-    {showChips ? <StageStarters stageId={project.current_stage} disabled={externalBlocked} collapsed={startersCollapsed} setCollapsed={setStartersCollapsed} onChoose={choosePrompt}/> : null}
-    {showHmwEvaluation ? <div className="stage-starters hmw-evaluation">
-      <p className="supporting">Check the trade-offs before you decide whether to move on.</p>
+    {showFieldFollowUps && !(stageSuggestions && showChips) ? <div className="fieldbook__actions" aria-label="Explore your fieldwork">
+      {fieldFollowUpActions}
+    </div> : null}
+    {showChips && (!fieldbook || stageSuggestions) ? <StageStarters stageId={project.current_stage} disabled={externalBlocked} collapsed={startersCollapsed} setCollapsed={setStartersCollapsed} onChoose={choosePrompt} followUps={stageSuggestions && showFieldFollowUps ? fieldFollowUpActions : undefined}/> : null}
+    {showHmwEvaluation ? <div className={`stage-starters hmw-evaluation${stageSuggestions ? ' stage-suggestion' : ''}`}>
+      <p className="supporting">{stageSuggestions ? HMW_FORMAT_CUE : 'Check the trade-offs before you decide whether to move on.'}</p>
       <div className="stage-chips">
       <button type="button" disabled={turnBusy || busy || projectUncertain || externalBlocked || feedbackBusy}
         onClick={() => void send(false, { key: newRequestKey(), text: 'Evaluate my HMW.', intent: 'project', preserveDraft: true })}>
@@ -1023,7 +1105,7 @@ export function Conversation({ page, project, owner, refresh, expired, busy, loa
           closePath();
         }
       }}>
-      <ThinkingPath projectMode={projectMode} bookmarks={visibleBookmarks?.messages ?? []} bookmarkError={bookmarkError} bookmarksReady={!!visibleBookmarks}
+      <ThinkingPath studentName={studentName} projectMode={projectMode} bookmarks={visibleBookmarks?.messages ?? []} bookmarkError={bookmarkError} bookmarksReady={!!visibleBookmarks}
         refreshBookmarks={() => { void readBookmarks().catch(() => setBookmarkError('Could not load bookmarks. Try again.')); }}
         jumpToMessage={id => void jumpToMessage(id)} removeStar={id => void star(id, false)} key={pathTab.n} project={project} title={displayTitle} initialTab={pathTab.tab} onTabChange={tab => setPathTab(value => ({ ...value, tab }))} insertScaffold={insertScaffold}
         disabled={reviewDisabled}

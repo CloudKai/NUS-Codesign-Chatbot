@@ -5,7 +5,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Conversation } from './Conversation';
+import { Conversation, type HomeProjectAction } from './Conversation';
 import { WorkspaceLayoutContext, useWorkspaceLayout } from './workspaceLayout';
 import { createReaderQueryClient } from './api/queryClient';
 import { browserClient } from './api/client';
@@ -42,12 +42,12 @@ function projectAt(currentStage: string): Project {
   };
 }
 
-function Chat({ project }: { project: Project }) {
+function Chat({ project, homeAction, consumed, busy = false, mapMessageId }: { mapMessageId?: string; project: Project; homeAction?: HomeProjectAction; consumed?: (n: number) => void; busy?: boolean }) {
   const layout = useWorkspaceLayout();
   return <WorkspaceLayoutContext.Provider value={layout}>
-    <Conversation page={page} project={project} owner="a" preferredIntent="project" seededBookmarks={null}
+    <Conversation mapMessageId={mapMessageId} homeAction={homeAction} onHomeActionConsumed={consumed} page={page} project={project} owner="a" preferredIntent="project" seededBookmarks={null}
       refresh={async () => {}} expired={() => {}} onHelp={() => {}} showStarters={false} externalBlocked={false}
-      activity={() => {}} locateMessage={async () => true} busy={false} loadEarlier={async () => {}}
+      activity={() => {}} locateMessage={async () => true} busy={busy} loadEarlier={async () => {}}
       onArtifactSelectionConsumed={() => {}}/>
   </WorkspaceLayoutContext.Provider>;
 }
@@ -59,11 +59,17 @@ function mount(project: Project) {
   return { view, show: (next: Project) => view.rerender(tree(next)) };
 }
 
-afterEach(() => { cleanup(); sessionStorage.clear(); });
+afterEach(() => { cleanup(); sessionStorage.clear(); document.head.querySelectorAll('meta[name="course-code"]').forEach(node => node.remove()); });
 
 class ResizeObserverStub { observe() {} unobserve() {} disconnect() {} }
 vi.stubGlobal('ResizeObserver', ResizeObserverStub);
 vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+
+/** Preserve generic-layout coverage independently of the runtime CDE2300 fallback. */
+function useGenericCourse() {
+  const meta = document.createElement('meta');
+  meta.name = 'course-code'; meta.content = 'CDE9999'; document.head.append(meta);
+}
 
 it('shows the new stage check-in after a dismissal in the previous stage', () => {
   const { show } = mount(projectAt('problem_identification'));
@@ -165,6 +171,7 @@ it('offers exactly Design coaching and Lecture help in the composer', () => {
 });
 
 it('switches the composer to Lecture help: its placeholder and no stage starters', () => {
+  useGenericCourse();
   mountLecture(startedProject(), true);
   const field = () => document.getElementById('lecture-question') as HTMLTextAreaElement;
   expect(screen.getByRole('region', { name: 'Suggestions for this stage' })).toBeTruthy();
@@ -335,6 +342,7 @@ it('keeps the composer area clear while a stage decision card is showing', () =>
 });
 
 it('starts a phone composer with the suggestions collapsed into one row', () => {
+  useGenericCourse();
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 767px'),
     media: query, addEventListener() {}, removeEventListener() {} }));
   try {
@@ -349,6 +357,7 @@ it('starts a phone composer with the suggestions collapsed into one row', () => 
 });
 
 it('clears the phone composer prompts while the student is typing, and restores them on blur', () => {
+  useGenericCourse();
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 767px'),
     media: query, addEventListener() {}, removeEventListener() {} }));
   try {
@@ -417,6 +426,7 @@ it('keeps the mode description out of the actions row while still describing the
 });
 
 it('keeps the focused phone layout through a tap inside the composer', async () => {
+  useGenericCourse();
   vi.stubGlobal('matchMedia', phoneMatchMedia);
   try {
     mountLecture(startedProject(), true);
@@ -441,6 +451,7 @@ it('keeps the focused phone layout through a tap inside the composer', async () 
 });
 
 it('keeps the focused phone layout through a tap anywhere in the conversation', async () => {
+  useGenericCourse();
   vi.stubGlobal('matchMedia', phoneMatchMedia);
   try {
     mountLecture(startedProject(), true);
@@ -483,4 +494,170 @@ it('hides the HMW chip under a pending decision while the phone keyboard is up',
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   }
+});
+
+it('offers the editable CDE2300 sample only in an empty Design coaching chat and keeps typed drafts', () => {
+  // Missing metadata uses the runtime CDE2300 fallback.
+  const emptyPage = { ...page, messages: [], total_count: 0 };
+  mountLecture(projectAt('problem_identification'), true, { page: emptyPage });
+  expect(screen.getByText('Explore a pedestrian crossing, or start with your own observation below.')).toBeTruthy();
+  const composer = screen.getByRole('textbox', { name: 'Your project contribution' }) as HTMLTextAreaElement;
+  fireEvent.click(screen.getByRole('button', { name: 'Try sample project' }));
+  expect(composer.value).toBe('I saw two older people wait for another green light even though there were 12 seconds left. I think they need a longer crossing time.');
+  fireEvent.change(composer, { target: { value: 'My project notes.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Try sample project' }));
+  expect(composer.value).toContain('My project notes.');
+  expect(composer.value).toContain('I saw two older people wait for another green light even though there were 12 seconds left. I think they need a longer crossing time.');
+  expect(screen.getByRole('region', { name: 'Saved conversation' }).classList.contains('fieldbook')).toBe(true);
+  fireEvent.click(screen.getByRole('radio', { name: 'Lecture help' }));
+  expect(screen.queryByRole('button', { name: 'Try sample project' })).toBeNull();
+});
+
+it('shows the CDE2300 stage format outside an empty composer and only inserts a draft', () => {
+  const fetchMock = vi.fn((_url: unknown) => new Promise(() => {}));
+  vi.stubGlobal('fetch', fetchMock);
+  mountLecture(projectAt('problem_identification'), true, { page: { ...page, messages: [], total_count: 0 } });
+  const action = screen.getByRole('button', { name: 'Draft my HMW' });
+  expect(action.closest('form')).toBeNull();
+  expect(screen.getByText('How might we … for … so that …?')).toBeTruthy();
+  expect(screen.queryByLabelText('Coach check-in')).toBeNull();
+  fireEvent.click(action);
+  expect((document.getElementById('lecture-question') as HTMLTextAreaElement).value).toContain('for … (user)');
+  expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/stream'))).toBe(false);
+  expect(screen.queryByRole('button', { name: 'Draft my HMW' })).toBeNull();
+});
+
+it('honors the Starter prompts preference in an empty CDE2300 chat', () => {
+  mountLecture(projectAt('problem_identification'), false, { page: { ...page, messages: [], total_count: 0 } });
+  expect(screen.queryByRole('button', { name: 'Draft my HMW' })).toBeNull();
+});
+
+it('uses API eligibility to show evaluation instead of a normal HMW draft prompt', () => {
+  mountLecture({ ...projectAt('problem_identification'), hmw_evaluation_available: true }, true,
+    { page: { ...page, messages: [], total_count: 0 } });
+  expect(screen.getByRole('button', { name: 'Evaluate my HMW' }).closest('.hmw-evaluation')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Draft my HMW' })).toBeNull();
+  expect(screen.getByText('How might we … for … so that …?')).toBeTruthy();
+});
+
+
+it('keeps the CDE2300 composer draft when Summary contains only ratings and stage feedback', () => {
+  Object.defineProperty(HTMLDialogElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() });
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    show: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+  });
+  mountLecture(startedProject());
+  const composer = screen.getByRole('textbox', { name: 'Your project contribution' }) as HTMLTextAreaElement;
+  fireEvent.change(composer, { target: { value: 'Keep this project draft.' } });
+  fireEvent.click(screen.getByRole('button', { name: /^Review/ }));
+  const review = within(screen.getByRole('dialog', { name: /^Review/ }));
+  fireEvent.click(review.getByRole('tab', { name: 'Summary' }));
+  const summary = review.getByRole('tabpanel', { name: 'Summary' });
+  expect(summary.children).toHaveLength(2);
+  expect(within(summary).getByRole('region', { name: 'Facione critical-thinking skills' })).toBeTruthy();
+  expect(within(summary).getByRole('heading', { name: 'Stage feedback' })).toBeTruthy();
+  expect(summary.textContent).not.toMatch(/Your next step|Field notes|Confirmed decisions|Preview practice/);
+  fireEvent.click(review.getByRole('tab', { name: 'Progression' }));
+  expect(composer.value).toBe('Keep this project draft.');
+});
+
+
+it('delivers a mounted Home tool once, preserving the student draft and rejecting a stale stage', () => {
+  sessionStorage.setItem('codesign-mode:a:ch1', JSON.stringify({ text: 'My own draft', pending: null, intent: 'project' }));
+  const client = createReaderQueryClient();
+  const consumed = vi.fn();
+  const action: HomeProjectAction = { owner: 'a', id: 'ch1', action: 'tool', stageId: 'problem_identification', n: 1 };
+  const tree = (homeAction?: HomeProjectAction) => <QueryClientProvider client={client}><Chat project={projectAt('problem_identification')} homeAction={homeAction} consumed={consumed}/></QueryClientProvider>;
+  const view = render(tree());
+  view.rerender(tree(action));
+  const draft = screen.getByRole('textbox') as HTMLTextAreaElement;
+  expect(draft.value).toContain('My own draft');
+  expect(draft.value).toContain('How might we');
+  const inserted = draft.value;
+  view.rerender(tree({ ...action }));
+  expect(draft.value).toBe(inserted);
+  expect(consumed).toHaveBeenCalledTimes(1);
+  view.rerender(tree({ ...action, n: 2, stageId: 'concept_generation' }));
+  expect(draft.value).toBe(inserted);
+});
+
+it('delivers Improve on a fresh mount once without sending or losing typed text', () => {
+  sessionStorage.setItem('codesign-mode:a:ch1', JSON.stringify({ text: 'Student words', pending: null, intent: 'project' }));
+  const client = createReaderQueryClient();
+  const action: HomeProjectAction = { owner: 'a', id: 'ch1', action: 'improve', stageId: '', n: 10 };
+  const consumed = vi.fn();
+  render(<QueryClientProvider client={client}><Chat project={projectAt('problem_identification')} homeAction={action} consumed={consumed}/></QueryClientProvider>);
+  const draft = screen.getByRole('textbox') as HTMLTextAreaElement;
+  expect(draft.value).toContain('Student words');
+  expect(draft.value).toContain('My idea:');
+  expect(draft.value).toContain("What I'd like feedback on:");
+  expect(consumed).toHaveBeenCalledOnce();
+});
+
+it('does not consume another owner or chat Home action', () => {
+  const client = createReaderQueryClient();
+  const consumed = vi.fn();
+  render(<QueryClientProvider client={client}><Chat project={projectAt('problem_identification')} homeAction={{ owner: 'other', id: 'ch1', action: 'improve', stageId: '', n: 1 }} consumed={consumed}/></QueryClientProvider>);
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
+  expect(consumed).not.toHaveBeenCalled();
+});
+
+it.each([['feedback', 'Summary'], ['decision', 'Progression']] as const)('opens Home %s in the requested Review view without changing stage', (action, tab) => {
+  sessionStorage.setItem('codesign-mode:a:ch1', JSON.stringify({ text: 'Keep this', pending: null, intent: 'lecture' }));
+  const client = createReaderQueryClient();
+  const project = projectAt('problem_identification');
+  render(<QueryClientProvider client={client}><Chat project={project} homeAction={{ owner: 'a', id: 'ch1', action, stageId: project.current_stage, n: 1 }}/></QueryClientProvider>);
+  expect(screen.getByRole('tab', { name: tab }).getAttribute('aria-selected')).toBe('true');
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Keep this');
+  expect(project.current_stage).toBe('problem_identification');
+});
+
+
+it.each(['pending', 'evaluation', 'completed'] as const)('rejects Home tools when the project newly becomes %s', state => {
+  const client = createReaderQueryClient();
+  const project = projectAt('problem_identification');
+  if (state === 'evaluation') project.hmw_evaluation_available = true;
+  if (state === 'completed') project.stages[0].completed = true;
+  if (state === 'pending') project.pending = { from_stage: 'problem_identification', to_stage: 'concept_generation', rationale: 'Ready' } as Project['pending'];
+  const consumed = vi.fn();
+  render(<QueryClientProvider client={client}><Chat project={project} homeAction={{ owner: 'a', id: 'ch1', action: 'tool', stageId: project.current_stage, n: 1 }} consumed={consumed}/></QueryClientProvider>);
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
+  expect(consumed).toHaveBeenCalledOnce();
+});
+
+it('waits for the new-chat busy lock before inserting Improve once', () => {
+  const client = createReaderQueryClient();
+  const consumed = vi.fn();
+  const action: HomeProjectAction = { owner: 'a', id: 'ch1', action: 'improve', stageId: '', n: 1 };
+  const tree = (busy: boolean) => <QueryClientProvider client={client}><Chat project={projectAt('problem_identification')} busy={busy} homeAction={action} consumed={consumed}/></QueryClientProvider>;
+  const view = render(tree(true));
+  expect(consumed).not.toHaveBeenCalled();
+  view.rerender(tree(false));
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toContain('My idea:');
+  expect(consumed).toHaveBeenCalledOnce();
+});
+
+it('closes restored Review when Home explicitly requests an editable tool', () => {
+  sessionStorage.setItem('codesign-review:a:ch1', JSON.stringify({ open: true, tab: 'Summary' }));
+  sessionStorage.setItem('codesign-mode:a:ch1', JSON.stringify({ text: 'My notes', pending: null, intent: 'project' }));
+  const client = createReaderQueryClient();
+  render(<QueryClientProvider client={client}><Chat project={projectAt('problem_identification')} homeAction={{ owner: 'a', id: 'ch1', action: 'tool', stageId: 'problem_identification', n: 1 }}/></QueryClientProvider>);
+  expect(screen.getByLabelText('Saved conversation').classList.contains('review-open')).toBe(false);
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toContain('My notes');
+  expect(JSON.parse(sessionStorage.getItem('codesign-review:a:ch1') || '{}').open).toBe(false);
+});
+
+
+it('opens an explicit original-message link through restored Review without preventing later Review reopening', async () => {
+  sessionStorage.setItem('codesign-review:a:ch1', JSON.stringify({ open: true, tab: 'Summary' }));
+  const scroll = vi.fn();
+  HTMLElement.prototype.scrollIntoView = scroll;
+  const client = createReaderQueryClient();
+  render(<QueryClientProvider client={client}><Chat project={projectAt('problem_identification')} mapMessageId="m1"/></QueryClientProvider>);
+  await waitFor(() => expect(document.activeElement?.id).toBe('message-m1'));
+  expect(scroll).toHaveBeenCalled();
+  expect(screen.getByLabelText('Saved conversation').classList.contains('review-open')).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+  expect(screen.getByLabelText('Saved conversation').classList.contains('review-open')).toBe(true);
 });

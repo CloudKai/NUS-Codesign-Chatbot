@@ -1,7 +1,7 @@
 /**
- * Lecture help QA for the three-mode composer against the disposable mock stack.
+ * Lecture help QA for the two-mode composer against the disposable mock stack.
  *
- * The third mode posts to its own saved lecture route and must not inherit the
+ * Lecture help posts to its own saved lecture route and must not inherit the
  * Thinking Path aids (starters, check-ins, the HMW chip, stage controls, or the
  * "Use in my project" affordance). Covered at 1440×900 and 390×844 in light and
  * dark, with native radio keyboard semantics and phone target sizes measured.
@@ -10,7 +10,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { startStack, tempWorkspace, type Stack } from './stack';
 
-const SHOTS = '/private/tmp/codesign-loading/lecture';
+const SHOTS = 'output/playwright/loading/lecture';
 const WORKSPACE = tempWorkspace('codesign-pw-lecture-');
 const PORT = 8148;
 const PLAIN_TURN = 'Older residents near the market cannot finish crossing before the light changes.';
@@ -163,10 +163,22 @@ for (const combo of COMBOS) {
         'Work through your project. The coach may suggest moving on.');
       expect(await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.value ?? null)).toBe('project');
 
+      // The format is visible before the coach has any work to evaluate.
+      const draftHmw = page.getByRole('button', { name: 'Draft my HMW', exact: true });
+      const projectDraft = page.getByRole('textbox', { name: 'Your project contribution' });
+      await expect(page.locator('.composer .stage-starters')).toHaveCount(0);
+      await expect(draftHmw).toBeVisible();
+      await expect(page.locator('.stage-starters')).toContainText(/How might we .* for .* so that/i);
+      await expect(page.getByRole('button', { name: 'Evaluate my HMW' })).toHaveCount(0);
+      await draftHmw.click();
+      await expect(projectDraft).toHaveValue(/^How might we[\s\S]+for[\s\S]+so that/i);
+      await expect(page.locator('.message.student')).toHaveCount(0);
+
       // A design turn gives the transcript the aids a lecture turn must not carry.
       await send(page, PLAIN_TURN, 1);
+      if (phone) await projectDraft.blur();
       await clearCheckIn(page);
-      await expect(page.locator('.stage-starters')).toHaveCount(1);
+      await expect(draftHmw).toBeVisible();
       await expect(page.getByRole('button', { name: 'Evaluate my HMW' })).toHaveCount(0);
 
       // Lecture help: its own placeholder and none of the design aids.
@@ -202,8 +214,17 @@ for (const combo of COMBOS) {
 
       // A workable HMW shows the evaluation chip, which lecture mode then drops.
       await send(page, HMW_TURN, 2);
+      if (phone) await projectDraft.blur();
       const chip = page.getByRole('button', { name: 'Evaluate my HMW' });
       await expect(chip).toBeVisible({ timeout: 30_000 });
+      await expect(draftHmw).toHaveCount(0);
+      await expect(page.locator('.hmw-evaluation')).toContainText(/How might we .* for .* so that/i);
+      if (phone) {
+        await page.setViewportSize({ width: 320, height });
+        await expect(chip).toBeInViewport({ ratio: 1 });
+        expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await page.setViewportSize({ width, height });
+      }
       await chooseMode(page, 'Lecture help');
       await expect(page.getByRole('button', { name: 'Evaluate my HMW' })).toHaveCount(0);
       await expect(page.locator('.stage-starters')).toHaveCount(0);

@@ -91,7 +91,9 @@ it('states truthfully when there is no saved work yet', async () => {
   stubBackend({ project: { ...project, review: { project_brief: { status: 'missing', version: '', brief: null },
     summary: '', strengths: [], improvements: [], facione_scores: [] } } });
   renderHome();
-  expect(await screen.findByText('No documents yet.')).toBeTruthy();
+  await screen.findByText('Describe the affected people.');
+  expect(screen.queryByText('Recent documents')).toBeNull();
+  expect(screen.queryByText('Project details')).toBeNull();
   expect(screen.queryByText(/Create one from your notebook/)).toBeNull();
   expect(screen.queryByText(/Name who is affected/)).toBeNull();
 });
@@ -111,9 +113,7 @@ it('shows the persisted recap of the most recently confirmed milestone', async (
   const recap = await screen.findByRole('region', { name: 'Milestone recap' });
   expect(recap.textContent).toContain('Problem identification');
   expect(recap.textContent).toContain('Named the unsafe peak-hour crossing.');
-  expect(recap.textContent).toContain('Moved from a vague complaint to a specific need.');
-  expect(recap.textContent).toContain('Who else is affected?');
-  expect(recap.textContent).toContain('Describe two different concepts.');
+  expect(recap.textContent).not.toContain('Describe two different concepts.');
 });
 
 it('shows To Work on with the AI rationale and a single Continue, without stage buttons on Home', async () => {
@@ -180,4 +180,156 @@ it('keeps the Not graded notice at the top of the Home pane, outside the reading
   expect(notice?.closest('.home-column')).toBeNull();
   const heading = screen.getByRole('heading', { name: /Good (morning|afternoon|evening)/ });
   expect(notice!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('offers all three start intents and keeps the five-stage guide folded', () => {
+  const startChat = vi.fn();
+  render(<HomeView owner="a" name="Kai" entries={[]} summaries={{}} locked={false}
+    openChat={vi.fn()} startChat={startChat}/>);
+  for (const [label, intent] of [['Start my design project', 'project'], ['Improve an idea', 'improve'], ['Ask a lecture question', 'lecture']]) {
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(startChat).toHaveBeenLastCalledWith(intent);
+  }
+  expect(screen.getByText('What would you like to work on?')).toBeTruthy();
+  expect(document.querySelector('details')?.open).toBe(false);
+});
+
+it('always reopens the latest lecture chat even without saved project work', async () => {
+  stubBackend({ project: { ...project, stages: [] } });
+  const openChat = vi.fn();
+  render(<HomeView owner="a" name="Kai" entries={[chat]} summaries={summaries} locked={false}
+    openChat={openChat} startChat={vi.fn()}/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(openChat).toHaveBeenCalledWith('ch1');
+  expect(screen.queryByRole('img', { name: /Thinking Path/ })).toBeNull();
+});
+
+it('keeps Continue available when the saved project cannot be read', async () => {
+  browserClient.setConfig({ baseUrl: 'https://app.test' });
+  vi.stubGlobal('fetch', vi.fn(() => jsonResponse({ detail: 'unavailable' }, 503)));
+  const openChat = vi.fn();
+  render(<HomeView owner="a" name="Kai" entries={[chat]} summaries={summaries} locked={false}
+    openChat={openChat} startChat={vi.fn()}/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(openChat).toHaveBeenCalledWith('ch1');
+});
+
+it('switches horizontal tabs with arrow keys and shows recent previews', () => {
+  stubBackend();
+  renderHome();
+  const resume = screen.getByRole('tab', { name: 'Resume' });
+  fireEvent.keyDown(resume, { key: 'ArrowRight' });
+  expect(screen.getByRole('tab', { name: 'Recent chats' }).getAttribute('aria-selected')).toBe('true');
+  expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Recent chats' }));
+  expect(screen.getByText(summaries.ch1.preview!)).toBeTruthy();
+  fireEvent.keyDown(document.activeElement!, { key: 'End' });
+  expect(screen.getByRole('button', { name: 'Improve an idea' })).toBeTruthy();
+});
+
+it('routes pending decisions without offering a competing tool', async () => {
+  stubBackend({ project: { ...project, pending: { id: 'tr', from_stage: project.current_stage,
+    to_stage: 'concept_generation', rationale: 'Consider moving on.' } } });
+  const onProjectAction = vi.fn();
+  render(<HomeView owner="a" name="Kai" entries={[chat]} summaries={summaries} locked={false}
+    openChat={vi.fn()} startChat={vi.fn()} onProjectAction={onProjectAction}/>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review decision' }));
+  expect(onProjectAction).toHaveBeenCalledWith('ch1', 'decision', 'problem_identification');
+  expect(screen.queryByRole('button', { name: /Try a/ })).toBeNull();
+});
+
+it('ignores project data belonging to another owner or chat', async () => {
+  stubBackend({ project: { ...project, owner_id: 'other' } });
+  renderHome();
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(screen.queryByText(/Students cross unsafely/)).toBeNull();
+  expect(screen.queryByRole('img', { name: /Thinking Path/ })).toBeNull();
+});
+
+it('preserves the existing Home layout for CDE5311', () => {
+  const meta = document.createElement('meta');
+  meta.name = 'course-code'; meta.content = 'CDE5311'; document.head.append(meta);
+  try {
+    render(<HomeView owner="a" name="Kai" entries={[]} summaries={{}} locked={false}
+      openChat={vi.fn()} startChat={vi.fn()}/>);
+    expect(screen.getByText('Your Thinking Path has five stages')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Improve an idea' })).toBeNull();
+    expect(document.querySelector('.home2300')).toBeNull();
+  } finally { meta.remove(); }
+});
+
+it('opens Summary feedback and the shared tool for another stage', async () => {
+  stubBackend({ project: { ...project, current_stage: 'design_specification', stages: [{
+    ...project.stages[0], id: 'design_specification', label: 'Design specification',
+  }] } });
+  const onProjectAction = vi.fn();
+  render(<HomeView owner="a" name="Kai" entries={[chat]} summaries={summaries} locked={false}
+    openChat={vi.fn()} startChat={vi.fn()} onProjectAction={onProjectAction}/>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review feedback' }));
+  expect(onProjectAction).toHaveBeenLastCalledWith('ch1', 'feedback', 'design_specification');
+  fireEvent.click(screen.getByRole('button', { name: 'Set selection criteria' }));
+  expect(onProjectAction).toHaveBeenLastCalledWith('ch1', 'tool', 'design_specification');
+  expect(screen.queryByText(/Strongest skill|Next to grow/)).toBeNull();
+});
+
+it('keeps milestone history folded and opens its original saved message', async () => {
+  stubBackend({ project: { ...project, recaps: [{ id: 'recap', stage_id: 'problem_identification',
+    stage_label: 'Problem identification', transition_id: 'tr', next_stage_id: 'concept_generation',
+    next_stage_label: 'Concept generation', next_action: 'Explore alternatives.', accomplishments: 'Defined the need.',
+    changes: '', gaps: [], relevant_work: [{ message_id: 'm1', preview: 'The need.' }],
+    confirmed_at: '2026-12-01T00:00:00Z' }] } });
+  const openChat = vi.fn();
+  render(<HomeView owner="a" name="Kai" entries={[chat]} summaries={summaries} locked={false}
+    openChat={openChat} startChat={vi.fn()}/>);
+  await screen.findByText('Defined the need.');
+  const details = screen.getByText('Project details').closest('details')!;
+  expect(details.open).toBe(false);
+  fireEvent.click(screen.getByText('Project details'));
+  expect(screen.getByRole('combobox', { name: 'Saved milestone' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Find original message' }));
+  expect(openChat).toHaveBeenCalledWith('ch1', 'm1');
+});
+
+it('uses the latest milestone evidence when the current stage has no contribution', async () => {
+  stubBackend({ project: { ...project, current_stage: 'design_specification', stages: [project.stages[0], {
+    ...project.stages[0], id: 'design_specification', student_work: [],
+  }], recaps: [{ id: 'latest', stage_id: 'concept_generation', stage_label: 'Concept generation',
+    transition_id: 'tr', next_stage_id: 'design_specification', next_stage_label: 'Design specification',
+    next_action: '', accomplishments: '', changes: '', gaps: [], confirmed_at: '2026-12-01T00:00:00Z',
+    relevant_work: [{ message_id: 'recent', preview: 'A recent concept for safer crossings.' }] }] } });
+  renderHome();
+  expect(await screen.findByText('“A recent concept for safer crossings.”')).toBeTruthy();
+  expect(screen.queryByText(/Students cross unsafely/)).toBeNull();
+});
+
+it.each([['other', 'nb1'], ['a', 'other-notebook']])('hides artifacts with mismatched response scope %s/%s', async (ownerId, threadId) => {
+  browserClient.setConfig({ baseUrl: 'https://app.test' });
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes('/reader/session')) return jsonResponse({ owner_id: 'a' });
+    if (url.endsWith('/artifacts')) return jsonResponse({ owner_id: ownerId, thread_id: threadId,
+      kinds: [], artifacts: [{ id: 'private', thread_id: threadId, title: 'Private document', kind: 'notes',
+        schema_version: 1, revision: 1, origin: 'editor', created_at: '', updated_at: '' }] });
+    if (url.includes('/project')) return jsonResponse(project);
+    return jsonResponse({}, 404);
+  }));
+  renderHome();
+  await screen.findByText('Describe the affected people.');
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input]) => (input instanceof Request ? input.url : String(input)).endsWith('/artifacts'))).toBe(true));
+  expect(screen.queryByText('Private document')).toBeNull();
+});
+
+it('offers Continue and Review feedback without a concept generation tool', async () => {
+  stubBackend({ project: { ...project, current_stage: 'concept_generation', stages: [{
+    ...project.stages[0], id: 'concept_generation', label: 'Concept generation',
+  }] } });
+  const openChat = vi.fn();
+  const onProjectAction = vi.fn();
+  render(<HomeView owner="a" name="Kai" entries={[chat]} summaries={summaries} locked={false}
+    openChat={openChat} startChat={vi.fn()} onProjectAction={onProjectAction}/>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review feedback' }));
+  expect(onProjectAction).toHaveBeenCalledWith('ch1', 'feedback', 'concept_generation');
+  expect(Array.from(document.querySelectorAll('.fieldbook-resume-actions button')).map(button => button.textContent?.trim())).toEqual(['Continue', 'Review feedback']);
+  expect(screen.queryByText(/creative matrix/i)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(openChat).toHaveBeenCalledWith('ch1');
 });

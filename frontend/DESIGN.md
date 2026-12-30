@@ -157,24 +157,27 @@ read-only check in between; only a failed or interrupted stream uses recovery.
   composer. The milestone banner keeps the area to itself, then the HMW evaluation (the pending
   decision's own action, so it stays reachable), then one coach check-in, then the stage starters.
   A busy turn, a draft being typed, or a pending decision card in the transcript clears the
-  check-in and starters, so the card is the only prompt. Phones open the starters collapsed as
-  one row with Show suggestions, and while the composer field has focus every prompt - the HMW
+  check-in and starters, so the card is the only prompt. In CDE2300, the current
+  stage suggestion and **More tools** sit above the composer. Other courses offer **Show suggestions**
+  on phones. While the phone composer field has focus every prompt above it - the HMW
   chip included - and the composer reassurance step aside for the transcript, returning on blur.
   A tap inside the composer keeps that focused layout until its click lands, so tapping Send is
   never lost to a reflow. A stage entered by a confirmed move shows no no-work check-in until the
   student has shared something in it.
-- **Home:** shown when no chat is open and from the Home navigation item. Greets the
-  student, offers one Continue card for the most recent chat and up to three recent rows.
-  The persistent "Not graded" reassurance sits at the top-right of the Home pane, above
-  the greeting and outside the 680 px reading column (a full-width block above the
-  greeting at 560 px and below), so it no longer competes with the greeting or card.
-  Chats without a saved preview (empty, untitled) are never listed. When the chat has project
-  work the card shows the stage stepper and strongest and next-to-grow skills. A pending
-  stage decision replaces the next-action text with "Ready for {stage}?" and Move on / Stay
-  here, which use the in-chat resolve endpoint and lock rules.
-  With no chats it explains the five stages and offers Start my design project and
-  Ask a lecture question, described as "Get an answer from your course materials."; the
-  lecture action opens a new chat in Lecture help.
+- **Home** keeps the grading reassurance separate from the reading column.
+  In CDE2300, new students choose **Start my design project**, **Improve an idea**
+  or **Ask a lecture question**. The five stages sit in a closed disclosure.
+  Once a saved chat has a preview, show keyboard-accessible **Resume**,
+  **Recent chats** and **Start new** tabs. Keep Continue available even if
+  project data is missing. Show the current stage name on phones, a short
+  excerpt and one next action. Omit the tool shortcut during Concept
+  generation. Other stages can offer one applicable tool. Tool and
+  idea prompts are editable and unsent. Review feedback opens Summary.
+  A pending move replaces the feedback link with Review decision and
+  defers the decision to Progression. Keep dated milestones, original-message
+  links, comments and documents in the closed Project details disclosure.
+  The recent list shows up to four saved chats. Other courses retain the
+  original Home layout.
 - **Chat header:** the title is a breadcrumb inside a notebook ("Notebook › Chat"; the notebook
   part opens the notebook and truncates first), so there is no separate folder row. One Review
   button replaces the stepper and the old Review button. In Design coaching, when the chat has project work (saved
@@ -202,8 +205,16 @@ read-only check in between; only a failed or interrupted stream uses recovery.
   (returning after 24 hours, no work in stage, last review item, skill to grow). No model
   call, never saved as a message, dismissal kept per chat and stage for the tab session,
   so a stage change shows that stage's card.
-- **Stage starters:** up to three chips for the current stage in Design coaching while the
-  composer is empty. All scaffold buttons (chips, Work on this, Build on this, Practice,
+- **Stage starters:** In CDE2300 Design coaching, show one short cue and one
+  action even before the first turn when starter prompts are enabled. Show
+  **Draft my HMW** with “How might we … for … so that …?” before evaluation
+  becomes available. Concept generation keeps the cue and **More tools**
+  without featuring an activity. Later stages feature selection criteria,
+  riskiest assumption and reflection in order. Put secondary
+  starters and relevant fieldwork follow-ups in **More tools**. On phones,
+  leave the keyboard closed when a new CDE2300 design chat opens.
+  Other courses keep up to three chips for the current stage.
+  All scaffold buttons (chips, Work on this, Build on this, Practice,
   Use in my project, check-in actions) insert editable text through one helper and never send.
 - **HMW evaluation:** the **Evaluate my HMW** button replaces suggestions above the
   composer in Design coaching once the saved Problem Identification draft is
@@ -213,29 +224,35 @@ read-only check in between; only a failed or interrupted stream uses recovery.
   the suggestion chip style and keeps a 44px target on phones.
 - **Reasoning starters:** short labeled buttons append editable scaffolds while
   preserving existing text. Mobile shows two starters and expands the rest on request.
-- **Review Summary:** a single reading column starts with a softly tinted
-  **Your next step** card with the recommended action in text.
-  The practice card leads with its question, then shows one saved excerpt.
-  **Find this message** and **Practice this** share the card footer. The practice action shares the excerpt
-  and inserts the visible question as an editable draft. The question suits a
-  proposal or question as well as an observation. A clearly labelled general
-  exercise appears when skill feedback is available without suitable saved work.
-  The action hierarchy and single-column layout hold in the 320 px dock and phone modal.
-  Text links and disclosures retain visible focus and 44px phone targets.
-  The available **Project brief**, **Confirmed decisions**, **Stage feedback**,
-  and **Critical-thinking skills** sections sit under **Project details** as
-  native disclosures in one bordered group with outline icons. They start
-  closed and opening one closes the previous section. Empty
-  sections are omitted. The brief keeps its five
+- **Review Summary.** In CDE2300, lead with **Facione critical-thinking skills**
+  immediately followed by **Stage feedback**. Show all six rows by default.
+  Each row has four segments and a score out of four with a level, or
+  **Not yet assessed**. **Show tips** reveals suggestions and definitions.
+  List all five stages with counts for **Going well** and **To work on**
+  or an empty state. Allow students to open stages independently and
+  collapse either feedback group. Enclose the heading and comments in one
+  green border for strengths and a separate amber border for improvements.
+  Keep the labels and icons visible so colour is never the only cue. Address
+  the student once, on the first action, when a personal name is available.
+  Otherwise start with the action. End CDE2300 Summary after stage feedback.
+  Other courses start with the tinted **Your next step** card and
+  keep skills and stage feedback under their project disclosures.
+  **Practice this** inserts an editable exercise for a skill to develop
+  based on saved ratings. Use a linked excerpt when available and a general
+  exercise otherwise. **Find this message** returns to the original work.
+  Use a single column in the 320 px dock and phone modal. Preserve visible
+  keyboard focus and 44 px phone targets.
+  Outside CDE2300, the brief keeps its five
   categories, explicit generation and retry, and version-bound saved result.
   Confirmed decisions stay newest first, with dates and saved-message links.
-  Stage feedback shows one stage at a time. It starts on the current stage
-  when feedback exists, or the furthest stage with feedback. A picker lists
-  only stages with feedback when there is more than one. Green labels mark
-  what's going well and amber labels mark what to work on. Critical-thinking
-  skills opens on the practice skill. Its two-column selector changes the
-  visible card, which puts the tip above the level and score.
-  Design coaching Review first opens on Progression, then remembers view and open/closed choice
+  Green labels mark what's going well and amber labels mark what to work on.
+  Outside CDE2300, Stage feedback shows one stage at a time. It starts
+  on the current stage when feedback exists, otherwise the furthest stage
+  with feedback. The two-column skill selector opens on the practice skill.
+  In CDE2300, Summary opens first unless a stage decision is pending.
+  The crossing sample includes an editable interview prompt.
+  Other courses first open Design coaching Review on Progression.
+  All courses remember the view and open/closed choice
   per verified owner/chat in this browser tab. Visibility changes still clear
   private content and verify the owner before restoring it. Display preferences
   contain no transcript or feedback; sign-out clears them. Close/header toggle,
@@ -289,14 +306,15 @@ read-only check in between; only a failed or interrupted stream uses recovery.
   `crypto.randomUUID` when it exists and a `getRandomValues` UUID on plain-HTTP origins, so sending never throws.
   A newer Review status replaces the short "Project summary downloaded." note.
 
-- **Course tools:** stage chips above the composer and the "Tools from the course" list in
-  each opened Review stage insert fill-in templates taken from the CDE2300 lecture notes:
-  job statement (WHEN I, BUT, HELP ME, SO I), persona, How Might We, creative matrix with
-  POEMS, Crazy 8, Powers of Ten, selection criteria, prioritisation matrix, goals, values and
-  features, prototyping plan, test questions and the story arc. Each shows the lecture week.
+- **Course tools:** in CDE2300, the suggestion above the composer, **More tools**
+  and **Tools from the course** in Review insert editable course templates.
+  These cover the
+  job statement (WHEN I, BUT, HELP ME, SO I), persona, How Might We,
+  Crazy 8, Powers of Ten, selection criteria, prioritisation matrix, goals, values and
+  features, prototyping plan, test questions and the story arc. Review shows the lecture week when available.
   In an opened Review stage the list stays folded behind a "Tools from the course" button.
   Design coaching Review has three tabs in this order: Progression (stages, next action, tools), Summary
-  (next step, project brief, confirmed decisions, stage feedback and critical-thinking skills)
+  (skills and stage feedback, plus the next step, decisions and brief outside CDE2300)
   and My work (only messages the owner explicitly starred). Bookmarks keep the original saved stage and author;
   only Lecture Help has a mode tag. The five stage groups stay in canonical order,
   with counts and guidance for empty groups. The current group opens first. A
@@ -323,8 +341,9 @@ read-only check in between; only a failed or interrupted stream uses recovery.
   is showing so only one prompt competes for attention at a time.
 - **Scaffold insertion:** an empty draft or an untouched earlier scaffold is replaced.
   Words the student typed are kept and the scaffold is added below them.
-- **Home recap:** the Continue card quotes the student's latest saved contribution
-  under "You last shared".
+- **Home excerpt** in CDE2300 uses the current stage's latest work or the
+  newest confirmed milestone's saved excerpt. If neither exists, label
+  the saved chat preview as conversation context.
 - **Project summary:** the Review header has a download button that saves a Markdown
   copy of the summary, strengths, areas to improve, scores and each stage's work.
   It is built in the browser from the project view; nothing is invented.

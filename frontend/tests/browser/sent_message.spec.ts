@@ -11,7 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { startStack, tempWorkspace, type Stack } from './stack';
 
-const SHOTS = '/private/tmp/codesign-loading/sent';
+const SHOTS = 'output/playwright/loading/sent';
 const WORKSPACE = tempWorkspace('codesign-pw-sent-');
 const CANCEL_WORKSPACE = tempWorkspace('codesign-pw-sent-cancel-');
 const PORT = 8145;

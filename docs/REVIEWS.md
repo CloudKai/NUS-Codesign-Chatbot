@@ -25,10 +25,10 @@ flowchart TD
   M --> R[Confirmed decisions: recap saved, no model call]
   M --> Q[Stage feedback job queued]
   Q --> F[Background model call]
-  F --> S[Review: stage feedback in Summary and Progression]
+  F --> S[Review: stage feedback in Summary]
   M --> B[Reflection opening quotes the student's earlier words]
   K --> E[Optional: Evaluate my HMW, a critique in chat]
-  S --> PB[Project brief: whole-chat summary when the student asks]
+  S -->|Outside CDE2300| PB[Project brief on request]
   M -->|after Reflection is confirmed| DR[Deep Review unlocks: Streamlit panel and API]
 ```
 
@@ -38,10 +38,10 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- |
 | **Stage suggestion** | Every Design coaching turn | The same single coach call as the reply | Assessment metadata on the reply; a pending transition when the coach recommends advance | A card: "Your work", Move to … and Stay here, and "What you're confirming (N)" | The suggestion and the decision in the student workspace view | The reply is not saved; the student's text returns to the composer |
 | **Student confirmation** | The student clicks Move to … or Stay here | None | Journey metadata and transition status, atomically | The stage changes, or the coach keeps coaching the current stage | The decision and its time | A conflict (409) asks the student to refresh |
-| **Confirmed decisions** | Each confirmed move | None | One recap per confirmed stage in `milestone_recaps` | A closed section in Review Summary, newest first, with Find this message when the saved work is known | Not shown separately | Malformed saved recaps are dropped from the view |
-| **Stage feedback** | After a move or a revisit, as a durable background job | One background call per job (`stage_checkpoint` usage) | Strengths and areas to revisit per stage | Review Summary and Progression feedback for that stage | Review for the student's workspace | The job fails without changing the stage; the feedback does not appear |
-| **Review panel** | Opened by the student | None to open | Nothing; it reads saved data | Progression (stages and decisions), Summary (next step, linked work, practice and optional details), My work (starred messages) | Similar Progression and Review tabs in the workspace view | Shows the last saved data |
-| **Project brief** | The student opens **Project brief** in Summary and clicks **Summarise chat** | One call; the result is cached until the active chat changes | A cached brief keyed to the active messages | Who and why, problem, current idea, what matters and still to explore | Not shown separately | "Could not summarise this chat. Try again." with an explicit retry |
+| **Confirmed decisions** | Each confirmed move | None | One recap per confirmed stage in `milestone_recaps` | Outside CDE2300, a closed section in Review Summary, newest first, with Find this message when the saved work is known | Not shown separately | Malformed saved recaps are dropped from the view |
+| **Stage feedback** | After a move or a revisit, as a durable background job | One background call per job (`stage_checkpoint` usage) | Strengths and areas to revisit per stage | Review → Summary → Stage feedback | Review for the student's workspace | The job fails without changing the stage; the feedback does not appear |
+| **Review panel** | Opened by the student | None to open | Reads saved data | Progression (stages and decisions), Summary (skills and stage feedback in CDE2300, with additional guidance in other courses), My work (starred messages) | Similar Progression and Review tabs in the workspace view | Shows the last saved data |
+| **Project brief** | Outside CDE2300, the student opens **Project brief** in Summary and clicks **Summarise chat** | One call, cached until the active chat changes | A cached brief keyed to the active messages | Who and why, problem, current idea, what matters and still to explore | Not shown separately | "Could not summarise this chat. Try again." with an explicit retry |
 | **Evaluate my HMW** | The student asks, by button or typed request | Part of that turn's single call | The reply only; it never opens a pending move on its own | Pros and cons of the student's draft and a question about their choice | The turn in the transcript | Same as any turn |
 | **Deep Review** | Started explicitly after the Thinking Path is complete, including Reflection. The React workspace does not show it (`DeepReview.tsx` exists but is not rendered); it is reachable from the Streamlit panel and the API | One background call on a separate model (`review_deep`) | A Deep Review snapshot | In Streamlit: status while it runs and the full review when it completes | Whether a Deep Review ran | Job states below |
 
@@ -68,8 +68,14 @@ re-runs an ambiguous job silently; the student starts a new one. Code:
   state it in chat. Prompt rules:
   [`problem_identification.md`](../agentcore_runtime/prompts/stages/problem_identification.md)
   and [`backend/prompts/composer.py`](../backend/prompts/composer.py).
-- **No grades.** Summary shows formative skill feedback in its
-  **Critical-thinking skills** section. Research codes such as CLEAR and
+- **No grades.** The [CDE2300 Summary](guides/STUDENT_GUIDE.md#where-to-find-your-six-ratings)
+  shows six Facione skills with saved ratings out of four and optional tips.
+  A missing rating stays unassessed.
+  The coach's written strengths and areas for improvement are saved per
+  stage and shown separately under **Stage feedback**. In CDE2300 the reader
+  uses the display name locally, skips guest labels and email addresses, and
+  adapts exact demo placeholders without rewriting saved assessments.
+  Research codes such as CLEAR and
   lecturer Facione tags remain in the research workbench. See
   [learning measures](LEARNING_BASELINE.md).
 - **One workflow.** Every stage runs through the same LangGraph workflow; there

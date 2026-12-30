@@ -127,8 +127,10 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
     await review.getByRole('button', { name: 'Stay here' }).click();
     await expect(review.getByRole('status').first()).toContainText('You stayed in the current stage.');
     await review.getByRole('tab', { name: 'Summary' }).click();
-    await expect(review.getByRole('heading', { name: 'Your next step' })).toBeVisible();
-    await expect(review.getByText('Evaluate your HMW in chat', { exact: false })).toBeVisible();
+    const summary = review.getByRole('tabpanel', { name: 'Summary' });
+    await expect(summary.getByRole('heading', { name: /Facione/ })).toBeVisible();
+    await expect(summary.getByRole('heading', { name: 'Stage feedback' })).toBeVisible();
+    await expect(summary.getByText(/Your next step|Evaluate your HMW in chat/)).toHaveCount(0);
     await review.getByRole('button', { name: 'Close Review' }).click();
 
     // The HMW evaluation keeps an unsent draft and clears the inline card.

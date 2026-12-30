@@ -8,6 +8,7 @@ import {
   practiceGeneralExercise,
   practiceQuestion,
   courseTools,
+  cde2300Suggestion,
   hintScaffold,
   starterChips,
   verbatimExcerpt,
@@ -52,10 +53,17 @@ describe('stage tools', () => {
     expect(courseTools('problem_identification', 'CDE2300')[0]).toMatchObject({
       label: 'Job statement', week: 'Week 2',
     });
-    expect(courseTools('concept_generation', 'CDE2300')[1]).toMatchObject({
+    expect(courseTools('concept_generation', 'CDE2300')[0]).toMatchObject({
       label: 'Crazy 8', week: 'Week 4',
     });
     expect(hintScaffold('Problem identification', 'CDE2300')).toContain('If a tool from our lectures fits');
+  });
+
+  it('keeps the remaining concept tools without a primary suggestion', () => {
+    expect(courseTools('concept_generation', 'CDE2300').map(tool => tool.label)).toEqual([
+      'Crazy 8', 'Powers of Ten', 'Combine old elements', 'Metaphor or analogy',
+    ]);
+    expect(cde2300Suggestion('concept_generation')).toBeUndefined();
   });
 
   it('uses neutral general tools for any non-CDE2300 module', () => {
@@ -69,6 +77,7 @@ describe('stage tools', () => {
     ]);
     expect(hintScaffold('Problem identification', 'CDE5311')).not.toMatch(/lectures/);
   });
+
 });
 
 describe('saved practice contribution', () => {

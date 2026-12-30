@@ -1764,3 +1764,56 @@ def test_improve_prompt_uses_shared_history_without_the_saved_stage() -> None:
     assert payloads[0]["messages"] == payloads[1]["messages"]
     assert "The display is hard to see in sun." in str(payloads[0]["messages"])
     assert "Private project rubric marker" not in str(payloads[0]["messages"])
+
+
+@pytest.mark.parametrize("review_mode", ["incremental", "deep"])
+def test_cde2300_review_transports_actionable_feedback_in_trusted_instructions(
+    review_mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both Review modes carry application-owned style to existing runtimes."""
+    monkeypatch.setattr(settings, "course_module_title", "CDE2300")
+    provider = _provider(FakeAgentCoreRuntime(payload=_output()))
+    payload, _ = provider._invoke_payload(
+        _request(), "review", review_mode=review_mode,
+        context_policy="full_history" if review_mode == "deep" else "fast_chat",
+    )
+    expected = (
+        "Address the student in second person and point to concrete student "
+        "evidence for each strength. Start each improvement with a specific "
+        "imperative action that addresses the actual gap. When an assumption "
+        "needs checking, name the assumption and how to check it. "
+        "Do not invent evidence or personal names, and do not add salutations "
+        "(the UI personalizes feedback)."
+    )
+    assert expected in payload["trusted_instructions"]
+    assert specialist_system_prompt(payload).count(expected) == 1
+    assert expected not in json.dumps(payload["messages"])
+
+
+@pytest.mark.parametrize(
+    ("course", "specialist", "review_mode", "phase", "contract"),
+    [
+        ("CDE5311", "review", "incremental", None, None),
+        ("CDE5311", "review", "deep", None, None),
+        ("CDE9999", "review", "deep", None, None),
+        ("CDE2300", "fast_chat", None, None, None),
+        ("CDE2300", "coaching", None, None, None),
+        ("CDE2300", "qa", None, None, None),
+        ("CDE2300", "review", None, None, None),
+        ("CDE2300", "review", "deep", "project_brief", "project_brief"),
+        ("CDE2300", "review", "deep", "fast_chat", "fast_chat_turn"),
+    ],
+)
+def test_review_feedback_style_excludes_other_courses_chat_and_project_brief(
+    course: str, specialist: str, review_mode: str | None,
+    phase: str | None, contract: str | None, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only the CDE2300 incremental/deep Review operation receives style rules."""
+    monkeypatch.setattr(settings, "course_module_title", course)
+    provider = _provider(FakeAgentCoreRuntime(payload=_output()))
+    payload, _ = provider._invoke_payload(
+        _request(), specialist, review_mode=review_mode,
+        phase=phase, output_contract=contract,
+    )
+    assert "Address the student in second person" not in payload["trusted_instructions"]
+    assert "Start each improvement with a specific imperative action" not in json.dumps(payload)

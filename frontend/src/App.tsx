@@ -1,7 +1,7 @@
 /** Course lecture and project companion over the shared coaching policy. */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { SIGN_OUT_SIGNAL, useReader } from './useReader';
-import { Conversation } from './Conversation';
+import { Conversation, type HomeProjectAction } from './Conversation';
 import { ChatNavigation } from './ChatNavigation';
 import { Sources } from './Sources';
 import { NotebookPage } from './NotebookPage';
@@ -13,7 +13,7 @@ import { HomeView } from './HomeView';
 import { ResizeHandle, SIDEBAR_LIMITS, WorkspaceLayoutContext, useWorkspaceLayout, applyLayoutStyle } from './workspaceLayout';
 import { openWorkspaceRoute, useWorkspaceRoute, type WorkspaceRoute } from './workspaceRoute';
 import type { ArtifactSelection } from './chatLifecycle';
-import { courseDocumentTitle, courseLabelFromDocument } from './branding';
+import { courseCodeFromDocument, courseDocumentTitle, courseLabelFromDocument } from './branding';
 
 // Tiptap and React Flow are only needed on their routed editor views, so they
 // load behind dynamic imports: the chat-first startup bundle stays free of them
@@ -24,6 +24,15 @@ const ArtifactEditor = lazy(() => import('./ArtifactEditor').then(m => ({ defaul
 /** Indeterminate status while a lazily imported editor chunk loads; deep links stay hosted. */
 function EditorFallback() {
   return <p className="editor-loading" role="status">Loading editor…</p>;
+}
+
+/** Focus a new chat except when the CDE2300 phone stage cue should remain visible. */
+function focusNewChatComposer(intent?: 'project' | 'improve' | 'lecture'): void {
+  window.requestAnimationFrame(() => {
+    if (courseCodeFromDocument() === 'CDE2300' && intent !== 'lecture'
+      && window.matchMedia('(max-width: 767px)').matches) return;
+    document.getElementById('lecture-question')?.focus({ preventScroll: true });
+  });
 }
 
 /** Render authentication, notebook navigation, and saved transcript reading states. */
@@ -74,6 +83,8 @@ function ReaderWorkspace({ reader, courseLabel }: { reader: ReturnType<typeof us
   const [settingsHost, setSettingsHost] = useState<HTMLDivElement | null>(null);
   const [preferences, setPreferences] = useState<Preferences | null>(reader.preferences);
   const [intentRequest, setIntentRequest] = useState<{ id: string; intent: 'project' | 'improve' | 'lecture'; n: number }>();
+  const [homeAction, setHomeAction] = useState<HomeProjectAction>();
+  const homeActionSequence = useRef(0);
   const [search, setSearch] = useState('');
   const [activity, setActivity] = useState(false);
   const [workspaceBlocked, setWorkspaceBlocked] = useState(false);
@@ -168,15 +179,19 @@ function ReaderWorkspace({ reader, courseLabel }: { reader: ReturnType<typeof us
   }, [route, reader.phase, reader.busy, reader.page]);
   function startChat(intent?: 'project' | 'improve' | 'lecture') {
     if (workspaceLocked) return;
+    setHomeAction(undefined);
     pendingIntent.current = intent;
     if (reader.page?.notebook.kind === 'chat' && !reader.page.notebook.parent_notebook_id && reader.page.total_count === 0) {
       pendingIntent.current = undefined;
       // The empty chat is already mounted, so tell it which mode the student asked to start in.
       const emptyId = reader.page.notebook.id;
+      if (intent === 'improve' && courseCodeFromDocument() === 'CDE2300') {
+        setHomeAction({ owner: session.owner_id, id: emptyId, action: 'improve', stageId: '', n: ++homeActionSequence.current });
+      }
       if (intent) setIntentRequest(value => ({ id: emptyId, intent, n: (value?.n ?? 0) + 1 }));
       openWorkspaceRoute({ view: 'chat', threadId: emptyId });
       closeMobileList();
-      window.requestAnimationFrame(() => document.getElementById('lecture-question')?.focus({ preventScroll: true }));
+      focusNewChatComposer(intent);
     } else {
       workspaceActions.current?.createChat();
     }
@@ -193,6 +208,15 @@ function ReaderWorkspace({ reader, courseLabel }: { reader: ReturnType<typeof us
     closeMobileList();
     document.getElementById('main')?.focus();
   }
+  function openProjectAction(id: string, action: 'feedback' | 'decision' | 'tool', stageId: string) {
+    if (workspaceLocked || courseCodeFromDocument() !== 'CDE2300') return;
+    if (!reader.notebooks.some(item => item.id === id)) return;
+    setHomeAction({ owner: session.owner_id, id, action, stageId, n: ++homeActionSequence.current });
+    openChat(id);
+  }
+  useEffect(() => {
+    if (homeAction && (route.view !== 'chat' || route.threadId !== homeAction.id)) setHomeAction(undefined);
+  }, [route, homeAction]);
   function openFolder(id: string) {
     openWorkspaceRoute({ view: 'notebook', folderId: id });
     setSearch('');
@@ -270,11 +294,15 @@ function ReaderWorkspace({ reader, courseLabel }: { reader: ReturnType<typeof us
                 return;
               }
               if (pendingIntent.current) startIntents.current[created] = pendingIntent.current;
+              const createdIntent = pendingIntent.current;
               pendingIntent.current = undefined;
               if (!await reader.open(created)) throw new Error('Created workspace could not open');
+              if (createdIntent === 'improve' && courseCodeFromDocument() === 'CDE2300') {
+                setHomeAction({ owner: session.owner_id, id: created, action: 'improve', stageId: '', n: ++homeActionSequence.current });
+              }
               openWorkspaceRoute({ view: 'chat', threadId: created }); setSearch(''); closeMobileList();
               setSection(entry.parent_notebook_id ? 'notebooks' : 'chats', true);
-              window.requestAnimationFrame(() => document.getElementById('lecture-question')?.focus({ preventScroll: true }));
+              focusNewChatComposer(createdIntent);
             } else if (folderSettings && folderId && !list.notebooks.some(item => item.id === folderId)) {
               setSettingsReturn({ view: 'home' });
               openWorkspaceRoute({ view: 'home' }, { replace: true });
@@ -320,13 +348,14 @@ function ReaderWorkspace({ reader, courseLabel }: { reader: ReturnType<typeof us
             openChat(route.folderId);
           }}/></Suspense> : null}
         {showHome ? <HomeView owner={session.owner_id} name={preferences?.display_name || (session.kind === 'guest' ? '' : session.display_name)}
-          entries={reader.notebooks} summaries={reader.chatSummaries} locked={workspaceLocked} openChat={openChat} startChat={startChat}
+          entries={reader.notebooks} summaries={reader.chatSummaries} locked={workspaceLocked} openChat={openChat} startChat={startChat} onProjectAction={openProjectAction}
           expired={() => void reader.reload()}
           openArtifact={(folderId, artifactId) => openWorkspaceRoute({ view: 'artifact', folderId, artifactId })}
           /> : null}
         {view === 'settings' ? <div className="settings-host" ref={setSettingsHost}/> : null}
         <div className="reading-content" hidden={view !== 'chat' || showHome}>
         {reader.page && reader.project ? <Conversation key={`${session.owner_id}:${reader.page.notebook.id}`} page={reader.page} project={reader.project} owner={session.owner_id}
+          studentName={preferences?.display_name || (session.kind === 'guest' ? '' : session.display_name)}
           mapMessageId={route.view === 'chat' && route.threadId === selectedChat?.id ? route.messageId : undefined}
           clearMapMessage={() => {
             if (route.view === 'chat') openWorkspaceRoute({ view: 'chat', threadId: route.threadId }, { replace: true });
@@ -338,6 +367,8 @@ function ReaderWorkspace({ reader, courseLabel }: { reader: ReturnType<typeof us
           onHelp={() => setHelpOpen(true)}
           showStarters={preferences?.starter_prompts ?? true}
           summary={reader.chatSummaries[reader.page.notebook.id]} startIntent={startIntents.current[reader.page.notebook.id]}
+          homeAction={route.view === 'chat' && route.threadId === reader.page.notebook.id ? homeAction : undefined}
+          onHomeActionConsumed={n => setHomeAction(value => value?.n === n ? undefined : value)}
           intentRequest={intentRequest} busy={reader.busy} externalBlocked={workspaceBlocked} activity={setActivity}
           refresh={async () => {
             const id = reader.page?.notebook.id;

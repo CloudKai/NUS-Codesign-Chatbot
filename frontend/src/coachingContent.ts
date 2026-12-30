@@ -2,6 +2,9 @@
 import type { ChatSummary, Project, Stage } from './api';
 import { DEFAULT_COURSE_CODE, isLegacyCourseCode } from './branding';
 
+/** Shared format cue for CDE2300 drafting and evaluation. */
+export const HMW_FORMAT_CUE = 'How might we … for … so that …?';
+
 export interface Starter { label: string; text: string }
 /** A template from the CDE2300 lecture notes. `week` names the lecture file it comes from. */
 export interface CourseTool extends Starter { week: string }
@@ -9,7 +12,8 @@ export interface CourseTool extends Starter { week: string }
 /**
  * Templates taken from the CDE2300 lecture notes (lecture_notes/lectureNotes) and the app's own How Might We
  * formula (agentcore_runtime/prompts/stages). Wording follows the slides. Stage ids match backend THINKING_STAGES.
- * The first three tools of a stage appear as chips above the composer; all of them are listed in Review.
+ * CDE2300 shows an optional stage tool above the composer, with extras in More tools.
+ * Other courses use starter chips. Review lists every tool.
  */
 const COURSE_TOOLS: Record<string, CourseTool[]> = {
   problem_identification: [
@@ -22,7 +26,6 @@ const COURSE_TOOLS: Record<string, CourseTool[]> = {
     { label: 'User journey map', week: 'Week 10', text: 'User journey map:\nPersona: \nScenario or Job-To-Be-Done: \nTypical journey (before, during and after the experience): \nActions: \nThinking: \nEmotion: \nOpportunities: \nAreas of responsibility: ' },
   ],
   concept_generation: [
-    { label: 'Creative matrix', week: 'Week 7', text: 'Creative matrix for my How Might We… (defer judgment, aim for many ideas):\nPeople / Process / Policy: \nObjects: \nEnvironment: \nMedia: \nServices: \n' },
     { label: 'Crazy 8', week: 'Week 4', text: 'Crazy 8, eight different ideas for my How Might We…:\n1. \n2. \n3. \n4. \n5. \n6. \n7. \n8. \n' },
     { label: 'Powers of Ten', week: 'Week 8', text: 'Powers of Ten on my problem:\nZoomed in (smaller magnitude): \nZoomed out (larger magnitude): \nWhat new angle does this show? ' },
     { label: 'Combine old elements', week: 'Week 7', text: 'An idea is a new combination of old elements.\nElement A: \nElement B: \nThe relationship I see between them: ' },
@@ -59,6 +62,19 @@ export function courseTools(
 ): CourseTool[] {
   if (!isLegacyCourseCode(courseCode)) return GENERIC_TOOLS;
   return COURSE_TOOLS[stageId] ?? GENERIC_TOOLS;
+}
+
+/** Shared CDE2300 stage suggestion and editable scaffold for Home and the composer. */
+export function cde2300Suggestion(stageId: string): { label: string; action: string; cue: string; text: string } | undefined {
+  const suggestions: Record<string, [string, string, string]> = {
+    problem_identification: ['How Might We', 'Draft my HMW', HMW_FORMAT_CUE],
+    design_specification: ['Selection criteria', 'Set selection criteria', 'What matters most when choosing your concept?'],
+    deep_analysis: ['Riskiest assumption', 'Test my riskiest assumption', 'Which assumption could make your solution fail?'],
+    reflection: ['What changed in my thinking?', 'Reflect on what changed', 'What changed your thinking, and why?'],
+  };
+  const suggestion = suggestions[stageId];
+  const tool = courseTools(stageId, 'CDE2300').find(item => item.label === suggestion?.[0]);
+  return suggestion && tool ? { label: suggestion[0], action: suggestion[1], cue: suggestion[2], text: tool.text } : undefined;
 }
 
 /** Up to three starters for a stage: the lecture tools most used at that point. */

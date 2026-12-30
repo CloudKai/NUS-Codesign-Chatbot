@@ -77,31 +77,35 @@ test('authored work, confirmed progress and saved Review feedback survive a rest
   const openReview = page.getByRole('button', { name: /^Review \d/ });
   await openReview.click();
   await page.getByRole('tab', { name: 'Summary' }).click();
-  const feedbackToggle = page.getByRole('tabpanel', { name: 'Summary' }).locator('summary').filter({ hasText: /^Stage feedback$/ });
+  const summary = page.getByRole('tabpanel', { name: 'Summary' });
+  const feedback = summary.getByRole('region', { name: 'Stage feedback' });
+  const problem = feedback.getByRole('region', { name: 'Problem identification', exact: true });
+  const feedbackToggle = problem.getByRole('button', { name: 'Problem identification' });
   await feedbackToggle.click();
-  const feedback = page.locator('#review-panel-summary [data-detail="stage-feedback"]');
-  await expect(feedback).toBeVisible();
-  const savedFeedback = (await feedback.innerText()).trim();
-  expect(savedFeedback.length).toBeGreaterThan(0);
-  // The first stage's saved feedback is the durable slice this journey rechecks
-  // after the restart; later stages may still gain checkpoint items.
-  await feedback.getByRole('combobox', { name: 'Stage' }).selectOption('problem_identification');
-  const firstStageFeedback = (await feedback.locator('section.stage-feedback').innerText()).trim();
-  expect(firstStageFeedback.length).toBeGreaterThan(0);
+  // Later stages may still gain checkpoint items. Compare saved comments from the first stage.
+  const comments = problem.getByRole('listitem');
+  await expect(comments.first()).toBeVisible();
+  const firstStageFeedback = await comments.allTextContents();
+  const scores = summary.locator('.skill-value');
+  await expect(scores.filter({ hasText: /[1-4]\/4/ })).toHaveCount(6);
+  const savedScores = await scores.allTextContents();
   const stageBefore = (await page.locator('.path-toggle').innerText()).replace(/\s+/g, ' ').trim();
   await page.getByRole('button', { name: 'Close Review' }).click();
 
   // The authored work is saved once per turn and the path reached Reflection.
   const authored = await page.evaluate(async (thread) => {
-    const response = await fetch(`/api/v1/reader/threads/${thread}/messages/page`);
+    // This fixture can exceed the default 20 messages when a stage needs another turn.
+    const response = await fetch(`/api/v1/reader/threads/${thread}/messages/page?limit=100`);
     const body = await response.json();
     return {
       total: body.total_count as number,
+      returned: body.messages.length as number,
       students: (body.messages as Array<{ role: string }>).filter((message) => message.role === 'user').length,
     };
   }, chatId);
   // Each coaching turn saves one student message (a stage move adds its briefing
   // reply), and the transcript renders exactly those student turns — no duplicates.
+  expect(authored.returned).toBe(authored.total);
   expect(authored.students).toBeGreaterThanOrEqual(6);
   expect(authored.total).toBeGreaterThanOrEqual(authored.students);
   expect(await page.locator('.message.student:not(.outgoing)').count()).toBe(authored.students);
@@ -114,18 +118,21 @@ test('authored work, confirmed progress and saved Review feedback survive a rest
   await page.goto(stack.url);
   const resume = page.getByRole('article', { name: 'Continue where you left off' });
   await expect(resume).toBeVisible({ timeout: 30_000 });
+  await resume.getByText('Project details', { exact: true }).click();
   await expect(resume.getByRole('region', { name: 'Milestone recap' })).toBeVisible();
+  const history = resume.getByRole('combobox', { name: 'Saved milestone' });
+  await expect(history.locator('option')).toHaveCount(4);
+  await history.selectOption({ index: 3 });
+  await expect(history.locator('option:checked')).toContainText('Problem identification');
   await resume.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page).toHaveURL(/\/chats\//);
   await expect(page.locator('.path-toggle')).toContainText('5/5');
   await openReview.click();
   await page.getByRole('tab', { name: 'Summary' }).click();
   await feedbackToggle.click();
-  // The saved stage feedback comes back after the restart (a background stage
-  // checkpoint can still append to later stages, so the first stage is the stable slice).
-  await feedback.getByRole('combobox', { name: 'Stage' }).selectOption('problem_identification');
-  const feedbackAfter = (await feedback.locator('section.stage-feedback').innerText()).trim();
-  expect(feedbackAfter).toContain(firstStageFeedback);
+  await expect(comments).toHaveText(firstStageFeedback);
+  await expect(scores).toHaveText(savedScores);
+  await expect(summary.locator('.summary-feedback-list:last-child')).toBeVisible();
   // The authored transcript survived too: the newest page shows the last turn and
   // the saved total is unchanged (the transcript loads newest-first in pages).
   await expect(page.locator('.message.student .message-content')

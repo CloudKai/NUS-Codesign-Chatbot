@@ -4,17 +4,32 @@ The CDE2300 companion helps you develop your design project and ask about
 your course. It coaches your thinking; it does not write your work for you
 and it does not grade you.
 
-![Home with the five stages](img/student-home-1440.png)
+![A returning CDE2300 student can see their stage and next action on Home](img/student-cde2300-concepts.png)
 
 ## Get started
 
 1. Open the app and choose **Sign in** or **Continue as Guest**. A guest
    workspace can be moved into your account later, when you sign in.
-2. On Home, choose **Start my design project** or **Ask a lecture question**.
-   Both open a new chat.
+2. On CDE2300 Home, choose **Start my design project** to explore a problem,
+   **Improve an idea** to draft a request for feedback, or **Ask a lecture
+   question** to use your course materials. You can edit the draft before
+   sending it. Open **Your five-stage Thinking Path** for a quick overview.
 
-Your chats, sources and progress are saved. You can close the browser and
-carry on later.
+### Return to your work
+
+After you save a conversation, Home has three tabs.
+
+- **Resume** opens your latest chat with **Continue**. For design work,
+  check your stage and next action. When available, a shortcut such as
+  **Draft my HMW** adds a template to your draft, preserving your own words.
+  **Review feedback** opens your six skills and stage comments. If a move is
+  pending, **Review decision** opens Progression so you can choose whether to move.
+- **Recent chats** lists up to four saved conversations, including lecture questions.
+- **Start new** brings back the three starting options.
+
+Expand **Project details** when available. Choose a saved milestone by stage
+and date. **Find original message** returns to the contribution linked to
+that milestone. See the [phone layout](img/student-cde2300-concepts-mobile.png).
 
 ## Choose a mode
 
@@ -100,21 +115,60 @@ feedback on it, then asks you to write the HMW you want to use in the chat.
 
 Open **Review** from the chat header. On a phone it opens full screen.
 
+### CDE2300 Fieldbook
+
+#### Where to find your six ratings
+
+Open **Review → Summary** to compare all six Facione skills at a glance.
+Analysis, Interpretation, Inference, Evaluation, Explanation and Self-Regulation
+each show a score out of four and a level once assessed. **Not yet assessed**
+means there is no saved rating for that skill. Choose **Show tips** for
+definitions and suggestions. These ratings do not count toward your course grade.
+
+Below the ratings, open a stage under **Stage feedback**. The green
+**Going well** box shows what worked. The amber **To work on** box
+suggests what to try next. For example, if people waited at a crossing
+with 12 seconds left, ask why they waited before deciding they need a
+longer green light.
+
+You can collapse either box or open several stages to compare them.
+To change how the coach addresses you here, go to **Settings → Display name**.
+If a stage has no feedback yet, check again after you confirm a stage
+move and the coach finishes reviewing your work.
+
+![Problem identification feedback with separate strengths and an interview question](img/student-cde2300-feedback.png)
+
+#### Try a course tool
+
+In **Design coaching**, look just above the message box for a suggestion
+for your current stage. In **Problem identification**, the prompt shows
+**How might we … for … so that …?** Choose **Draft my HMW** to add a
+template without sending it. Replace the prompts with your own words and
+send your question. Once the coach has a workable HMW in the chat,
+**Evaluate my HMW** asks for feedback on it and keeps any unsent text.
+
+In **Concept generation**, open **More tools** to explore ideas. Later stages
+suggest selection criteria, a test of your riskiest assumption and a
+reflection on what changed. **More tools** shows
+other activities for your stage. For the full list, open **Review →
+Progression**, expand a stage and choose **Tools from the course**.
+
+In a new design chat, select **Try sample project**. The example describes
+two people who waited for the next green light with 12 seconds left.
+Read the draft, then send it. Did they need more time, or was there
+another reason to wait? Open **More tools** and choose **Try an interview**
+or **Another angle** to add an editable follow-up to your draft.
+
+### Review tabs
+
 - **Progression**: the five stages, your next step, and any decision waiting
   for you. Expand a stage to see its criteria and **Your latest work for this
   stage**, with **Find this message**.
-- **Summary** starts with **Your next step**. Use **Find this message** to
-  revisit the saved contribution shown. When a practice question is available, **Practice this**
-  adds it to your draft for you to answer and send.
-  Under **Project details**, open **Project brief** to summarise the whole chat. **Confirmed decisions**
-  shows your stage moves. In **Stage feedback**, choose a stage to read its
-  **Going well** and **To work on** comments. In **Critical-thinking skills**,
-  choose a skill to see its tip, level, and score. Opening a details section
-  closes the previous one.
-  Those sections appear as your project gains the relevant information.
+- **Summary** in CDE2300 shows only
+  [Facione ratings and stage feedback](#where-to-find-your-six-ratings).
 - **My work**: messages you starred, with **Jump to message**.
 
-![Review Summary](img/student-review-summary-1440.png)
+![Six Facione skills followed by strengths and improvements for Problem identification](img/student-cde2300-review.png)
 
 How each of these is produced: [How reviews work](../REVIEWS.md).
 
